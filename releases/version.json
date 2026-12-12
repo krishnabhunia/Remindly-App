@@ -1,9 +1,9 @@
 {
-  "versionCode": 231009999,
-  "versionName": "2.31.0",
-  "apk": "Remindly_2.31.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.31.0/Remindly_2.31.0.apk",
-  "sha256": "7935914226bc6a8362ab45ef7013f7415e5883d6877c69a1561a5d302e096793",
-  "sizeBytes": 16705697,
-  "notes": "Changed\n\u2022 Updating and downgrading are in one window, \"Update or downgrade\". The Update to vx.y.z button at the top right and Settings \u2192 Updates \u2192 Update or downgrade\u2026 open it. It replaces the separate Update and Downgrade windows.\n\u2022 Your current version is on top, marked Current version. Under it come the newer versions (**Newer versions \u00b7 update, newest first) and below them the older ones (Older versions \u00b7 downgrade**). Each heading shows how many versions it holds, and a click on it folds its part.\n\u2026"
+  "versionCode": 232009999,
+  "versionName": "2.32.0",
+  "apk": "Remindly_2.32.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.32.0/Remindly_2.32.0.apk",
+  "sha256": "49f5f7812103dee3c563d6dc32370d0c4eb7b62f214a6be23c059d6cb4055404",
+  "sizeBytes": 16728153,
+  "notes": "New\n\u2022 List type: Normal or Recursive. In a Recursive list every task returns to Active at each reset. Choose it in New list / Edit list, with the cycle (every day, weekly on chosen days, monthly on chosen day(s), or every N days, weeks or months) and the reset time (00:00 unless you change it).\n\u2022 The reset runs by itself. If the PC was off, it is applied when Remindly next starts, and several missed cycles count as one reset. A task with a time moves to the new cycle and rings again. A task you tick after the reset time stays Done for the new cycle.\n\u2026"
 }
