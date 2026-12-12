@@ -51,6 +51,18 @@ public static class TaskWorkspaceRules
         return id == 0 || (id is > 0 && liveListIds.Contains(id.Value));
     }
 
+    /// <summary>Where a quick-added task goes: the open list, the list chosen in All tasks, or Today's Pending
+    /// when no list is chosen (overview included). Null means it cannot be added.</summary>
+    public static long? QuickAddTarget(string title, TaskLocation location, long? destination,
+        IEnumerable<long> liveListIds, long pendingId)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        if (location.IsInsideList)
+            return location.ListId == 0 || liveListIds.Contains(location.ListId!.Value) ? location.ListId : null;
+        if (destination == null || location.IsOverview) return pendingId;
+        return destination == 0 || liveListIds.Contains(destination.Value) ? destination : null;
+    }
+
     public static string SearchHint(TaskLocation location, string listName) => location.IsOverview
         ? "Search lists" : location.IsInsideList ? "Search in " + listName : "Search all tasks";
 

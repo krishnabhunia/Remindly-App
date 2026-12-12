@@ -26,3 +26,16 @@ Global Settings → Lists → Lists before tasks defaults to On. Tasks settings 
 Automated coverage lives in `TaskListsTest.kt`: migration/idempotency, Task/Shop separation, counts/sorting, save gating, real store create/rename/move/delete and reload, backup roundtrip/import, reset/discard and sync deletion convergence. Existing schema expectations advance from 43 to 44. The local machine has no Android SDK or Gradle, so the PR's existing GitHub Actions workflow is the build/test gate.
 
 Physical-device validation and compile-valid negative controls remain required before a release. No device pass or negative-control run is claimed by this document.
+
+## Today's Pending (Windows 2.30.0, approved 12 December 2026)
+
+A task added without a list goes to the standing list **Today's Pending**, replacing the earlier "choose a list or explicitly Unsorted" rule on Windows.
+
+| SrNo. | Rule | Detail |
+|---|---|---|
+| 1 | Identity | `TaskLists.PendingId = SeedId("Today's Pending")`, the same name-seeded id Android uses for seeded lists, so two devices converge on one record. A live list with that name is used as-is. |
+| 2 | Creation | Lazy: `EnsurePending` runs when the first no-list task is saved. A tombstoned record is revived with a newer stamp, never duplicated. |
+| 3 | Routing | `TaskWorkspaceRules.QuickAddTarget`: open list → that list; All tasks → chosen list or Today's Pending; overview, command bar, Today Hub, New task window → Today's Pending. |
+| 4 | Protection | No Edit list / Delete list for it (menu, header buttons, `TaskListEditor.Remove`). Always the first card. |
+| 5 | Day added | Task rows show `Item.CreatedAt` ("Added …"). Nothing in the editor writes `CreatedAt`, so the day never changes. |
+| 6 | Android | Unchanged in this version: the phone sees an ordinary pinned list. |

@@ -59,7 +59,7 @@ public sealed partial class ItemsView : DockPanel, IPage
     {
         ValidateQuickAdd();
         if (!_addButton.IsEnabled) return;
-        var destination = TaskListForNew ?? (_destination.SelectedItem as DestinationChoice)?.Id;
+        var destination = TaskListForNew ?? (CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id);
         if (AddQuick(_tab, _quick.Text, destination)) _quick.Clear();
     }
 
@@ -75,9 +75,8 @@ public sealed partial class ItemsView : DockPanel, IPage
                 taskListId = view.TaskListForNew;
             else
             {
-                // No invisible fallback to Unsorted. The editor requires a deliberate list choice.
-                ItemEditor.New(tab, title: text);
-                return false; // retain the command text if the editor is cancelled
+                // No list chosen: the task goes to Today's Pending (approved 12 Dec 2026), never to Unsorted.
+                taskListId = PendingListId();
             }
         }
         if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return false;
@@ -417,6 +416,7 @@ public sealed partial class ItemsView : DockPanel, IPage
         if (Parts(item).Repeat && Recurrence.Label(item) is string repeat) meta.Add("repeats " + repeat.ToLowerInvariant());
         if (item.Tab == Tab.LEARN && !string.IsNullOrWhiteSpace(item.Platform)) meta.Add(item.Platform!);
         if (item.Progress > 0) meta.Add($"{item.Progress}%");
+        if (item.Tab == Tab.TASKS && AddedText(item, now) is { Length: > 0 } addedOn) meta.Add(addedOn);
         if (!string.IsNullOrWhiteSpace(item.Notes)) meta.Add(item.Notes.Trim().Replace('\n', ' '));
         if (meta.Count > 0) mid.Children.Add(Ui.Sub(string.Join(" · ", meta)));
         if (DoneFlow.Strip(DoneFlow.Key(item)) is { } strip) mid.Children.Add(strip);
@@ -593,6 +593,7 @@ public sealed partial class ItemsView : DockPanel, IPage
             if (item.Progress > 0) meta.Add($"{item.Progress}%");
             if (item.HoursSpent > 0) meta.Add($"{item.HoursSpent:0.#} h");
         }
+        if (item.Tab == Tab.TASKS && AddedText(item, now) is { Length: > 0 } addedOn) meta.Add(addedOn);
         if (!string.IsNullOrWhiteSpace(item.Notes)) meta.Add(item.Notes.Trim().Replace('\n', ' '));
         if (meta.Count > 0)
         {

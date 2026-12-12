@@ -73,7 +73,7 @@ public sealed class ItemEditor : EditorWindow
         _orig = item; _isNew = isNew; _chooseDestination = chooseDestination;
         var state = AppState.Current;
         EnableUnsavedGuard();
-        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? "Choose a list" : item.Group ?? "Unsorted")));
+        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? "Unsorted")));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
         _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
@@ -133,14 +133,19 @@ public sealed class ItemEditor : EditorWindow
     private void BuildTaskList(Item item, AppState state)
     {
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
-        if (_chooseDestination) _taskList.Items.Add(new TaskChoice(null, "Choose list…", true));
+        // No list given: Today's Pending is preselected (approved 12 Dec 2026). It is created when the task is saved.
+        var pending = TaskLists.Pending(state.Settings.TaskLists);
+        if (_chooseDestination && pending == null)
+            _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you add the task)"));
         _taskList.Items.Add(new TaskChoice(null, "Unsorted"));
         foreach (var list in TaskLists.Live(state.Settings.TaskLists).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
             _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name));
         long? selected = item.ListId ?? TaskLists.ListIdOf(item, state.Settings.TaskLists);
         if (selected != null && !_taskList.Items.Cast<TaskChoice>().Any(c => c.Id == selected))
             _taskList.Items.Add(new TaskChoice(selected, "List metadata not available — keep existing membership"));
-        _taskList.SelectedItem = _chooseDestination ? _taskList.Items[0] : _taskList.Items.Cast<TaskChoice>().First(c => c.Id == selected);
+        _taskList.SelectedItem = _chooseDestination
+            ? _taskList.Items.Cast<TaskChoice>().First(c => c.Id == (pending?.Id ?? TaskLists.PendingId))
+            : _taskList.Items.Cast<TaskChoice>().First(c => c.Id == selected);
         _taskStatus = WorkspaceUi.Identify(Combo(new[] { "Active", "Done" }, item.Done ? "Done" : "Active"), "task-editor-status", "Task status");
         Form.Children.Add(TwoColumns(Labeled("Task list", _taskList), Labeled("Status", _taskStatus)));
     }
@@ -285,6 +290,8 @@ public sealed class ItemEditor : EditorWindow
         {
             if (_taskList?.SelectedItem is not TaskChoice choice || choice.Placeholder)
             { ShowWarning("Choose a destination list, or explicitly select Unsorted."); _taskList?.Focus(); return false; }
+            if (_isNew && choice.Id == TaskLists.PendingId && TaskLists.Pending(state.Settings.TaskLists) == null)
+                state.UpdateSettings(s => TaskLists.EnsurePending(s, state.Now));
             var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == choice.Id);
             if (choice.Id != null && list == null)
             {

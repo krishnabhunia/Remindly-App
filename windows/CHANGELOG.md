@@ -4,6 +4,21 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.30.0 — Today's Pending and the day a task was added (12-Dec-2026)
+
+### New
+- **Today's Pending**: a task added without choosing a list now goes to the list "Today's Pending". The list is
+  created the first time it is needed, is always the first card on the Lists screen, and cannot be renamed or deleted.
+- **+ New task beside + New list** on the Lists screen, and the quick-add box is there too.
+- **The day a task was added** shows on every task ("Added Tue, 08 Dec, 19:05"). Editing a task never changes it.
+
+### Changed
+- All tasks, the command bar, Today Hub and the New task window no longer ask you to choose a list first; with no
+  list chosen they use Today's Pending. Unsorted stays only for tasks whose list was deleted.
+
+### Not in this version
+- The Android app shows Today's Pending as an ordinary list; its own no-list behaviour changes in a later version.
+
 ## 2.29.0 — Reminder popups you control at Windows start-up (04-Dec-2026)
 
 ### New

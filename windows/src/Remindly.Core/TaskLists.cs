@@ -71,6 +71,30 @@ public static class TaskLists
             !byId.TryGetValue(l.Id, out var old) || Compare(l, old) > 0);
     }
 
+    /// <summary>The standing list for a task added without a list (approved 12 Dec 2026). Its id comes from the
+    /// name, like every seeded list, so the PC and the phone arrive at one list.</summary>
+    public const string PendingName = "Today's Pending";
+    public static long PendingId => SeedId(PendingName);
+
+    public static TaskList? Pending(IEnumerable<TaskList>? lists)
+    {
+        var live = Live(lists);
+        return live.FirstOrDefault(l => l.Id == PendingId) ?? Named(live, PendingName);
+    }
+
+    public static bool IsPending(TaskList? list, IEnumerable<TaskList>? lists) => list != null && Pending(lists)?.Id == list.Id;
+
+    /// <summary>Settings with a live Today's Pending. A deleted one is revived, never duplicated under a new id.</summary>
+    public static AppSettings EnsurePending(AppSettings settings, long now)
+    {
+        if (Pending(settings.TaskLists) != null) return settings;
+        var old = settings.TaskLists.FirstOrDefault(l => l.Id == PendingId);
+        long stamp = Math.Max(now, old == null ? 0 : old.UpdatedAt + 1);
+        var list = (old ?? new TaskList { Id = PendingId, CreatedAt = now }) with
+        { Name = PendingName, Pinned = true, DeletedAt = null, UpdatedAt = stamp };
+        return Mirror(settings with { TaskLists = Merge(settings.TaskLists, new[] { list }) });
+    }
+
     public static AppSettings Mirror(AppSettings settings) => settings with
     {
         TasksGroups = Live(settings.TaskLists).OrderBy(l => Key(l.Name), StringComparer.Ordinal)
