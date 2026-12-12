@@ -54,7 +54,7 @@ public static class TaskLists
         if (c != 0) return c;
         c = a.CreatedAt.CompareTo(b.CreatedAt);
         if (c != 0) return c;
-        // 2.31: the list type, its last applied reset and its colour settle an otherwise equal pair the same way on every device.
+        // 2.32: the list type, its last applied reset and its colour settle an otherwise equal pair the same way on every device.
         c = (a.LastResetAt ?? 0).CompareTo(b.LastResetAt ?? 0);
         if (c != 0) return c;
         c = StringComparer.Ordinal.Compare(a.Type ?? "", b.Type ?? "");

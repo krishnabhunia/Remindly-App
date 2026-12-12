@@ -35,7 +35,7 @@ object TaskListStore {
     }
 
     /**
-     * 2.31 — applies every Recursive list reset that is due, then arms one alarm for the next reset. Runs on app
+     * 2.32 — applies every Recursive list reset that is due, then arms one alarm for the next reset. Runs on app
      * open, after each sync and at the alarm. The records keep the stamps the rule gives them (from the cycle
      * boundary), so the phone and the PC arrive at the same result.
      */
@@ -100,7 +100,7 @@ object TaskListStore {
         changed.size
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "reset now failed") }.getOrDefault(0)
 
-    /** [shape] sets the 2.31 fields (type, cycle, colour) on the list before it is written. */
+    /** [shape] sets the 2.32 fields (type, cycle, colour) on the list before it is written. */
     fun create(
         context: Context, name: String, icon: String?, pinned: Boolean = false, shape: (TaskList) -> TaskList = { it }
     ): TaskList? = runCatching {
@@ -122,7 +122,7 @@ object TaskListStore {
         val edited = shape(current.copy(name = name.trim(), icon = icon?.trim()?.takeIf { it.isNotBlank() },
             pinned = pinned, updatedAt = nextStamp(current)))
         writeLists { lists -> lists.map { if (it.id == edited.id) edited else it } }
-        // 2.31: in a Recursive list the list is the repeat, so tasks that repeat on their own have it switched off.
+        // 2.32: in a Recursive list the list is the repeat, so tasks that repeat on their own have it switched off.
         val becameRecursive = isRecursiveList(edited) && !isRecursiveList(current)
         val changed = tasks.mapNotNull { task ->
             val next = task.copy(group = edited.name, listId = edited.id,

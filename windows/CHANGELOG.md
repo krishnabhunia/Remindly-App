@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.31.0 — Recursive lists and list name colour (12-Dec-2026)
+## 2.32.0 — Recursive lists and list name colour (12-Dec-2026)
 
 ### New
 - **List type: Normal or Recursive.** In a Recursive list every task returns to Active at each reset. Choose it in
@@ -27,7 +27,24 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 
 ### Also in this release
 - Android has the same list types, cycle, reset, Reset now and name colour, so both devices reach the same result.
-  The phone and the PC should both be on 2.31.
+  The phone and the PC should both be on 2.32.
+## 2.31.0 — Update and downgrade in one window (12-Dec-2026)
+
+### Changed
+- **Updating and downgrading are in one window, "Update or downgrade".** The **Update to vx.y.z** button at the top
+  right and **Settings → Updates → Update or downgrade…** open it. It replaces the separate Update and Downgrade windows.
+- **Your current version is on top**, marked **Current version**. Under it come the newer versions (**Newer versions ·
+  update**, newest first) and below them the older ones (**Older versions · downgrade**). Each heading shows how many
+  versions it holds, and a click on it folds its part.
+- **Three filters for both parts: All, Release and Beta.** They replace the six filters of the two windows and never
+  hide the current version.
+- **Every version has a "What's changed" link** that opens its release notes on GitHub; the current version has
+  **What's in this version**. This replaces the "What's new in this version" button at the bottom.
+- **Smaller lines.** A version's line is 36 high, so more versions fit; the text keeps its size.
+- **One button follows the version you select:** **Update to v…** for a newer one, **Downgrade to v…** for an older
+  one. The newest release is selected when the window opens; an older version is never selected for you.
+- **Unchanged:** a release installs without a question, a beta asks once, a downgrade always asks and saves a backup
+  of your data first. Android keeps its own updater.
 
 ## 2.30.0 — Today's Pending and the day a task was added (12-Dec-2026)
 

@@ -327,7 +327,7 @@ private fun TaskListsEmpty(pal: TabPalette, onCreate: () -> Unit) {
     }
 }
 
-/** The colour chosen for a list's name (2.31), or null for the theme's ink. */
+/** The colour chosen for a list's name (2.32), or null for the theme's ink. */
 fun taskListNameColor(list: TaskList?): Color? =
     cleanListColor(list?.color)?.let { hex -> runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull() }
 
@@ -344,7 +344,7 @@ fun TaskListEditorSheet(
     var name by remember(list?.id) { mutableStateOf(list?.name ?: prefillName) }
     var icon by remember(list?.id) { mutableStateOf(list?.icon ?: "📋") }
     var pinned by remember(list?.id) { mutableStateOf(list?.pinned ?: false) }
-    // 2.31 — list type, cycle and name colour.
+    // 2.32 — list type, cycle and name colour.
     val wasRecursive = isRecursiveList(list)
     var recursive by remember(list?.id) { mutableStateOf(wasRecursive) }
     var color by remember(list?.id) { mutableStateOf(cleanListColor(list?.color)) }

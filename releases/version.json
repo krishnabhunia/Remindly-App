@@ -1,9 +1,9 @@
 {
-  "versionCode": 229009999,
-  "versionName": "2.29.0",
-  "apk": "Remindly_2.29.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/remindly-app/releases/download/v2.29.0/Remindly_2.29.0.apk",
-  "sha256": "6c13fe6cfbec5672f3fbd931c426cd34fda185878d8e8a8e4d818b16bfdb5d2a",
+  "versionCode": 230009999,
+  "versionName": "2.30.0",
+  "apk": "Remindly_2.30.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.30.0/Remindly_2.30.0.apk",
+  "sha256": "353a1fb3c778a18332c85fe083291e35c4ccf772348b577f6146baed58648723",
   "sizeBytes": 16705697,
-  "notes": "New\n\u2022 Dismiss on every reminder card, and a larger \u2715 (32 px) that turns red under the mouse. Dismiss closes the card; the reminder is not marked done and stays in the app.\n\u2022 Two popup layouts in Settings \u2192 Reminder popups: A puts Done \u00b7 Snooze \u00b7 Open \u00b7 Dismiss in one row; B (default) puts Done and Snooze on the left, Open and Dismiss on the right, with Esc = Dismiss and Enter = Done. Show a sample popup and Show a sample summary card preview them without changing data.\n\u2026"
+  "notes": "New\n\u2022 Today's Pending: a task added without choosing a list now goes to the list \"Today's Pending\". The list is created the first time it is needed, is always the first card on the Lists screen, and cannot be renamed or deleted.\n\u2022 + New task beside + New list on the Lists screen, and the quick-add box is there too.\n\u2022 The day a task was added shows on every task (\"Added Tue, 08 Dec, 19:05\"). Editing a task never changes it.\nChanged\n\u2026"
 }

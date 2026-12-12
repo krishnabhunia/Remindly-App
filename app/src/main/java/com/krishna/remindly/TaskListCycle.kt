@@ -8,7 +8,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * Recursive task lists (2.31, approved designs of 9-12 Dec 2026): every task of the list returns to Active
+ * Recursive task lists (2.32, approved designs of 9-12 Dec 2026): every task of the list returns to Active
  * at each cycle boundary. A boundary is the reset time on a cycle day, so the phone and the PC work out the
  * same moment whichever of them runs first. The same rules are in Windows' TaskListCycle.cs.
  */

@@ -10,7 +10,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-/** Recursive task lists (2.31): the same cases as Windows' TaskListCycleTests, so both devices agree. */
+/** Recursive task lists (2.32): the same cases as Windows' TaskListCycleTests, so both devices agree. */
 class TaskListCycleTest {
     private val utc: ZoneId = ZoneOffset.UTC
     private fun ms(y: Int, m: Int, d: Int, h: Int = 0, min: Int = 0): Long =

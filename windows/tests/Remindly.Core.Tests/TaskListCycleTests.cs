@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Remindly.Core.Tests;
 
-/// <summary>Recursive task lists (2.31): cycle boundaries, the scheduled reset, Reset now and the type change.</summary>
+/// <summary>Recursive task lists (2.32): cycle boundaries, the scheduled reset, Reset now and the type change.</summary>
 public class TaskListCycleTests
 {
     private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;

@@ -230,7 +230,7 @@ public sealed record TaskList
     public long CreatedAt { get; init; }
     public long UpdatedAt { get; init; }
     public long? DeletedAt { get; init; }
-    /// <summary>"RECURSIVE": every task returns to Active at each reset. Empty = a Normal list (2.31).</summary>
+    /// <summary>"RECURSIVE": every task returns to Active at each reset. Empty = a Normal list (2.32).</summary>
     public string? Type { get; init; }
     /// <summary>DAILY · WEEKLY (CycleDays 1=Mon..7=Sun) · MONTHLY (CycleDays 1..31) · EVERY_N (CycleN + CycleUnit D/W/M).</summary>
     public string? CycleMode { get; init; }

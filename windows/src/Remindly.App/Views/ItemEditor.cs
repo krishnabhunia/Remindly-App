@@ -302,7 +302,7 @@ public sealed class ItemEditor : EditorWindow
                 draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
             }
             else draft = draft with { ListId = list?.Id, Group = list?.Name };
-            // In a Recursive list the list is the repeat (2.31): the task's own Repeat is switched off, after asking.
+            // In a Recursive list the list is the repeat (2.32): the task's own Repeat is switched off, after asking.
             if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
             {
                 if (!Ui.Confirm($"\"{list!.Name}\" is a Recursive list, so the list is the repeat. This task's own Repeat will be switched off. Continue?"))

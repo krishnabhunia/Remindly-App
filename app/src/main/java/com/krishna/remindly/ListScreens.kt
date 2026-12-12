@@ -1141,7 +1141,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
         // v1.79 (Q14): a recurring item sitting in Done is NOT finished — it is waiting to return.
         // Clearing the group used to delete it silently, ending the whole series. The repeats are
         // now opt-in, and the old "can't be undone" text was wrong: Engine.delete is a soft delete.
-        // 2.31: a task of a Recursive list also counts as repeating — it returns at the list's next reset.
+        // 2.32: a task of a Recursive list also counts as repeating — it returns at the list's next reset.
         val repeats = itemsToClear.filter { repeatsForClear(it, SettingsStore.s.value.taskLists) }
         val plain = itemsToClear.size - repeats.size
         val willDelete = if (alsoRepeats) itemsToClear.size else plain
@@ -1418,7 +1418,7 @@ fun AddEditSheet(
             else -> { newDueAt = null; newHasTime = true }
         }
         // v1.14 (item 5): Repeating computes its own due — the first upcoming occurrence.
-        // 2.31: in a Recursive list the list is the repeat, so the task's own Repeat is switched off.
+        // 2.32: in a Recursive list the list is the repeat, so the task's own Repeat is switched off.
         val inRecursiveList = tab == Tab.TASKS && isRecursiveList(TaskListStore.get(selectedTaskListId))
         val effMode = if (schedKind == SchedKind.REPEAT && !inRecursiveList) (repMode.takeIf { it != "OFF" } ?: "DAILY") else "OFF"
         val repDueAt: Long? = if (schedKind == SchedKind.REPEAT) {

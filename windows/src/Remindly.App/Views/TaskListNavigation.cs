@@ -51,7 +51,7 @@ public sealed partial class ItemsView
         ", " + Clock.FormatTime(item.CreatedAt);
 
     private Button _overviewTaskButton = null!;
-    // Inside a Recursive list: the cycle, the progress of this cycle, the next reset and Reset now (2.31).
+    // Inside a Recursive list: the cycle, the progress of this cycle, the next reset and Reset now (2.32).
     private readonly TextBlock _recursiveText = Ui.Text("", 13);
     private readonly Border _recursiveBanner = new() { Visibility = Visibility.Collapsed };
 
@@ -529,7 +529,7 @@ public sealed class TaskListEditor : EditorWindow
     private readonly WrapPanel _icons = new();
     private string _icon;
     private readonly CheckBox _pinned = new() { Content = "Pinned" };
-    // List type and cycle (2.31, approved designs of 9-12 Dec 2026).
+    // List type and cycle (2.32, approved designs of 9-12 Dec 2026).
     private static readonly string[] DayNames = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
     private static readonly int[] ResetTimes = { 0, 240, 300, 360 };
     private bool _recursive;

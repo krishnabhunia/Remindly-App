@@ -401,7 +401,7 @@ public sealed class AppState
     }
 
     /// <summary>
-    /// Applies every Recursive list reset that is due (2.31). The records keep the stamps the rule gives them
+    /// Applies every Recursive list reset that is due (2.32). The records keep the stamps the rule gives them
     /// (from the cycle boundary), so the phone and the PC arrive at the same result. True when anything changed.
     /// </summary>
     public bool ResetRecursiveLists()

@@ -326,7 +326,7 @@ internal static class TaskWorkspaceSmoke
         await Idle();
     }
 
-    /// <summary>2.31: a Recursive list shows its cycle and progress, and Reset now brings Done tasks back to Active.</summary>
+    /// <summary>2.32: a Recursive list shows its cycle and progress, and Reset now brings Done tasks back to Active.</summary>
     private static async Task RecursiveLists(MainWindow main, Action<bool, string> check)
     {
         var state = AppState.Current;

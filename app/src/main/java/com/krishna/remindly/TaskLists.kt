@@ -11,7 +11,7 @@ data class TaskList(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
-    // 2.31 — list type, cycle and name colour. Gson leaves a missing field null/0, so every one is read through
+    // 2.32 — list type, cycle and name colour. Gson leaves a missing field null/0, so every one is read through
     // the helpers in TaskListCycle.kt. "RECURSIVE": every task returns to Active at each reset.
     val type: String? = null,
     val cycleMode: String? = null,      // DAILY · WEEKLY (cycleDays 1=Mon..7=Sun) · MONTHLY (1..31) · EVERY_N
@@ -128,7 +128,7 @@ fun mergeTaskLists(local: List<TaskList>, incoming: List<TaskList>): List<TaskLi
 private fun compareTaskListVersions(a: TaskList, b: TaskList): Int = compareValuesBy(a, b,
     { it.updatedAt }, { it.deletedAt != null }, { it.deletedAt ?: 0L },
     { it.name }, { it.icon ?: "" }, { it.pinned }, { it.createdAt },
-    // 2.31: same extra tie-breakers, in the same order, as Windows' TaskLists.Compare.
+    // 2.32: same extra tie-breakers, in the same order, as Windows' TaskLists.Compare.
     { it.lastResetAt ?: 0L }, { it.type ?: "" }, { it.cycleFrom ?: 0L }, { it.color ?: "" })
 
 /** Legacy group screens read task names; list records remain the source of truth. */

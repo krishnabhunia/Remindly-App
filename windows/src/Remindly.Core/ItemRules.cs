@@ -153,7 +153,7 @@ public static class ItemRules
         PhonePrefs phone, long now, TimeZoneInfo? zone = null, IEnumerable<TaskList>? lists = null)
     {
         long? Cut(int days) => days <= 0 ? null : now - days * 86_400_000L;
-        // 2.31: a Done task of a Recursive list is waiting for the list's next reset, so it is never auto-cleared.
+        // 2.32: a Done task of a Recursive list is waiting for the list's next reset, so it is never auto-cleared.
         var recursive = TaskLists.Live(lists).Where(l => TaskListCycle.IsRecursive(l)).Select(l => l.Id).ToHashSet();
         bool Protected(Item i) => (i.Tab == Tab.SHOP && (i.ReturnAt is long r && r > now ||
             i.ExpiryAt is long e && Clock.FromLocal(Clock.LocalDate(e, zone).AddHours(9), zone) > now)) ||
