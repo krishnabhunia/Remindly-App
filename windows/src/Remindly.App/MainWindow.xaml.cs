@@ -468,11 +468,11 @@ public partial class MainWindow : Window
 
     private async void UpdateBannerButton_Click(object sender, RoutedEventArgs e)
     {
-        // The Update button opens the Update window (only newer versions, design UD1). Nothing installs
-        // until the version is confirmed there.
+        // The Update button opens the Update or downgrade window (design UD2) with the newest release chosen.
+        // Nothing installs until the version is confirmed there.
         Go(SettingsTab);
         if (PageFor(SettingsTab) is SettingsView settings)
-            await settings.OpenVersionPickerAsync(older: false);
+            await settings.OpenVersionPickerAsync();
     }
 
     // ───────────────────────── close → notification area ─────────────────────────
