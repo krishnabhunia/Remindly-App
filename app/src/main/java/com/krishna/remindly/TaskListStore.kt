@@ -31,24 +31,106 @@ object TaskListStore {
                 mirrorTaskListsIntoSettings(current.copy(taskLists = seed.lists))
             }
         }.onFailure { Logger.e(context, "TASK_LISTS", it, "task list reconcile failed") }
+        applyDueResets(context)
     }
 
-    fun create(context: Context, name: String, icon: String?, pinned: Boolean = false): TaskList? = runCatching {
+    /**
+     * 2.32 — applies every Recursive list reset that is due, then arms one alarm for the next reset. Runs on app
+     * open, after each sync and at the alarm. The records keep the stamps the rule gives them (from the cycle
+     * boundary), so the phone and the PC arrive at the same result.
+     */
+    fun applyDueResets(context: Context) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val lists = all()
+            val items = ItemStore.items.value
+            val changedItems = LinkedHashMap<Long, Item>()
+            val boundaryOf = HashMap<Long, Long>()
+            val changedLists = mutableListOf<TaskList>()
+            liveTaskLists(lists).filter { isRecursiveList(it) }.forEach { list ->
+                val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
+                reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
+                if (reset.list != list) changedLists += reset.list
+            }
+            if (changedLists.isNotEmpty() || changedItems.isNotEmpty()) {
+                val before = items.associateBy { it.id }
+                if (changedItems.isNotEmpty()) ItemStore.replaceAll(ItemStore.items.value.map { changedItems[it.id] ?: it })
+                if (changedLists.isNotEmpty()) writeLists { mergeTaskLists(it, changedLists) }
+                changedItems.values.forEach { item ->
+                    AlarmScheduler.cancelForItem(context, item.id)
+                    AlarmScheduler.scheduleForItem(context, item)
+                    // A reminder the reset has just made due (a task due at the reset time itself) is in the past
+                    // for the scheduler, which arms nothing for it; it is rung through the normal due alarm.
+                    val old = before[item.id]
+                    if (old != null && rungByReset(old, item, boundaryOf[item.id] ?: now, now))
+                        AlarmScheduler.scheduleAt(context, now + 2_000, AlarmScheduler.TYPE_DUE, item.id)
+                }
+                if (changedItems.isNotEmpty()) refreshWidgets(context)
+            }
+            live().filter { isRecursiveList(it) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
+                ?.let { AlarmScheduler.scheduleAt(context, it + 1_000, AlarmScheduler.TYPE_LIST_RESET, 781L) }
+        }.onFailure { Logger.e(context, "TASK_LISTS", it, "recursive list reset failed") }
+    }
+
+    /** The launcher widgets cache their rows; a reset changes tasks behind their back, like the midnight roll. */
+    private fun refreshWidgets(context: Context) {
+        runCatching { RemindlyWidget.refresh(context); TodayWidget.refresh(context) }
+    }
+
+    /** Reset now: every Done task of a Recursive list goes back to Active, with Undo. Returns how many changed. */
+    fun resetNow(context: Context, list: TaskList): Int = runCatching {
+        val current = get(list.id)?.takeIf { isRecursiveList(it) } ?: return@runCatching 0
+        val before = itemsOf(current.id).filter { it.done }
+        val changed = taskListResetNow(before, System.currentTimeMillis())
+        if (changed.isEmpty()) return@runCatching 0
+        ItemStore.upsertAll(changed)
+        // A time that already passed today arms nothing (scheduleAt skips the past), so it does not ring again.
+        changed.forEach { AlarmScheduler.cancelForItem(context, it.id); AlarmScheduler.scheduleForItem(context, it) }
+        val stamps = changed.mapNotNull { ItemStore.get(it.id) }.associate { it.id to it.updatedAt }
+        Ack.show("${changed.size} task${if (changed.size == 1) "" else "s"} back to Active") {
+            // Only tasks nobody touched since the reset go back to Done.
+            val undo = before.filter { old ->
+                ItemStore.get(old.id)?.let { it.deletedAt == null && it.updatedAt == stamps[old.id] } == true
+            }
+            ItemStore.upsertAll(undo)
+            undo.forEach { AlarmScheduler.cancelForItem(context, it.id) }
+            refreshWidgets(context)
+        }
+        refreshWidgets(context)
+        changed.size
+    }.onFailure { Logger.e(context, "TASK_LISTS", it, "reset now failed") }.getOrDefault(0)
+
+    /** [shape] sets the 2.32 fields (type, cycle, colour) on the list before it is written. */
+    fun create(
+        context: Context, name: String, icon: String?, pinned: Boolean = false, shape: (TaskList) -> TaskList = { it }
+    ): TaskList? = runCatching {
         if (!validTaskListName(name) || taskListNamed(all(), name) != null) return@runCatching null
         val now = System.currentTimeMillis()
-        val list = TaskList(Ids.next(), name.trim(), icon?.trim()?.takeIf { it.isNotBlank() }, pinned, now, now)
+        val list = shape(TaskList(Ids.next(), name.trim(), icon?.trim()?.takeIf { it.isNotBlank() }, pinned, now, now))
         writeLists { it + list }
+        applyDueResets(context)
         list
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "create task list failed") }.getOrNull()
 
-    fun edit(context: Context, list: TaskList, name: String, icon: String?, pinned: Boolean = list.pinned): Boolean = runCatching {
+    fun edit(
+        context: Context, list: TaskList, name: String, icon: String?, pinned: Boolean = list.pinned,
+        shape: (TaskList) -> TaskList = { it }
+    ): Boolean = runCatching {
         val current = get(list.id) ?: return@runCatching false
         if (!validTaskListName(name) || taskListNamed(all().filter { it.id != list.id }, name) != null) return@runCatching false
         val tasks = itemsOf(list.id)
-        val edited = current.copy(name = name.trim(), icon = icon?.trim()?.takeIf { it.isNotBlank() },
-            pinned = pinned, updatedAt = nextStamp(current))
+        val edited = shape(current.copy(name = name.trim(), icon = icon?.trim()?.takeIf { it.isNotBlank() },
+            pinned = pinned, updatedAt = nextStamp(current)))
         writeLists { lists -> lists.map { if (it.id == edited.id) edited else it } }
-        if (current.name != edited.name) ItemStore.upsertAll(tasks.map { it.copy(group = edited.name, listId = edited.id) })
+        // 2.32: in a Recursive list the list is the repeat, so tasks that repeat on their own have it switched off.
+        val becameRecursive = isRecursiveList(edited) && !isRecursiveList(current)
+        val changed = tasks.mapNotNull { task ->
+            val next = task.copy(group = edited.name, listId = edited.id,
+                repeatMode = if (becameRecursive) "OFF" else task.repeatMode)
+            next.takeIf { it != task }
+        }
+        if (changed.isNotEmpty()) ItemStore.upsertAll(changed)
+        applyDueResets(context)
         true
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "edit task list failed") }.getOrDefault(false)
 

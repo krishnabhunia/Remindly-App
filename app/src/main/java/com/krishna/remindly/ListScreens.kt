@@ -1141,7 +1141,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
         // v1.79 (Q14): a recurring item sitting in Done is NOT finished — it is waiting to return.
         // Clearing the group used to delete it silently, ending the whole series. The repeats are
         // now opt-in, and the old "can't be undone" text was wrong: Engine.delete is a soft delete.
-        val repeats = itemsToClear.filter { it.repeatMode != "OFF" }
+        // 2.32: a task of a Recursive list also counts as repeating — it returns at the list's next reset.
+        val repeats = itemsToClear.filter { repeatsForClear(it, SettingsStore.s.value.taskLists) }
         val plain = itemsToClear.size - repeats.size
         val willDelete = if (alsoRepeats) itemsToClear.size else plain
         ConfirmDialog(
@@ -1167,7 +1168,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             onCheckedChange = if (repeats.isEmpty()) null else ({ v: Boolean -> alsoRepeats = v }),
             confirmEnabled = willDelete > 0,
             onConfirm = {
-                val doomed = bulkClearTargets(itemsToClear, alsoRepeats)   // v2.10 (N6 pt2): pure, tested
+                val doomed = bulkClearTargets(itemsToClear, alsoRepeats, SettingsStore.s.value.taskLists)   // v2.10 (N6 pt2): pure, tested
                 if (alsoRepeats && repeats.isNotEmpty()) Logger.e(
                     context, "DELETE", null,
                     "bulk clear of \"$label\" ended ${repeats.size} repeating item(s)"
@@ -1417,7 +1418,9 @@ fun AddEditSheet(
             else -> { newDueAt = null; newHasTime = true }
         }
         // v1.14 (item 5): Repeating computes its own due — the first upcoming occurrence.
-        val effMode = if (schedKind == SchedKind.REPEAT) (repMode.takeIf { it != "OFF" } ?: "DAILY") else "OFF"
+        // 2.32: in a Recursive list the list is the repeat, so the task's own Repeat is switched off.
+        val inRecursiveList = tab == Tab.TASKS && isRecursiveList(TaskListStore.get(selectedTaskListId))
+        val effMode = if (schedKind == SchedKind.REPEAT && !inRecursiveList) (repMode.takeIf { it != "OFF" } ?: "DAILY") else "OFF"
         val repDueAt: Long? = if (schedKind == SchedKind.REPEAT) {
             val timeMin = dueTimeMin ?: SettingsStore.s.value.defaultDueMinutes
             // v1.15 item 3: the chosen "Starting from" anchors every mode.
@@ -1533,6 +1536,10 @@ fun AddEditSheet(
                             if (list != null) { group = list.name; selectedTaskListId = list.id; taskListError = false }
                             else Feedback.toast(context, "Choose a different list name")
                         })
+                    if (isRecursiveList(TaskListStore.get(selectedTaskListId))) Text(
+                        "↻ Repeats with the list — this list is Recursive, so the task's own Repeat is off.",
+                        style = MaterialTheme.typography.bodySmall, color = InkSubtle
+                    )
                     ScheduleBox(
                         schedKind, showNone = true, { schedKind = it },
                         dueDate, { dueDate = it }, dueTimeMin, { dueTimeMin = it },

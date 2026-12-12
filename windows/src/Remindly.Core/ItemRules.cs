@@ -150,11 +150,14 @@ public static class ItemRules
     /// can be undone for 30 days. Buy items that come back later (returnAt) or have a live expiry are kept, as on the phone.
     /// </summary>
     public static (List<Item> Items, List<CallReminder> Calls) AutoClearDue(IEnumerable<Item> items, IEnumerable<CallReminder> calls,
-        PhonePrefs phone, long now, TimeZoneInfo? zone = null)
+        PhonePrefs phone, long now, TimeZoneInfo? zone = null, IEnumerable<TaskList>? lists = null)
     {
         long? Cut(int days) => days <= 0 ? null : now - days * 86_400_000L;
-        bool Protected(Item i) => i.Tab == Tab.SHOP && (i.ReturnAt is long r && r > now ||
-            i.ExpiryAt is long e && Clock.FromLocal(Clock.LocalDate(e, zone).AddHours(9), zone) > now);
+        // 2.32: a Done task of a Recursive list is waiting for the list's next reset, so it is never auto-cleared.
+        var recursive = TaskLists.Live(lists).Where(l => TaskListCycle.IsRecursive(l)).Select(l => l.Id).ToHashSet();
+        bool Protected(Item i) => (i.Tab == Tab.SHOP && (i.ReturnAt is long r && r > now ||
+            i.ExpiryAt is long e && Clock.FromLocal(Clock.LocalDate(e, zone).AddHours(9), zone) > now)) ||
+            (recursive.Count > 0 && TaskLists.ListIdOf(i, lists) is long listId && recursive.Contains(listId));
         // A record restored from the Bin (or edited) since it was done gets a fresh retention period, so a restore sticks.
         var clearItems = items.Where(i => i.Done && i.DeletedAt == null && i.DoneAt is long done &&
                 Cut(phone.ClearDays(i.Tab)) is long cut && Math.Max(done, i.UpdatedAt) < cut && !Protected(i)).ToList();

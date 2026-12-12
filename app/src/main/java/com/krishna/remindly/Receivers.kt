@@ -556,6 +556,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 Alerts.fireShopArrival(context, shopS, snoozed = true)
             }
             AlarmScheduler.TYPE_SHOP_DAY -> ShopListStore.fireShoppingDay(context, id)   // v2.11 (N48)
+            AlarmScheduler.TYPE_LIST_RESET -> TaskListStore.applyDueResets(context)      // 2.32: Recursive lists
             AlarmScheduler.TYPE_CALL_DEMOTED -> {
                 val rD = CallStore.get(id) ?: return
                 if (rD.done || rD.deletedAt != null) return

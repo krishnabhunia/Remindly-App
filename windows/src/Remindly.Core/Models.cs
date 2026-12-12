@@ -230,6 +230,21 @@ public sealed record TaskList
     public long CreatedAt { get; init; }
     public long UpdatedAt { get; init; }
     public long? DeletedAt { get; init; }
+    /// <summary>"RECURSIVE": every task returns to Active at each reset. Empty = a Normal list (2.32).</summary>
+    public string? Type { get; init; }
+    /// <summary>DAILY · WEEKLY (CycleDays 1=Mon..7=Sun) · MONTHLY (CycleDays 1..31) · EVERY_N (CycleN + CycleUnit D/W/M).</summary>
+    public string? CycleMode { get; init; }
+    public List<int>? CycleDays { get; init; }
+    public int CycleN { get; init; }
+    public string? CycleUnit { get; init; }
+    /// <summary>Reset time as minutes after midnight (0 = 00:00).</summary>
+    public int ResetMinute { get; init; }
+    /// <summary>When the list became Recursive or its cycle last changed; resets only count after it.</summary>
+    public long? CycleFrom { get; init; }
+    /// <summary>The cycle boundary whose reset was last applied.</summary>
+    public long? LastResetAt { get; init; }
+    /// <summary>Colour of the list name, "#RRGGBB"; empty = the theme's ink.</summary>
+    public string? Color { get; init; }
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; init; }
 }

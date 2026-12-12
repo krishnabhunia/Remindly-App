@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using Remindly.App.Services;
 using Remindly.Core;
 
@@ -50,6 +51,24 @@ public sealed partial class ItemsView
         ", " + Clock.FormatTime(item.CreatedAt);
 
     private Button _overviewTaskButton = null!;
+    // Inside a Recursive list: the cycle, the progress of this cycle, the next reset and Reset now (2.32).
+    private readonly TextBlock _recursiveText = Ui.Text("", 13);
+    private readonly Border _recursiveBanner = new() { Visibility = Visibility.Collapsed };
+
+    /// <summary>The colour chosen for a list's name, or null for the theme's ink.</summary>
+    internal static Brush? ListBrush(TaskList? list)
+    {
+        if (TaskListCycle.CleanColor(list?.Color) is not string hex) return null;
+        try { var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); brush.Freeze(); return brush; }
+        catch (FormatException) { return null; }
+    }
+
+    internal static string RecursiveSummary(TaskList list, int done, int total, long now)
+    {
+        var next = TaskListCycle.NextBoundary(list, now);
+        return $"↻ Recursive · {TaskListCycle.Label(list)} · resets at {TaskListCycle.TimeLabel(TaskListCycle.ResetMinuteOf(list))} · " +
+            $"{done} of {total} done" + (next is long at ? " · Next reset: " + Clock.FormatDayTime(at) : "");
+    }
 
     private void BuildWorkspaceChrome()
     {
@@ -93,6 +112,19 @@ public sealed partial class ItemsView
         heading.Children.Add(Ui.Stack(_title, _count));
         SetDock(heading, Dock.Top);
         Children.Add(heading);
+        var resetNow = WorkspaceUi.Identify(Ui.Btn("↻ Reset now", () => { if (CurrentList is { } list) TaskListEditor.ResetNow(list); },
+            "Every task of this list goes back to Active now"), "recursive-reset-now", "Reset now");
+        resetNow.Margin = new Thickness(0, 0, 12, 0);
+        _recursiveText.VerticalAlignment = VerticalAlignment.Center;
+        _recursiveBanner.Child = Ui.Row(resetNow, WorkspaceUi.Identify(_recursiveText, "recursive-summary", "Recursive list"));
+        _recursiveBanner.Padding = new Thickness(10, 8, 10, 8);
+        _recursiveBanner.Margin = new Thickness(0, 0, 0, 12);
+        _recursiveBanner.CornerRadius = new CornerRadius(8);
+        _recursiveBanner.BorderThickness = new Thickness(1);
+        _recursiveBanner.BorderBrush = Ui.Res("BorderBrush");
+        _recursiveBanner.Background = Ui.Res("AccentSoftBrush");
+        SetDock(_recursiveBanner, Dock.Top);
+        Children.Add(_recursiveBanner);
 
         string group = Guid.NewGuid().ToString("N");
         _listsTab = WorkspaceUi.Segment("view-lists", "Lists", group + "scope", () => { if (!_restoring) ShowTaskLists(); });
@@ -213,6 +245,9 @@ public sealed partial class ItemsView
             _editListButton.Visibility = tasks && location.IsInsideList && CurrentList != null &&
                 !TaskLists.IsPending(CurrentList, AppState.Current.Settings.TaskLists) ? Visibility.Visible : Visibility.Collapsed;
             _listMoreButton.Visibility = _editListButton.Visibility;
+            bool recursive = tasks && location.IsInsideList && TaskListCycle.IsRecursive(CurrentList);
+            _recursiveBanner.Visibility = recursive ? Visibility.Visible : Visibility.Collapsed;
+            if (recursive) _recursiveText.Text = RecursiveSummary(CurrentList!, scoped.Count(i => i.Done), scoped.Count, AppState.Current.Now);
             _shareButton.Visibility = location.ShowTaskControls ? Visibility.Visible : Visibility.Collapsed;
             _sort.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _composer.Visibility = location.ShowTaskControls || (tasks && location.IsOverview) ? Visibility.Visible : Visibility.Collapsed;
@@ -372,7 +407,13 @@ public sealed partial class ItemsView
             var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
             int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
             var nameRow = new WrapPanel();
-            nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold));
+            nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
+            if (TaskListCycle.IsRecursive(record))
+            {
+                var cycle = Ui.Sub("↻ Recursive · " + TaskListCycle.Label(record!));
+                cycle.Margin = new Thickness(10, 2, 0, 0);
+                nameRow.Children.Add(WorkspaceUi.Identify(cycle, $"task-list-recursive-{id}", "Recursive list"));
+            }
             if (record?.Pinned == true)
             {
                 var pin = Ui.Glyph(Glyphs.Pin, 13, Ui.Res("AccentBrush"));
@@ -461,6 +502,7 @@ public sealed partial class ItemsView
         menu.Items.Add(new Separator());
         Add("Edit list…", () => TaskListEditor.Edit(record));
         Add(record.Pinned ? "Unpin list" : "Pin list", () => TaskListEditor.TogglePin(record));
+        if (TaskListCycle.IsRecursive(record)) Add("Reset now — all back to Active", () => TaskListEditor.ResetNow(record));
         menu.Items.Add(new Separator());
         Add("Delete list…", () => TaskListEditor.Remove(record));
         return menu;
@@ -470,9 +512,12 @@ public sealed partial class ItemsView
     {
         if (item.Tab != Tab.TASKS || CurrentLocation.IsInsideList) return null;
         long id = TaskLists.ListIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
-        var name = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id)?.Name ?? "Unsorted";
-        var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name, "📋 " + name, () => OpenTaskList(id), 11);
-        button.Foreground = Ui.Res("AccentBrush");
+        var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
+        var name = record?.Name ?? "Unsorted";
+        // ↻ marks a task that lives in a Recursive list.
+        var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name,
+            (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id), 11);
+        button.Foreground = ListBrush(record) ?? Ui.Res("AccentBrush");
         return button;
     }
 }
@@ -484,6 +529,114 @@ public sealed class TaskListEditor : EditorWindow
     private readonly WrapPanel _icons = new();
     private string _icon;
     private readonly CheckBox _pinned = new() { Content = "Pinned" };
+    // List type and cycle (2.32, approved designs of 9-12 Dec 2026).
+    private static readonly string[] DayNames = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+    private static readonly int[] ResetTimes = { 0, 240, 300, 360 };
+    private bool _recursive;
+    private string? _color;
+    private readonly StackPanel _cycleArea = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly ComboBox _cycle = new();
+    private readonly WrapPanel _weekDays = new();
+    private readonly CheckBox[] _dayBoxes = new CheckBox[7];
+    private readonly TextBox _monthDays = new();
+    private readonly TextBox _everyN = new() { Width = 60 };
+    private readonly ComboBox _everyUnit = new() { Width = 120 };
+    private readonly ComboBox _resetTime = new();
+    private readonly List<int> _resetChoices = new();
+
+    private static void Detach(FrameworkElement control) => (control.Parent as Panel)?.Children.Remove(control);
+
+    private void ShowCycle()
+    {
+        foreach (var control in new FrameworkElement[] { _cycle, _weekDays, _monthDays, _everyN, _everyUnit, _resetTime }) Detach(control);
+        _cycleArea.Children.Clear();
+        if (!_recursive) { _cycleArea.Children.Add(Ui.Sub("Normal: a ticked task stays in Done.")); return; }
+        _cycleArea.Children.Add(Ui.Sub("Recursive: every task returns to Active at each reset."));
+        _cycleArea.Children.Add(Labeled("Repeats", _cycle));
+        switch (TaskListCycle.Modes[Math.Max(0, _cycle.SelectedIndex)])
+        {
+            case "WEEKLY": _cycleArea.Children.Add(Labeled("On these days", _weekDays)); break;
+            case "MONTHLY": _cycleArea.Children.Add(Labeled("Day(s) of the month, e.g. 1,15", _monthDays)); break;
+            case "EVERY_N": _cycleArea.Children.Add(Labeled("Every", Ui.Row(_everyN, new Border { Width = 8 }, _everyUnit))); break;
+        }
+        _cycleArea.Children.Add(Labeled("Reset time", _resetTime));
+    }
+
+    private void BuildTypeAndColour(TaskList? list)
+    {
+        _recursive = TaskListCycle.IsRecursive(list);
+        _color = TaskListCycle.CleanColor(list?.Color);
+        string mode = list == null ? "DAILY" : TaskListCycle.Mode(list);
+        var days = list?.CycleDays ?? new List<int>();
+        foreach (var label in new[] { "Every day", "Every week on chosen days", "Every month on chosen day(s)", "Every N days, weeks or months" }) _cycle.Items.Add(label);
+        _cycle.SelectedIndex = Math.Max(0, Array.IndexOf(TaskListCycle.Modes, mode));
+        WorkspaceUi.Identify(_cycle, "task-list-cycle", "Repeats");
+        for (int d = 1; d <= 7; d++)
+        {
+            _dayBoxes[d - 1] = WorkspaceUi.Identify(new CheckBox { Content = DayNames[d - 1], IsChecked = mode == "WEEKLY" && days.Contains(d), Margin = new Thickness(0, 0, 12, 4) },
+                $"task-list-day-{d}", DayNames[d - 1]);
+            _weekDays.Children.Add(_dayBoxes[d - 1]);
+        }
+        _monthDays.Text = mode == "MONTHLY" ? string.Join(",", days.Where(d => d is >= 1 and <= 31)) : "";
+        _everyN.Text = (list == null ? 1 : TaskListCycle.EveryN(list)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var unit in new[] { "day(s)", "week(s)", "month(s)" }) _everyUnit.Items.Add(unit);
+        _everyUnit.SelectedIndex = list == null ? 0 : TaskListCycle.Unit(list) switch { "W" => 1, "M" => 2, _ => 0 };
+        int reset = list == null ? 0 : TaskListCycle.ResetMinuteOf(list);
+        _resetChoices.AddRange(ResetTimes.Contains(reset) ? ResetTimes : ResetTimes.Append(reset).OrderBy(m => m).ToArray());
+        foreach (var minute in _resetChoices) _resetTime.Items.Add(TaskListCycle.TimeLabel(minute) + (minute == 0 ? " (start of the day)" : ""));
+        _resetTime.SelectedIndex = _resetChoices.IndexOf(reset);
+        WorkspaceUi.Identify(_resetTime, "task-list-reset-time", "Reset time");
+
+        string colourGroup = "taskListColour" + Guid.NewGuid().ToString("N");
+        var colours = new WrapPanel();
+        var plain = WorkspaceUi.Identify(Ui.Chip("Default", colourGroup, _color == null, () => _color = null), "task-list-colour-default", "Default colour");
+        plain.Margin = new Thickness(0, 0, 6, 6);
+        colours.Children.Add(plain);
+        int index = 0;
+        foreach (var hex in TaskListCycle.Colors.Concat(_color != null && !TaskListCycle.Colors.Contains(_color) ? new[] { _color } : Array.Empty<string>()))
+        {
+            var chip = WorkspaceUi.Identify(Ui.Chip("●  Aa", colourGroup, _color == hex, () => _color = hex), $"task-list-colour-{index++}", "Name colour " + hex);
+            chip.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            chip.FontWeight = FontWeights.SemiBold; chip.Margin = new Thickness(0, 0, 6, 6);
+            colours.Children.Add(chip);
+        }
+        Field("Name colour", colours);
+
+        string typeGroup = "taskListType" + Guid.NewGuid().ToString("N");
+        var normal = WorkspaceUi.Identify(Ui.Chip("Normal", typeGroup, !_recursive, () => { _recursive = false; ShowCycle(); }), "task-list-type-normal", "Normal list");
+        var recursive = WorkspaceUi.Identify(Ui.Chip("↻ Recursive", typeGroup, _recursive, () => { _recursive = true; ShowCycle(); }), "task-list-type-recursive", "Recursive list");
+        normal.Margin = new Thickness(0, 0, 6, 0);
+        Field("List type", Ui.Row(normal, recursive));
+        Form.Children.Add(_cycleArea);
+        _cycle.SelectionChanged += (_, _) => ShowCycle();
+        ShowCycle();
+    }
+
+    /// <summary>What the cycle boxes say, or an error to show. Days are empty for Every day and Every N.</summary>
+    private bool ReadCycle(out string mode, out List<int> days, out int n, out string unit, out int resetMinute, out string? error)
+    {
+        mode = TaskListCycle.Modes[Math.Max(0, _cycle.SelectedIndex)];
+        days = new List<int>(); n = 1; error = null;
+        unit = _everyUnit.SelectedIndex switch { 1 => "W", 2 => "M", _ => "D" };
+        resetMinute = _resetChoices[Math.Max(0, _resetTime.SelectedIndex)];
+        if (mode == "WEEKLY")
+        {
+            for (int d = 1; d <= 7; d++) if (_dayBoxes[d - 1].IsChecked == true) days.Add(d);
+            if (days.Count == 0) { error = "Choose at least one day of the week."; return false; }
+        }
+        if (mode == "MONTHLY")
+        {
+            foreach (var part in _monthDays.Text.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!int.TryParse(part, out var day) || day < 1 || day > 31) { error = "Days of the month are numbers from 1 to 31, for example 1,15."; return false; }
+                if (!days.Contains(day)) days.Add(day);
+            }
+            if (days.Count == 0) { error = "Enter at least one day of the month, for example 1."; return false; }
+        }
+        if (mode == "EVERY_N" && (!int.TryParse(_everyN.Text.Trim(), out n) || n < 1 || n > 99))
+        { error = "\"Every\" is a number from 1 to 99."; return false; }
+        return true;
+    }
 
     private TaskListEditor(TaskList? list) : base(list == null ? "New task list" : "Edit task list", 460)
     {
@@ -501,7 +654,10 @@ public sealed class TaskListEditor : EditorWindow
             _icons.Children.Add(chip);
         }
         WorkspaceUi.Identify(_icons, "task-list-icons", "List icon");
-        Field("List name", _name); Field("Icon", _icons); Form.Children.Add(_pinned);
+        Field("List name", _name); Field("Icon", _icons);
+        BuildTypeAndColour(list);
+        _pinned.Margin = new Thickness(0, 10, 0, 0);
+        Form.Children.Add(_pinned);
         EnableUnsavedGuard();
         AddButtons(list == null ? "Create" : "Save");
         Loaded += (_, _) => { _name.Focus(); _name.SelectAll(); };
@@ -522,14 +678,27 @@ public sealed class TaskListEditor : EditorWindow
         { ShowWarning("This list was removed on another device. Close this window and choose another list."); return false; }
         if (_original != null && current!.UpdatedAt != _original.UpdatedAt)
         { ShowWarning("This list changed while you were editing. Reopen it before saving."); return false; }
-        var list = (current ?? new TaskList { Id = Ids.Next(), CreatedAt = state.Now }) with
+        string mode = "DAILY", unit = "D"; var days = new List<int>(); int n = 1, resetMinute = 0;
+        if (_recursive && !ReadCycle(out mode, out days, out n, out unit, out resetMinute, out var cycleError))
+        { ShowWarning(cycleError); return false; }
+        // In a Recursive list the list is the repeat: tasks that repeat on their own are asked about first.
+        var repeating = current == null || !_recursive || TaskListCycle.IsRecursive(current) ? new List<Item>()
+            : TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists).Where(i => i.RepeatMode != "OFF").ToList();
+        if (repeating.Count > 0 && !Ui.Confirm($"{repeating.Count} task(s) in this list repeat on their own. In a Recursive list the list is the repeat, " +
+                "so their own Repeat will be switched off. Continue?")) return false;
+        var list = TaskListCycle.WithType((current ?? new TaskList { Id = Ids.Next(), CreatedAt = state.Now }) with
         {
-            Name = name, Icon = TaskListIcons.ToStored(_icon, current?.Icon),
+            Name = name, Icon = TaskListIcons.ToStored(_icon, current?.Icon), Color = _color,
             Pinned = _pinned.IsChecked == true, UpdatedAt = NextStamp(current?.UpdatedAt ?? 0, state.Now),
-        };
-        if (current != null && current.Name != name)
+        }, _recursive, mode, days, n, unit, resetMinute, state.Now);
+        if (current != null && (current.Name != name || repeating.Count > 0))
             state.UpsertMany(TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists)
-                .Select(i => i with { ListId = list.Id, Group = name }).ToList());
+                .Select(i => i with
+                {
+                    ListId = list.Id, Group = name,
+                    RepeatMode = repeating.Count > 0 ? "OFF" : i.RepeatMode,
+                    RepeatCount = repeating.Count > 0 ? null : i.RepeatCount,
+                }).ToList());
         state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { list }) }));
         return true;
     }
@@ -541,6 +710,31 @@ public sealed class TaskListEditor : EditorWindow
         if (current == null) return;
         var changed = current with { Pinned = !current.Pinned, UpdatedAt = NextStamp(current.UpdatedAt, state.Now) };
         state.UpdateSettings(s => s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { changed }) });
+    }
+
+    /// <summary>Reset now: every Done task of a Recursive list goes back to Active, with Undo.</summary>
+    public static void ResetNow(TaskList list)
+    {
+        var state = AppState.Current;
+        var current = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == list.Id);
+        if (current == null || !TaskListCycle.IsRecursive(current)) return;
+        long now = state.Now;
+        var before = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists).Where(i => i.Done).ToList();
+        var changed = TaskListCycle.ResetNow(before, now);
+        if (changed.Count == 0) { App.Current.Main.Snack("Nothing to reset — every task is already Active."); return; }
+        state.UpsertMany(changed);
+        // Times already passed today do not ring again.
+        state.MarkFired(changed.Where(i => i.DueAt is long due && due <= now).Select(i => Reminders.ItemKey(i.Id, i.DueAt!.Value)).ToList());
+        var ids = changed.Select(i => i.Id).ToHashSet();
+        var stamps = state.Data.Items.Where(i => ids.Contains(i.Id)).ToDictionary(i => i.Id, i => i.UpdatedAt);
+        App.Current.Main.Snack($"{changed.Count} task(s) back to Active in {current.Name}", () =>
+        {
+            // Only tasks nobody touched since the reset go back to Done.
+            var undo = before.Where(old => state.Item(old.Id) is { DeletedAt: null } latest &&
+                stamps.TryGetValue(old.Id, out var at) && latest.UpdatedAt == at).ToList();
+            if (undo.Count > 0) state.UpsertMany(undo);
+            if (undo.Count < before.Count) App.Current.Main.Snack("Some tasks changed again; Undo was applied to the rest.");
+        });
     }
 
     public static void Remove(TaskList list)

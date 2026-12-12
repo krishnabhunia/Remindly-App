@@ -10,7 +10,18 @@ data class TaskList(
     val pinned: Boolean = false,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    // 2.32 — list type, cycle and name colour. Gson leaves a missing field null/0, so every one is read through
+    // the helpers in TaskListCycle.kt. "RECURSIVE": every task returns to Active at each reset.
+    val type: String? = null,
+    val cycleMode: String? = null,      // DAILY · WEEKLY (cycleDays 1=Mon..7=Sun) · MONTHLY (1..31) · EVERY_N
+    val cycleDays: List<Int>? = null,
+    val cycleN: Int = 0,
+    val cycleUnit: String? = null,      // D · W · M
+    val resetMinute: Int = 0,           // minutes after midnight
+    val cycleFrom: Long? = null,        // when the list became Recursive or its cycle last changed
+    val lastResetAt: Long? = null,      // the cycle boundary whose reset was last applied
+    val color: String? = null           // "#RRGGBB" for the list name
 )
 
 private fun taskListKey(name: String) = name.trim().lowercase(Locale.ROOT)
@@ -26,6 +37,8 @@ fun taskEditorListAllowed(
 fun healTaskList(list: TaskList): TaskList = list.copy(
     name = (list.name ?: "").trim(),
     icon = list.icon?.trim()?.takeIf { it.isNotBlank() },
+    type = if (isRecursiveList(list)) TASK_LIST_RECURSIVE else null,
+    color = cleanListColor(list.color),
     createdAt = list.createdAt.coerceAtLeast(0L),
     updatedAt = maxOf(list.updatedAt, list.deletedAt ?: 0L, 0L)
 )
@@ -114,7 +127,9 @@ fun mergeTaskLists(local: List<TaskList>, incoming: List<TaskList>): List<TaskLi
 
 private fun compareTaskListVersions(a: TaskList, b: TaskList): Int = compareValuesBy(a, b,
     { it.updatedAt }, { it.deletedAt != null }, { it.deletedAt ?: 0L },
-    { it.name }, { it.icon ?: "" }, { it.pinned }, { it.createdAt })
+    { it.name }, { it.icon ?: "" }, { it.pinned }, { it.createdAt },
+    // 2.32: same extra tie-breakers, in the same order, as Windows' TaskLists.Compare.
+    { it.lastResetAt ?: 0L }, { it.type ?: "" }, { it.cycleFrom ?: 0L }, { it.color ?: "" })
 
 /** Legacy group screens read task names; list records remain the source of truth. */
 fun mirrorTaskListsIntoSettings(settings: AppSettings): AppSettings {

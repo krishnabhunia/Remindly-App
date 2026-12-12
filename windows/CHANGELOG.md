@@ -4,6 +4,30 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.32.0 — Recursive lists and list name colour (12-Dec-2026)
+
+### New
+- **List type: Normal or Recursive.** In a Recursive list every task returns to Active at each reset. Choose it in
+  New list / Edit list, with the cycle (every day, weekly on chosen days, monthly on chosen day(s), or every N days,
+  weeks or months) and the reset time (00:00 unless you change it).
+- **The reset** runs by itself. If the PC was off, it is applied when Remindly next starts, and several missed
+  cycles count as one reset. A task with a time moves to the new cycle and rings again. A task you tick after the
+  reset time stays Done for the new cycle.
+- **Reset now** in the banner of a Recursive list and in its ⋯ menu: every Done task goes back to Active at once,
+  with Undo. A time that already passed today does not ring again.
+- **Recursive lists are marked** with ↻ on their card, in their banner (cycle, this cycle's progress, next reset)
+  and on list tags in All tasks.
+- **Name colour:** each list can have its own colour for its name, chosen in the list popup.
+
+### Changed
+- Inside a Recursive list the list is the repeat. Saving a repeating task into one, or making a list Recursive,
+  asks first and then switches the task's own Repeat off.
+- The phone's "Auto-clear Done items" setting leaves the tasks of a Recursive list alone: they are waiting for the
+  list's next reset.
+
+### Also in this release
+- Android has the same list types, cycle, reset, Reset now and name colour, so both devices reach the same result.
+  The phone and the PC should both be on 2.32.
 ## 2.31.0 — Update and downgrade in one window (12-Dec-2026)
 
 ### Changed
