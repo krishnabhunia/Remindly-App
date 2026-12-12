@@ -14,6 +14,8 @@ public static class TaskLists
     {
         Name = (list.Name ?? "").Trim(),
         Icon = string.IsNullOrWhiteSpace(list.Icon) ? null : list.Icon.Trim(),
+        Type = TaskListCycle.IsRecursive(list) ? TaskListCycle.Recursive : null,
+        Color = TaskListCycle.CleanColor(list.Color),
         CreatedAt = Math.Max(0, list.CreatedAt),
         UpdatedAt = Math.Max(0, Math.Max(list.UpdatedAt, list.DeletedAt ?? 0)),
     };
@@ -49,7 +51,16 @@ public static class TaskLists
         c = StringComparer.Ordinal.Compare(a.Icon ?? "", b.Icon ?? "");
         if (c != 0) return c;
         c = a.Pinned.CompareTo(b.Pinned);
-        return c != 0 ? c : a.CreatedAt.CompareTo(b.CreatedAt);
+        if (c != 0) return c;
+        c = a.CreatedAt.CompareTo(b.CreatedAt);
+        if (c != 0) return c;
+        // 2.31: the list type, its last applied reset and its colour settle an otherwise equal pair the same way on every device.
+        c = (a.LastResetAt ?? 0).CompareTo(b.LastResetAt ?? 0);
+        if (c != 0) return c;
+        c = StringComparer.Ordinal.Compare(a.Type ?? "", b.Type ?? "");
+        if (c != 0) return c;
+        c = (a.CycleFrom ?? 0).CompareTo(b.CycleFrom ?? 0);
+        return c != 0 ? c : StringComparer.Ordinal.Compare(a.Color ?? "", b.Color ?? "");
     }
 
     public static List<TaskList> Merge(IEnumerable<TaskList>? local, IEnumerable<TaskList>? incoming)

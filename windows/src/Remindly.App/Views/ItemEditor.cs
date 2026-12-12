@@ -139,7 +139,8 @@ public sealed class ItemEditor : EditorWindow
             _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you add the task)"));
         _taskList.Items.Add(new TaskChoice(null, "Unsorted"));
         foreach (var list in TaskLists.Live(state.Settings.TaskLists).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
-            _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name));
+            _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name +
+                (TaskListCycle.IsRecursive(list) ? "  ↻ repeats with the list" : "")));
         long? selected = item.ListId ?? TaskLists.ListIdOf(item, state.Settings.TaskLists);
         if (selected != null && !_taskList.Items.Cast<TaskChoice>().Any(c => c.Id == selected))
             _taskList.Items.Add(new TaskChoice(selected, "List metadata not available — keep existing membership"));
@@ -301,6 +302,13 @@ public sealed class ItemEditor : EditorWindow
                 draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
             }
             else draft = draft with { ListId = list?.Id, Group = list?.Name };
+            // In a Recursive list the list is the repeat (2.31): the task's own Repeat is switched off, after asking.
+            if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
+            {
+                if (!Ui.Confirm($"\"{list!.Name}\" is a Recursive list, so the list is the repeat. This task's own Repeat will be switched off. Continue?"))
+                    return false;
+                draft = draft with { RepeatMode = "OFF", RepeatCount = null, RepeatDone = 0 };
+            }
             bool done = _taskStatus?.SelectedIndex == 1;
             if (done != _orig.Done) draft = done ? ItemRules.Complete(draft, state.Now).Item : ItemRules.Revive(draft, state.Now);
         }

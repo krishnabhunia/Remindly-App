@@ -2717,8 +2717,8 @@ fun itemFireAt(item: Item, now: Long): Long? =
     else liveSnooze(item.snoozedUntil, now) ?: item.dueAt
 
 /** Bulk clear (v1.79 Q14): repeating items survive unless the user ticks "also delete repeating". */
-fun bulkClearTargets(items: List<Item>, alsoRepeats: Boolean): List<Item> =
-    if (alsoRepeats) items else items.filter { it.repeatMode == "OFF" }
+fun bulkClearTargets(items: List<Item>, alsoRepeats: Boolean, lists: List<TaskList> = emptyList()): List<Item> =
+    if (alsoRepeats) items else items.filter { !repeatsForClear(it, lists) }
 
 /** wa.me number (v1.79 N4): a bare 10-digit local number gets the configured country code. */
 fun waDigits(number: String, cc: String): String {

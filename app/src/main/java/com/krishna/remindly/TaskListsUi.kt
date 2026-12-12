@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -253,13 +255,15 @@ private fun TaskListCard(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    color = taskListNameColor(list) ?: InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (list.pinned) {
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Filled.PushPin, "Pinned", tint = pal.accent, modifier = Modifier.size(14.dp))
                 }
             }
             Text("${stats.active} active · ${stats.done} done", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+            if (isRecursiveList(list)) Text("↻ Recursive · ${taskListCycleLabel(list)}",
+                style = MaterialTheme.typography.bodySmall, color = pal.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (total > 0) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
@@ -323,6 +327,10 @@ private fun TaskListsEmpty(pal: TabPalette, onCreate: () -> Unit) {
     }
 }
 
+/** The colour chosen for a list's name (2.31), or null for the theme's ink. */
+fun taskListNameColor(list: TaskList?): Color? =
+    cleanListColor(list?.color)?.let { hex -> runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull() }
+
 /** Shared with the list detail page's rename action. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -336,6 +344,31 @@ fun TaskListEditorSheet(
     var name by remember(list?.id) { mutableStateOf(list?.name ?: prefillName) }
     var icon by remember(list?.id) { mutableStateOf(list?.icon ?: "📋") }
     var pinned by remember(list?.id) { mutableStateOf(list?.pinned ?: false) }
+    // 2.31 — list type, cycle and name colour.
+    val wasRecursive = isRecursiveList(list)
+    var recursive by remember(list?.id) { mutableStateOf(wasRecursive) }
+    var color by remember(list?.id) { mutableStateOf(cleanListColor(list?.color)) }
+    var mode by remember(list?.id) { mutableStateOf(list?.let { taskListCycleMode(it) } ?: "DAILY") }
+    var weekDays by remember(list?.id) {
+        mutableStateOf(if (list != null && taskListCycleMode(list) == "WEEKLY") (list.cycleDays ?: emptyList()).filter { it in 1..7 }.toSet() else emptySet())
+    }
+    var monthDays by remember(list?.id) {
+        mutableStateOf(if (list != null && taskListCycleMode(list) == "MONTHLY") (list.cycleDays ?: emptyList()).filter { it in 1..31 }.joinToString(",") else "")
+    }
+    var everyN by remember(list?.id) { mutableStateOf((list?.let { taskListEveryN(it) } ?: 1).toString()) }
+    var unit by remember(list?.id) { mutableStateOf(list?.let { taskListCycleUnit(it) } ?: "D") }
+    var resetMinute by remember(list?.id) { mutableStateOf(list?.let { taskListResetMinute(it) } ?: 0) }
+    val resetChoices = remember(list?.id) { (listOf(0, 240, 300, 360) + (list?.let { taskListResetMinute(it) } ?: 0)).distinct().sorted() }
+    val repeatingTasks = remember(list?.id) { list?.let { l -> TaskListStore.itemsOf(l.id).count { it.repeatMode != "OFF" } } ?: 0 }
+    val monthList = monthDays.split(',', ' ').filter { it.isNotBlank() }.map { it.toIntOrNull() }
+    val cycleError = when {
+        !recursive -> null
+        mode == "WEEKLY" && weekDays.isEmpty() -> "Choose at least one day of the week."
+        mode == "MONTHLY" && (monthList.isEmpty() || monthList.any { it == null || it !in 1..31 }) ->
+            "Days of the month are numbers from 1 to 31, for example 1,15."
+        mode == "EVERY_N" && (everyN.toIntOrNull() ?: 0) !in 1..99 -> "Every is a number from 1 to 99."
+        else -> null
+    }
     var saveError by remember { mutableStateOf<String?>(null) }
     val trimmed = name.trim()
     val duplicate = taskListNamed(settings.taskLists, trimmed)?.takeIf { it.id != list?.id }
@@ -346,9 +379,14 @@ fun TaskListEditorSheet(
         else -> saveError
     }
     fun save() {
-        if (error != null) return
-        val saved = if (list == null) TaskListStore.create(context, trimmed, icon, pinned)
-        else if (TaskListStore.edit(context, list, trimmed, icon, pinned)) TaskListStore.get(list.id) else null
+        if (error != null || cycleError != null) return
+        val days = when (mode) { "WEEKLY" -> weekDays.toList(); "MONTHLY" -> monthList.filterNotNull(); else -> emptyList() }
+        val shape: (TaskList) -> TaskList = { base ->
+            withTaskListType(base, recursive, mode, days, everyN.toIntOrNull() ?: 1, unit, resetMinute, System.currentTimeMillis())
+                .copy(color = color)
+        }
+        val saved = if (list == null) TaskListStore.create(context, trimmed, icon, pinned, shape)
+        else if (TaskListStore.edit(context, list, trimmed, icon, pinned, shape)) TaskListStore.get(list.id) else null
         if (saved == null) saveError = "Couldn't save this list. Check its name and try again."
         else onSaved(saved)
     }
@@ -360,7 +398,7 @@ fun TaskListEditorSheet(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(0.7f).height(50.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Cancel", color = InkSubtle, fontWeight = FontWeight.Bold) }
-                Button(onClick = { save() }, enabled = error == null,
+                Button(onClick = { save() }, enabled = error == null && cycleError == null,
                     colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
                     contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1.3f).height(50.dp)) {
                     Text(if (list == null) createLabel else "Save list", color = Color.White,
@@ -384,6 +422,70 @@ fun TaskListEditorSheet(
                 FilterChip(selected = icon == choice, onClick = { icon = choice },
                     label = { Text(choice, style = MaterialTheme.typography.titleLarge) })
             }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Name colour", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = InkSubtle)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(selected = color == null, onClick = { color = null }, label = { Text("Default") })
+            TASK_LIST_COLORS.forEach { hex ->
+                FilterChip(selected = color == hex, onClick = { color = hex },
+                    label = { Text("● Aa", color = Color(android.graphics.Color.parseColor(hex)), fontWeight = FontWeight.Bold) })
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("List type", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = InkSubtle)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(selected = !recursive, onClick = { recursive = false }, label = { Text("Normal") })
+            FilterChip(selected = recursive, onClick = { recursive = true }, label = { Text("↻ Recursive") })
+        }
+        Text(if (recursive) "Every task returns to Active at each reset." else "A ticked task stays in Done.",
+            style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+        if (recursive) {
+            Spacer(Modifier.height(6.dp))
+            Text("Repeats", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = InkSubtle)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("DAILY" to "Every day", "WEEKLY" to "Weekly", "MONTHLY" to "Monthly", "EVERY_N" to "Every N").forEach { (code, label) ->
+                    FilterChip(selected = mode == code, onClick = { mode = code }, label = { Text(label) })
+                }
+            }
+            when (mode) {
+                "WEEKLY" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TASK_LIST_DAY_NAMES.forEachIndexed { index, name ->
+                        val day = index + 1
+                        FilterChip(selected = day in weekDays, onClick = { weekDays = if (day in weekDays) weekDays - day else weekDays + day },
+                            label = { Text(name) })
+                    }
+                }
+                "MONTHLY" -> OutlinedTextField(
+                    value = monthDays, onValueChange = { text -> monthDays = text.filter { it.isDigit() || it == ',' || it == ' ' }.take(40) },
+                    label = { Text("Day(s) of the month, e.g. 1,15") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
+                )
+                "EVERY_N" -> {
+                    OutlinedTextField(
+                        value = everyN, onValueChange = { text -> everyN = text.filter { it.isDigit() }.take(2) },
+                        label = { Text("Every") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(120.dp)
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("D" to "day(s)", "W" to "week(s)", "M" to "month(s)").forEach { (code, label) ->
+                            FilterChip(selected = unit == code, onClick = { unit = code }, label = { Text(label) })
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Reset time", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = InkSubtle)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                resetChoices.forEach { minute ->
+                    FilterChip(selected = resetMinute == minute, onClick = { resetMinute = minute }, label = { Text(taskListTimeLabel(minute)) })
+                }
+            }
+            if (cycleError != null) Text(cycleError, style = MaterialTheme.typography.bodySmall, color = OverdueRed)
+            if (repeatingTasks > 0 && !wasRecursive) Text(
+                "$repeatingTasks task${if (repeatingTasks == 1) "" else "s"} in this list repeat on their own. " +
+                    "In a Recursive list the list is the repeat, so their own Repeat is switched off when you save.",
+                style = MaterialTheme.typography.bodySmall, color = OverdueRed)
         }
         Row(Modifier.fillMaxWidth().clickable { pinned = !pinned }, verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = pinned, onCheckedChange = { pinned = it }, colors = CheckboxDefaults.colors(checkedColor = pal.accent))
@@ -421,7 +523,11 @@ fun TaskListOptionsSheet(
                 TaskListStore.togglePin(context, list)
                 onDismiss()
             }
-            TaskListMenuAction(Icons.Filled.Edit, "Rename & icon", pal.accent) { editOpen = true }
+            TaskListMenuAction(Icons.Filled.Edit, "Edit list — name, icon, colour, type", pal.accent) { editOpen = true }
+            if (isRecursiveList(list)) TaskListMenuAction(Icons.Filled.Refresh, "Reset now — all back to Active", pal.accent) {
+                if (TaskListStore.resetNow(context, list) == 0) Feedback.toast(context, "Nothing to reset — every task is already Active")
+                onDismiss()
+            }
             if (onOpenList != null) TaskListMenuAction(Icons.Filled.FolderOpen, "Open list", pal.accent) { onDismiss(); onOpenList(list.id) }
             if (onShare != null) TaskListMenuAction(Icons.Filled.Share, "Share list", pal.accent) { onDismiss(); onShare() }
             if (onCompleteAll != null) TaskListMenuAction(Icons.Filled.CheckCircle, "Complete all", pal.accent) { onDismiss(); onCompleteAll() }

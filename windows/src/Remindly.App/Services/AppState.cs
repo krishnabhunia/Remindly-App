@@ -387,9 +387,10 @@ public sealed class AppState
             if (clearItems.Count > 0) SoftDelete(clearItems); else Commit();
             Log.Info($"Auto-cleared {clearItems.Count} done item(s) and {clearCalls.Count} call-back(s) (phone setting)");
         }
+        bool reset = ResetRecursiveLists();
         var items = ItemRules.ResurrectDue(Data.Items, Now);
         var calls = ItemRules.ResurrectCallsDue(Data.Calls ?? new(), Now);
-        if (items.Count == 0 && calls.Count == 0) return clearItems.Count > 0 || clearCalls.Count > 0;
+        if (items.Count == 0 && calls.Count == 0) return reset || clearItems.Count > 0 || clearCalls.Count > 0;
         foreach (var c in calls)
         {
             int idx = Data.Calls!.FindIndex(x => x.Id == c.Id);
@@ -397,6 +398,30 @@ public sealed class AppState
         }
         if (items.Count > 0) UpsertMany(items); else Commit();
         return true;
+    }
+
+    /// <summary>
+    /// Applies every Recursive list reset that is due (2.31). The records keep the stamps the rule gives them
+    /// (from the cycle boundary), so the phone and the PC arrive at the same result. True when anything changed.
+    /// </summary>
+    public bool ResetRecursiveLists()
+    {
+        bool any = false;
+        foreach (var list in TaskLists.Live(Data.Settings.TaskLists).Where(l => TaskListCycle.IsRecursive(l)).ToList())
+        {
+            var reset = TaskListCycle.Due(list, TaskLists.Members(Data.Items, list.Id, Data.Settings.TaskLists), Now);
+            if (reset == null) continue;
+            foreach (var item in reset.Items)
+            {
+                int idx = Data.Items.FindIndex(x => x.Id == item.Id);
+                if (idx >= 0) Data.Items[idx] = item;
+            }
+            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { reset.List }) });
+            Log.Info($"Recursive list reset: {reset.Items.Count} task(s) back to Active");
+            any = true;
+        }
+        if (any) Commit();
+        return any;
     }
 
     public ImportSummary Import(RemindlyData blob)

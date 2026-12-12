@@ -184,6 +184,7 @@ internal static class TaskWorkspaceSmoke
             await IconPickerAndNames(main, check);
             await DoneFlowAndPhone(main, check, list, item);
             await ShareAndCopy(main, check, capture);
+            await RecursiveLists(main, check);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -322,6 +323,38 @@ internal static class TaskWorkspaceSmoke
         check(Require<StackPanel>(main, "settings-phone").IsVisible, "Settings: Follows your phone section is shown");
         check(Require<TextBlock>(main, "settings-phone-source").Text.Contains("phone's defaults"), "Settings: says where the values come from");
         main.Go(main.TasksTab);
+        await Idle();
+    }
+
+    /// <summary>2.31: a Recursive list shows its cycle and progress, and Reset now brings Done tasks back to Active.</summary>
+    private static async Task RecursiveLists(MainWindow main, Action<bool, string> check)
+    {
+        var state = AppState.Current;
+        long t = state.Now;
+        var list = TaskListCycle.WithType(new TaskList { Id = Ids.Next(), Name = "R2 Daily", CreatedAt = t, UpdatedAt = t, Color = "#0F766E" },
+            true, "DAILY", null, 1, "D", 0, t);
+        state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = s.TaskLists.Append(list).ToList() }));
+        var done = state.NewItem(Tab.TASKS, "R2 Morning walk") with { ListId = list.Id, Group = list.Name, Done = true, DoneAt = t };
+        var open = state.NewItem(Tab.TASKS, "R2 Read") with { ListId = list.Id, Group = list.Name };
+        state.UpsertMany(new[] { done, open });
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+        var view = (ItemsView)main.Page.Content;
+        view.OpenTaskList(list.Id);
+        await Idle();
+        check(Require<Button>(view, "recursive-reset-now").IsVisible, "Recursive: the list page shows Reset now");
+        string summary = Require<TextBlock>(view, "recursive-summary").Text;
+        check(summary.Contains("Every day") && summary.Contains("1 of 2 done") && summary.Contains("Next reset"),
+            "Recursive: the banner shows the cycle, this cycle's progress and the next reset");
+        check(ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().Any(m => m.Header is string header && header.StartsWith("Reset now")),
+            "Recursive: the list menu offers Reset now");
+        check(ItemsView.ListBrush(list) != null && ItemsView.ListBrush(list with { Color = null }) == null, "Recursive: the chosen name colour is used");
+        TaskListEditor.ResetNow(list);
+        await Idle();
+        check(state.Item(done.Id) is { Done: false, DoneAt: null }, "Recursive: Reset now brings a Done task back to Active");
+        check(!state.ResetRecursiveLists(), "Recursive: no scheduled reset is due on the day the list was made");
+        view.ShowTaskLists();
         await Idle();
     }
 
