@@ -435,6 +435,29 @@ internal static class TaskWorkspaceSmoke
         await Idle();
         Check(!DoneFlow.IsBusy(DoneFlow.Key(item)) && !state.Item(item.Id)!.Done, "Undo on the row keeps the task active");
 
+        // A task of a Recursive list also says when it returns; the note comes after Undo, so Undo is never pushed off the row.
+        var daily = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Name == "R2 Daily");
+        var read = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R2 Read" && !i.Done);
+        Check(daily != null && read != null, "the Recursive list of the earlier step is still there");
+        if (daily != null && read != null)
+        {
+            view.OpenTaskList(daily.Id);
+            await Idle();
+            box = Require<CheckBox>(view, $"complete-task-{read.Id}");
+            box.IsChecked = true;
+            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Idle();
+            undo = Require<Button>(view, $"done-undo-item-{read.Id}");
+            var note = Require<TextBlock>(view, $"done-note-item-{read.Id}");
+            Check(note.Text.Contains("returns at the next reset") && X(undo, view) < X(note, view) && Right(undo, view) < half
+                && Right(note, view) <= view.ActualWidth + 1, "a Recursive-list task says when it returns, after Undo and inside the row");
+            Click(undo);
+            await Idle();
+            Check(!state.Item(read.Id)!.Done, "Undo keeps the Recursive-list task active");
+            view.OpenTaskList(list.Id);
+            await Idle();
+        }
+
         bool undone = false;
         main.Snack("R3 message", () => undone = true);
         await Idle();

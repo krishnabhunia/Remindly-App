@@ -28,7 +28,6 @@ internal static class DoneFlow
     private static readonly Dictionary<string, WeakReference<FrameworkElement>> _cards = new();
     private static readonly Dictionary<string, long> _glowUntil = new();
     private static readonly List<(string Key, WeakReference<TextBlock> Label)> _labels = new();
-    private static readonly Dictionary<string, string> _notes = new();
     private static DispatcherTimer? _tick;
     private static (bool ToDone, long At)? _pulse;
 
@@ -139,11 +138,13 @@ internal static class DoneFlow
         return card;
     }
 
-    /// <summary>"Moving to Done in 3s · UNDO" with a draining bar, or null when the item is not counting down.</summary>
+    /// <summary>
+    /// "Moving to Done in 3s · UNDO" with a draining bar, or null when the item is not counting down.
+    /// In design A an optional note (when a Recursive-list task returns) follows Undo.
+    /// </summary>
     public static FrameworkElement? Strip(string key, string? note = null)
     {
-        if (!_pending.TryGetValue(key, out var p)) { _notes.Remove(key); return null; }
-        if (string.IsNullOrEmpty(note)) _notes.Remove(key); else _notes[key] = note;
+        if (!_pending.TryGetValue(key, out var p)) return null;
         var ink = Ui.Res("SuccessBrush");
         var label = Ui.Text(StripText(key), 12.5, FontWeights.SemiBold, ink, wrap: false);
         label.VerticalAlignment = VerticalAlignment.Center;
@@ -164,7 +165,19 @@ internal static class DoneFlow
         // Design A (round 3): Undo comes right after the message, beside the checkbox, in a chip as wide as its text.
         bool onLeft = WorkspaceLayout.ButtonsLeft(Theme.Design);
         if (onLeft) undo.Margin = new Thickness(10, 0, 0, 0);
-        var row = onLeft ? Ui.Columns("Auto,Auto,Auto", clock, label, undo) : Ui.Columns("Auto,*,Auto", clock, label, undo);
+        Grid row;
+        if (!onLeft) row = Ui.Columns("Auto,*,Auto", clock, label, undo);
+        else if (string.IsNullOrEmpty(note)) row = Ui.Columns("Auto,Auto,Auto", clock, label, undo);
+        else
+        {
+            // The note (when a Recursive-list task returns) comes after Undo and wraps in the room that is left,
+            // so Undo stays on screen in a narrow window.
+            var extra = Ui.Text("· " + note, 12.5, color: ink);
+            extra.Margin = new Thickness(8, 0, 6, 0);
+            extra.VerticalAlignment = VerticalAlignment.Center;
+            WorkspaceUi.Identify(extra, "done-note-" + key.Replace(':', '-'), "When it returns");
+            row = Ui.Columns("Auto,Auto,Auto,*", clock, label, undo, extra);
+        }
         row.Margin = new Thickness(10, 3, 4, 6);
         var grid = new Grid();
         grid.Children.Add(row);
@@ -182,8 +195,7 @@ internal static class DoneFlow
         return box;
     }
 
-    private static string StripText(string key) => $"Moving to Done in {SecondsLeft(key)}s" +
-        (_notes.TryGetValue(key, out var note) ? " · " + note : "");
+    private static string StripText(string key) => $"Moving to Done in {SecondsLeft(key)}s";
 
     private static void EnsureTick()
     {
@@ -194,7 +206,7 @@ internal static class DoneFlow
             _labels.RemoveAll(entry => !entry.Label.TryGetTarget(out var label) || !_pending.ContainsKey(entry.Key) || !label.IsLoaded && label.Parent == null);
             foreach (var (key, weak) in _labels)
                 if (weak.TryGetTarget(out var label)) label.Text = StripText(key);
-            if (_pending.Count == 0) { _tick!.Stop(); _tick = null; _labels.Clear(); _notes.Clear(); }
+            if (_pending.Count == 0) { _tick!.Stop(); _tick = null; _labels.Clear(); }
         };
         _tick.Start();
     }
