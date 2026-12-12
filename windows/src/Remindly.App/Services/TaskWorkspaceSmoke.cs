@@ -40,7 +40,8 @@ internal static class TaskWorkspaceSmoke
                 var search = Require<TextBox>(view, "workspace-search");
                 Check(Require<RadioButton>(view, "view-lists").IsChecked == true, "Lists selected on overview");
                 Check(!Require<RadioButton>(view, "filter-active").IsVisible, "task filters hidden on overview");
-                Check(!Require<TextBox>(view, "quick-task-title").IsVisible, "task composer hidden on overview");
+                Check(Require<TextBox>(view, "quick-task-title").IsVisible, "task composer shown on overview (adds to Today's Pending)");
+                Check(Require<Button>(view, "workspace-new-task").IsVisible, "overview offers New task beside New list");
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New list", "overview action is New list");
                 search.Text = "R1";
                 await Idle();
@@ -99,7 +100,7 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "New list absent from All tasks");
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
-                Check(!Require<Button>(view, "quick-task-add").IsEnabled, "All tasks requires a destination");
+                Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Today's Pending when no list is chosen");
                 Require<ComboBox>(view, "quick-task-list").SelectedIndex = 1; // explicit Unsorted
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "explicit Unsorted is allowed");
                 quick.Clear();
@@ -170,12 +171,12 @@ internal static class TaskWorkspaceSmoke
                 editor = Application.Current.Windows.OfType<ItemEditor>().Single();
                 Require<TextBox>(editor, "task-editor-title").Text = "R1 Explicit destination " + design.Letter;
                 Click(Require<Button>(editor, "editor-save"));
-                Check(editor.IsVisible, "new task cannot silently use Unsorted");
-                Require<ComboBox>(editor, "task-editor-list").SelectedIndex = 1;
-                Click(Require<Button>(editor, "editor-save"));
                 await Idle();
-                Check(!editor.IsVisible && state.LiveItems(Tab.TASKS).Any(i => i.Title == "R1 Explicit destination " + design.Letter && i.ListId == null),
-                    "new task saves after explicit destination choice");
+                var pendingList = TaskLists.Pending(state.Settings.TaskLists);
+                Check(!editor.IsVisible && pendingList != null && state.LiveItems(Tab.TASKS).Any(i =>
+                        i.Title == "R1 Explicit destination " + design.Letter && i.ListId == pendingList.Id && i.Group == TaskLists.PendingName),
+                    "new task with no list chosen goes to Today's Pending, never to Unsorted");
+                Check(ItemsView.ListMenu(pendingList, pendingList?.Id ?? 0).Items.Count == 2, "Today's Pending cannot be edited or deleted from its menu");
                 view.ShowTaskLists();
                 await Idle();
                 capture(main, "r1-" + design.Letter.ToLowerInvariant() + "-lists");
