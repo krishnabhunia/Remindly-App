@@ -108,10 +108,13 @@ private fun movedDue(due: Long, boundary: Long, zone: ZoneId): Long {
  */
 fun taskListResetDue(list: TaskList, members: List<Item>, now: Long, zone: ZoneId = ZoneId.systemDefault()): TaskListReset? {
     val boundary = taskListLastBoundary(list, now, zone) ?: return null
-    if (boundary <= (list.lastResetAt ?: 0L)) return null
+    // The list's stamp says the reset was applied to the tasks that were here then. A task that still shows a tick
+    // from before the boundary came in later (by sync, or from a backup) and is brought in line on its own.
+    val fresh = boundary > (list.lastResetAt ?: 0L)
     val changed = members.filter { it.tab == Tab.TASKS && it.deletedAt == null }.mapNotNull { item ->
-        var next = item
-        if (item.done && (item.doneAt ?: 0L) < boundary) next = next.copy(done = false, doneAt = null, returnAt = null)
+        val revive = item.done && (item.doneAt ?: 0L) < boundary
+        if (!fresh && !revive) return@mapNotNull null
+        var next = if (revive) item.copy(done = false, doneAt = null, returnAt = null) else item
         if (!next.done) {
             val due = next.dueAt
             if (due != null && due < boundary) next = next.copy(dueAt = movedDue(due, boundary, zone))
@@ -119,6 +122,7 @@ fun taskListResetDue(list: TaskList, members: List<Item>, now: Long, zone: ZoneI
         }
         if (next == item) null else next.copy(updatedAt = resetStamp(boundary, item.updatedAt))
     }
+    if (!fresh) return if (changed.isEmpty()) null else TaskListReset(list, changed)
     return TaskListReset(list.copy(lastResetAt = boundary, updatedAt = resetStamp(boundary, list.updatedAt)), changed)
 }
 

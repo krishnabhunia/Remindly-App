@@ -50,12 +50,12 @@ object TaskListStore {
             liveTaskLists(lists).filter { isRecursiveList(it) }.forEach { list ->
                 val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
                 reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
-                changedLists += reset.list
+                if (reset.list != list) changedLists += reset.list
             }
-            if (changedLists.isNotEmpty()) {
+            if (changedLists.isNotEmpty() || changedItems.isNotEmpty()) {
                 val before = items.associateBy { it.id }
                 if (changedItems.isNotEmpty()) ItemStore.replaceAll(ItemStore.items.value.map { changedItems[it.id] ?: it })
-                writeLists { mergeTaskLists(it, changedLists) }
+                if (changedLists.isNotEmpty()) writeLists { mergeTaskLists(it, changedLists) }
                 changedItems.values.forEach { item ->
                     AlarmScheduler.cancelForItem(context, item.id)
                     AlarmScheduler.scheduleForItem(context, item)
@@ -65,10 +65,16 @@ object TaskListStore {
                     if (old != null && rungByReset(old, item, boundaryOf[item.id] ?: now, now))
                         AlarmScheduler.scheduleAt(context, now + 2_000, AlarmScheduler.TYPE_DUE, item.id)
                 }
+                if (changedItems.isNotEmpty()) refreshWidgets(context)
             }
             live().filter { isRecursiveList(it) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
                 ?.let { AlarmScheduler.scheduleAt(context, it + 1_000, AlarmScheduler.TYPE_LIST_RESET, 781L) }
         }.onFailure { Logger.e(context, "TASK_LISTS", it, "recursive list reset failed") }
+    }
+
+    /** The launcher widgets cache their rows; a reset changes tasks behind their back, like the midnight roll. */
+    private fun refreshWidgets(context: Context) {
+        runCatching { RemindlyWidget.refresh(context); TodayWidget.refresh(context) }
     }
 
     /** Reset now: every Done task of a Recursive list goes back to Active, with Undo. Returns how many changed. */
@@ -88,7 +94,9 @@ object TaskListStore {
             }
             ItemStore.upsertAll(undo)
             undo.forEach { AlarmScheduler.cancelForItem(context, it.id) }
+            refreshWidgets(context)
         }
+        refreshWidgets(context)
         changed.size
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "reset now failed") }.getOrDefault(0)
 

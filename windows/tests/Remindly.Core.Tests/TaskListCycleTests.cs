@@ -80,6 +80,27 @@ public class TaskListCycleTests
     }
 
     [Fact]
+    public void A_task_that_arrives_after_the_reset_was_applied_is_still_brought_back()
+    {
+        long boundary = Ms(2026, 12, 11);
+        var applied = Daily() with { LastResetAt = boundary, UpdatedAt = boundary };
+        // Came in by sync or from a backup after the list's stamp: ticked before the boundary, edited after it.
+        var late = Task(1, true, Ms(2026, 12, 10, 20), Ms(2026, 12, 10, 9), boundary + 9000);
+        var tickedAfter = Task(2, true, Ms(2026, 12, 11, 1), null, Ms(2026, 12, 11, 1));
+        var overdue = Task(3, dueAt: Ms(2026, 12, 9, 9));
+        var reset = TaskListCycle.Due(applied, new[] { late, tickedAfter, overdue }, Ms(2026, 12, 11, 8), Utc);
+        Assert.NotNull(reset);
+        Assert.Equal(applied, reset!.List);
+        var back = Assert.Single(reset.Items);
+        Assert.Equal(1, back.Id);
+        Assert.False(back.Done);
+        Assert.Equal(Ms(2026, 12, 11, 9), back.DueAt);
+        Assert.Equal(boundary + 9001, back.UpdatedAt);
+        // Nothing left to bring in line: no reset is reported, and an Active task is not touched a second time.
+        Assert.Null(TaskListCycle.Due(applied, new[] { back, tickedAfter, overdue }, Ms(2026, 12, 11, 8), Utc));
+    }
+
+    [Fact]
     public void Several_missed_cycles_are_one_reset_and_an_early_time_lands_after_the_reset_time()
     {
         var list = Daily(360);

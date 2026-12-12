@@ -118,13 +118,17 @@ public static class TaskListCycle
     /// </summary>
     public static ListReset? Due(TaskList list, IEnumerable<Item> members, long now, TimeZoneInfo? zone = null)
     {
-        if (LastBoundary(list, now, zone) is not long boundary || boundary <= (list.LastResetAt ?? 0)) return null;
+        if (LastBoundary(list, now, zone) is not long boundary) return null;
+        // The list's stamp says the reset was applied to the tasks that were here then. A task that still shows a
+        // tick from before the boundary came in later (by sync, or from a backup) and is brought in line on its own.
+        bool fresh = boundary > (list.LastResetAt ?? 0);
         var changed = new List<Item>();
         foreach (var item in members)
         {
             if (item.Tab != Tab.TASKS || item.DeletedAt != null) continue;
-            var next = item;
-            if (item.Done && (item.DoneAt ?? 0) < boundary) next = next with { Done = false, DoneAt = null, ReturnAt = null };
+            bool revive = item.Done && (item.DoneAt ?? 0) < boundary;
+            if (!fresh && !revive) continue;
+            var next = revive ? item with { Done = false, DoneAt = null, ReturnAt = null } : item;
             if (!next.Done)
             {
                 if (next.DueAt is long due && due < boundary) next = next with { DueAt = MovedDue(due, boundary, zone) };
@@ -132,6 +136,7 @@ public static class TaskListCycle
             }
             if (next != item) changed.Add(next with { UpdatedAt = Stamp(boundary, item.UpdatedAt) });
         }
+        if (!fresh) return changed.Count == 0 ? null : new ListReset(list, changed);
         return new ListReset(list with { LastResetAt = boundary, UpdatedAt = Stamp(boundary, list.UpdatedAt) }, changed);
     }
 

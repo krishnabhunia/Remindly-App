@@ -416,7 +416,8 @@ public sealed class AppState
                 int idx = Data.Items.FindIndex(x => x.Id == item.Id);
                 if (idx >= 0) Data.Items[idx] = item;
             }
-            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { reset.List }) });
+            if (reset.List != list)
+                Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { reset.List }) });
             Log.Info($"Recursive list reset: {reset.Items.Count} task(s) back to Active");
             any = true;
         }

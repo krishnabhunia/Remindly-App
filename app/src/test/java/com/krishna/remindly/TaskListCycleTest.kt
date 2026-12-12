@@ -76,6 +76,22 @@ class TaskListCycleTest {
         assertNull(taskListResetDue(reset.list, reset.items, ms(2026, 12, 11, 9), utc))
     }
 
+    @Test fun aTaskThatArrivesAfterTheResetWasAppliedIsStillBroughtBack() {
+        val boundary = ms(2026, 12, 11)
+        val applied = daily().copy(lastResetAt = boundary, updatedAt = boundary)
+        val late = task(1, true, ms(2026, 12, 10, 20), ms(2026, 12, 10, 9), boundary + 9000)
+        val tickedAfter = task(2, true, ms(2026, 12, 11, 1), null, ms(2026, 12, 11, 1))
+        val overdue = task(3, dueAt = ms(2026, 12, 9, 9))
+        val reset = taskListResetDue(applied, listOf(late, tickedAfter, overdue), ms(2026, 12, 11, 8), utc)!!
+        assertEquals(applied, reset.list)
+        val back = reset.items.single()
+        assertEquals(1L, back.id)
+        assertFalse(back.done)
+        assertEquals(ms(2026, 12, 11, 9), back.dueAt)
+        assertEquals(boundary + 9001, back.updatedAt)
+        assertNull(taskListResetDue(applied, listOf(back, tickedAfter, overdue), ms(2026, 12, 11, 8), utc))
+    }
+
     @Test fun severalMissedCyclesAreOneResetAndAnEarlyTimeLandsAfterTheResetTime() {
         val task = task(1, true, ms(2026, 12, 10, 20), ms(2026, 12, 10, 2), ms(2026, 12, 10, 20))
         val reset = taskListResetDue(daily(360), listOf(task), ms(2026, 12, 15, 7), utc)
