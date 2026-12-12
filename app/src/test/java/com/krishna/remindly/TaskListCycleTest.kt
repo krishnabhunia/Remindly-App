@@ -95,6 +95,31 @@ class TaskListCycleTest {
         assertEquals(ms(2026, 12, 12, 18), changed[1].dueAt)
     }
 
+    @Test fun aReminderAtTheResetTimeStillRingsAndAutoClearKeepsRecursiveTasks() {
+        // The list resets at 06:00; the reset runs a second later. A task due at 06:00 must still ring.
+        val list = daily(360)
+        val boundary = ms(2026, 12, 11, 6)
+        val now = boundary + 1_000
+        val atReset = task(1, true, ms(2026, 12, 10, 20), ms(2026, 12, 10, 6), ms(2026, 12, 10, 20))
+        val later = task(2, true, ms(2026, 12, 10, 20), ms(2026, 12, 10, 9), ms(2026, 12, 10, 20))
+        val untouched = task(3, dueAt = boundary)
+        val reset = taskListResetDue(list, listOf(atReset, later, untouched), now, utc)!!
+        val moved = reset.items.single { it.id == 1L }
+        assertEquals(boundary, moved.dueAt)
+        assertTrue(rungByReset(atReset, moved, boundary, now))
+        // 09:00 is still ahead: the normal alarm rings it.
+        assertFalse(rungByReset(later, reset.items.single { it.id == 2L }, boundary, now))
+        // A task that was already Active with the same time rang from its own alarm.
+        assertFalse(rungByReset(untouched, untouched, boundary, now))
+        // A reset applied long after its time does not ring a reminder that is long past.
+        assertFalse(rungByReset(atReset, moved, boundary, boundary + RESET_RING_GRACE_MS + 1))
+        assertFalse(rungByReset(atReset, moved.copy(alertType = ALERT_MUTED), boundary, now))
+
+        assertTrue(inRecursiveList(atReset, listOf(list)))
+        assertFalse(inRecursiveList(atReset, listOf(list.copy(type = null))))
+        assertFalse(inRecursiveList(atReset.copy(listId = 6, group = "Home"), listOf(list)))
+    }
+
     @Test fun changingTheTypeStartsTheCycleAndChangingOnlyTheResetTimeKeepsIt() {
         val now = ms(2026, 12, 12, 9)
         val normal = TaskList(id = 5, name = "Gym", createdAt = ms(2026, 12, 1), updatedAt = ms(2026, 12, 1))

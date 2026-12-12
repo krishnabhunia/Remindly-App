@@ -375,7 +375,7 @@ public sealed class AppState
     /// <summary>Walks due recurring items / returning staples back into Active. True when anything changed.</summary>
     public bool Sweep()
     {
-        var (clearItems, clearCalls) = ItemRules.AutoClearDue(Data.Items, Data.Calls ?? new(), Phone, Now);
+        var (clearItems, clearCalls) = ItemRules.AutoClearDue(Data.Items, Data.Calls ?? new(), Phone, Now, lists: Data.Settings.TaskLists);
         if (clearItems.Count > 0 || clearCalls.Count > 0)
         {
             // The phone's Auto-clear Done items: to the Bin, so it syncs and stays undoable for 30 days.

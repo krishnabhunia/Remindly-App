@@ -132,6 +132,20 @@ public class TaskListCycleTests
     }
 
     [Fact]
+    public void Auto_clear_of_done_items_leaves_the_tasks_of_a_recursive_list()
+    {
+        long now = Ms(2026, 12, 20);
+        var phone = new PhonePrefs { GlobalDoneClearDays = 1, TasksDoneClearDays = -1 };
+        var waiting = Task(1, true, Ms(2026, 12, 12), null, Ms(2026, 12, 12));
+        var plain = Task(2, true, Ms(2026, 12, 12), null, Ms(2026, 12, 12)) with { ListId = 6, Group = "Home" };
+        var lists = new[] { Daily() with { CycleMode = "WEEKLY", CycleDays = new List<int> { 1 } }, new TaskList { Id = 6, Name = "Home", CreatedAt = 1, UpdatedAt = 1 } };
+        var cleared = ItemRules.AutoClearDue(new[] { waiting, plain }, Array.Empty<CallReminder>(), phone, now, Utc, lists).Items;
+        Assert.Equal(new long[] { 2 }, cleared.Select(i => i.Id).ToArray());
+        // Without the list records (or once the list is Normal again) the old rule applies.
+        Assert.Equal(2, ItemRules.AutoClearDue(new[] { waiting, plain }, Array.Empty<CallReminder>(), phone, now, Utc).Items.Count);
+    }
+
+    [Fact]
     public void Merge_keeps_the_new_fields_and_heals_type_and_colour()
     {
         var a = Daily() with { Color = "#0f766e", Type = " recursive " };

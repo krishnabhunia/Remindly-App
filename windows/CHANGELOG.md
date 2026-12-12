@@ -22,6 +22,8 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 ### Changed
 - Inside a Recursive list the list is the repeat. Saving a repeating task into one, or making a list Recursive,
   asks first and then switches the task's own Repeat off.
+- The phone's "Auto-clear Done items" setting leaves the tasks of a Recursive list alone: they are waiting for the
+  list's next reset.
 
 ### Also in this release
 - Android has the same list types, cycle, reset, Reset now and name colour, so both devices reach the same result.

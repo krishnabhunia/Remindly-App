@@ -45,18 +45,25 @@ object TaskListStore {
             val lists = all()
             val items = ItemStore.items.value
             val changedItems = LinkedHashMap<Long, Item>()
+            val boundaryOf = HashMap<Long, Long>()
             val changedLists = mutableListOf<TaskList>()
             liveTaskLists(lists).filter { isRecursiveList(it) }.forEach { list ->
                 val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
-                reset.items.forEach { changedItems[it.id] = it }
+                reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
                 changedLists += reset.list
             }
             if (changedLists.isNotEmpty()) {
+                val before = items.associateBy { it.id }
                 if (changedItems.isNotEmpty()) ItemStore.replaceAll(ItemStore.items.value.map { changedItems[it.id] ?: it })
                 writeLists { mergeTaskLists(it, changedLists) }
-                changedItems.values.forEach {
-                    AlarmScheduler.cancelForItem(context, it.id)
-                    AlarmScheduler.scheduleForItem(context, it)
+                changedItems.values.forEach { item ->
+                    AlarmScheduler.cancelForItem(context, item.id)
+                    AlarmScheduler.scheduleForItem(context, item)
+                    // A reminder the reset has just made due (a task due at the reset time itself) is in the past
+                    // for the scheduler, which arms nothing for it; it is rung through the normal due alarm.
+                    val old = before[item.id]
+                    if (old != null && rungByReset(old, item, boundaryOf[item.id] ?: now, now))
+                        AlarmScheduler.scheduleAt(context, now + 2_000, AlarmScheduler.TYPE_DUE, item.id)
                 }
             }
             live().filter { isRecursiveList(it) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()

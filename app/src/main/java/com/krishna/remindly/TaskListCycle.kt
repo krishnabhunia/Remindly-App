@@ -181,6 +181,22 @@ fun taskListCycleLabel(list: TaskList): String = when (taskListCycleMode(list)) 
     else -> "Every day"
 }
 
+fun inRecursiveList(item: Item, lists: List<TaskList>): Boolean =
+    item.tab == Tab.TASKS && isRecursiveList(liveTaskLists(lists).firstOrNull { it.id == taskListIdOf(item, lists) })
+
 /** In a Recursive list every task counts as repeating, so a bulk clear of Done keeps it unless asked. */
-fun repeatsForClear(item: Item, lists: List<TaskList>): Boolean = item.repeatMode != "OFF" ||
-    (item.tab == Tab.TASKS && isRecursiveList(liveTaskLists(lists).firstOrNull { it.id == taskListIdOf(item, lists) }))
+fun repeatsForClear(item: Item, lists: List<TaskList>): Boolean = item.repeatMode != "OFF" || inRecursiveList(item, lists)
+
+/** How long after its time a reminder that a reset has just made due still rings. */
+const val RESET_RING_GRACE_MS = 10 * 60_000L
+
+/**
+ * A reset that runs a moment after its boundary can leave a reminder at a time that has just passed (a task due
+ * at the reset time itself). The normal scheduler arms nothing for the past, so that reminder is rung on purpose.
+ * Only a task the reset brought back, or whose time it moved, counts.
+ */
+fun rungByReset(before: Item, after: Item, boundary: Long, now: Long): Boolean {
+    if (!before.done && before.dueAt == after.dueAt) return false
+    val at = itemFireAt(after, now) ?: return false
+    return at in boundary..now && now - at <= RESET_RING_GRACE_MS
+}

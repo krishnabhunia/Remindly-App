@@ -56,4 +56,5 @@ A task added without a list goes to the standing list **Today's Pending**, repla
 | 10 | Changing the type | To Recursive: tasks are kept, Done ones return at the first reset. To Normal: tasks stay as they are and resets stop |
 | 11 | Name colour | `color` = `#RRGGBB`, used for the list name |
 | 12 | Older versions | An older Windows keeps the new fields when it edits a list; an older Android drops them, so both devices should be on 2.31 |
-
+| 13 | Auto-clear of Done items | A Done task of a Recursive list is never auto-cleared (Windows and Android) |
+| 14 | Reminder at the reset time (Android) | The reset alarm runs one second after the boundary, so a reminder the reset has just made due is rung through the normal due alarm, within 10 minutes of its time |

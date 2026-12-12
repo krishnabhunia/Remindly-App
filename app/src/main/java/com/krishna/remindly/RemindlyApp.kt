@@ -50,6 +50,8 @@ class RemindlyApp : Application() {
                     val cut = cuts[i.tab] ?: return@filter false
                     val doneAt = i.doneAt ?: return@filter false
                     if (doneAt >= cut) return@filter false
+                    // 2.31: a Done task of a Recursive list is waiting for the list's next reset.
+                    if (inRecursiveList(i, s.taskLists)) return@filter false
                     val protectedShop = i.tab == Tab.SHOP &&
                         ((i.returnAt ?: 0L) > now || (i.expiryAt?.let { atHourOfDay(it, 9) > now } == true))
                     !protectedShop
