@@ -21,7 +21,7 @@ public sealed partial class ItemsView
     private readonly ComboBox _sort = new() { Width = 110 };
     private readonly Border _composer = new();
     private readonly Dictionary<long, Button> _listButtons = new();
-    private Button _primaryButton = null!, _editListButton = null!, _listMoreButton = null!, _addButton = null!, _shareButton = null!;
+    private Button _primaryButton = null!, _listMoreButton = null!, _addButton = null!, _shareButton = null!;
     private RadioButton _listsTab = null!, _allTab = null!, _activeTab = null!, _doneTab = null!;
     private bool _ready, _restoring;
     private long _renderGeneration;
@@ -70,14 +70,22 @@ public sealed partial class ItemsView
             $"{done} of {total} done" + (next is long at ? " · Next reset: " + Clock.FormatDayTime(at) : "");
     }
 
+    // Round 3, step 3: design A lines every action up on the left, under the title.
+    private readonly bool _left = WorkspaceLayout.ButtonsLeft(Theme.Design);
+    private readonly TextBlock _titlePencil = Ui.Glyph(Glyphs.Edit, 13, Ui.Res("InkSubtleBrush"));
+    private Button _titleButton = null!;
+    private readonly Border _strip = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBlock _stripText = Ui.Text("", 13.5);
+    private Button _stripUndo = null!;
+    private Action? _stripAction;
+
     private void BuildWorkspaceChrome()
     {
         _breadcrumbs.Margin = new Thickness(0, 0, 0, 12);
         SetDock(_breadcrumbs, Dock.Top);
         Children.Add(_breadcrumbs);
         _primaryButton = WorkspaceUi.Identify(Ui.Primary("+ New task", CreateInScope), "workspace-new", "New task");
-        _editListButton = WorkspaceUi.Identify(Ui.Btn("Edit list…", () => { if (CurrentList is { } list) TaskListEditor.Edit(list); }), "edit-current-list", "Edit current list");
-        // Inside a list: Edit list… plus a ⋯ menu with Edit, Pin / Unpin and Delete (approved design A6).
+        // Inside a list: a ⋯ menu with Share, Pin / Unpin, Reset now and Delete. The name itself opens Edit list.
         _listMoreButton = WorkspaceUi.More("current-list-menu", "More options for this list",
             () => CurrentList is { } list ? ListMenu(list, list.Id) : new ContextMenu());
         _listMoreButton.Margin = new Thickness(4, 0, 8, 0);
@@ -103,15 +111,40 @@ public sealed partial class ItemsView
         _overviewTaskButton = WorkspaceUi.Identify(Ui.Btn("+ New task", () => ItemEditor.New(Tab.TASKS),
             "New task — goes to Today's Pending unless you choose another list"), "workspace-new-task", "New task");
         _overviewTaskButton.Margin = new Thickness(0, 0, 8, 0);
-        var actions = Ui.Row(_shareButton, _editListButton, _listMoreButton, _overviewTaskButton, _primaryButton);
-        SetDock(actions, Dock.Right);
-        var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 14) };
-        heading.Children.Add(actions);
+
+        // Click the list's name to edit it (approved 10 Dec 2026): the title is a button inside a list.
         _title.TextWrapping = TextWrapping.NoWrap;
         _title.TextTrimming = TextTrimming.CharacterEllipsis;
-        heading.Children.Add(Ui.Stack(_title, _count));
+        _titlePencil.Margin = new Thickness(8, 4, 0, 0);
+        _titlePencil.VerticalAlignment = VerticalAlignment.Center;
+        _titleButton = WorkspaceUi.Action("edit-current-list", "Edit this list", Ui.Row(_title, _titlePencil),
+            () => { if (CurrentList is { } list && WorkspaceLayout.NameOpensEditor(list, AppState.Current.Settings.TaskLists)) TaskListEditor.Edit(list); });
+        _titleButton.Padding = new Thickness(0);
+        _titleButton.HorizontalAlignment = HorizontalAlignment.Left;
+        _titleButton.HorizontalContentAlignment = HorizontalAlignment.Left;
+        var titleRow = Ui.Row(_titleButton);
+        var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, _left ? 10 : 14) };
+        FrameworkElement? rightActions = null;
+        if (_left)
+        {
+            // ⋯ sits right beside the name.
+            _listMoreButton.Margin = new Thickness(6, 0, 0, 0);
+            titleRow.Children.Add(_listMoreButton);
+        }
+        else
+        {
+            rightActions = Ui.Row(_shareButton, _listMoreButton, _overviewTaskButton, _primaryButton);
+            SetDock(rightActions, Dock.Right);
+            heading.Children.Add(rightActions);
+        }
+        heading.Children.Add(Ui.Stack(titleRow, _count));
+        // The title sits in a row with its pencil (and ⋯), so a long name is trimmed to the room that is left.
+        void FitTitle() => _title.MaxWidth = Math.Max(140, heading.ActualWidth - (rightActions?.ActualWidth ?? 0) - 90);
+        heading.SizeChanged += (_, _) => FitTitle();
+        if (rightActions != null) rightActions.SizeChanged += (_, _) => FitTitle();
         SetDock(heading, Dock.Top);
         Children.Add(heading);
+
         var resetNow = WorkspaceUi.Identify(Ui.Btn("↻ Reset now", () => { if (CurrentList is { } list) TaskListEditor.ResetNow(list); },
             "Every task of this list goes back to Active now"), "recursive-reset-now", "Reset now");
         resetNow.Margin = new Thickness(0, 0, 12, 0);
@@ -124,7 +157,7 @@ public sealed partial class ItemsView
         _recursiveBanner.BorderBrush = Ui.Res("BorderBrush");
         _recursiveBanner.Background = Ui.Res("AccentSoftBrush");
         SetDock(_recursiveBanner, Dock.Top);
-        Children.Add(_recursiveBanner);
+        if (!_left) Children.Add(_recursiveBanner);
 
         string group = Guid.NewGuid().ToString("N");
         _listsTab = WorkspaceUi.Segment("view-lists", "Lists", group + "scope", () => { if (!_restoring) ShowTaskLists(); });
@@ -139,10 +172,36 @@ public sealed partial class ItemsView
         _sort.Items.Add("A–Z"); _sort.Items.Add("Recent"); _sort.SelectedIndex = 0;
         WorkspaceUi.Identify(_sort, "list-sort", "Sort lists");
         _sort.SelectionChanged += (_, _) => { if (_ready) Refresh(); };
-        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-        foreach (var child in new FrameworkElement[] { _rootTabs, _statusTabs, _search, clear, _sort })
-        { child.Margin = new Thickness(0, 0, 10, 5); toolbar.Children.Add(child); }
+        var toolbar = WorkspaceUi.Identify(new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }, "workspace-actions", "Actions");
+        // Design A: one bar, left to right — New task, New list, Lists / All tasks, Active / Done, search, sort, Share.
+        var bar = _left
+            ? new FrameworkElement[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _search, clear, _sort, _shareButton }
+            : new FrameworkElement[] { _rootTabs, _statusTabs, _search, clear, _sort };
+        foreach (var child in bar)
+        { child.Margin = new Thickness(0, 0, 10, 5); child.VerticalAlignment = VerticalAlignment.Center; toolbar.Children.Add(child); }
+        if (_left) _overviewTaskButton.Style = (Style)Application.Current.Resources["Primary"];
         SetDock(toolbar, Dock.Top); Children.Add(toolbar);
+
+        // Design A: messages (added, deleted, reset, restored) and their Undo sit in a strip right under the buttons.
+        _stripText.VerticalAlignment = VerticalAlignment.Center;
+        _stripText.MaxWidth = 640;
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_stripText, System.Windows.Automation.AutomationLiveSetting.Polite);
+        WorkspaceUi.Identify(_stripText, "message-text", "Message");
+        _stripUndo = WorkspaceUi.Identify(Ui.Btn("Undo", () => { var undo = _stripAction; undo?.Invoke(); }, "Undo this change"), "message-undo", "Undo");
+        _stripUndo.Margin = new Thickness(12, 0, 0, 0);
+        _stripUndo.Padding = new Thickness(10, 3, 10, 3);
+        var tick = Ui.Glyph(Glyphs.Check, 13, Ui.Res("AccentInkBrush"));
+        tick.Margin = new Thickness(0, 0, 8, 0);
+        tick.VerticalAlignment = VerticalAlignment.Center;
+        _strip.Child = Ui.Row(tick, _stripText, _stripUndo);
+        _strip.Padding = new Thickness(12, 6, 8, 6);
+        _strip.Margin = new Thickness(0, 0, 0, 10);
+        _strip.CornerRadius = new CornerRadius(8);
+        _strip.HorizontalAlignment = HorizontalAlignment.Left;
+        _strip.Background = Ui.Res("AccentSoftBrush");
+        WorkspaceUi.Identify(_strip, "message-strip", "Message");
+        SetDock(_strip, Dock.Top);
+        if (_left) Children.Add(_strip);
 
         WorkspaceUi.Identify(_quick, "quick-task-title", "New task title");
         _quick.MinWidth = 80;
@@ -153,7 +212,21 @@ public sealed partial class ItemsView
         _addButton = WorkspaceUi.Identify(Ui.Btn("Add task", QuickAdd), "quick-task-add", "Add task");
         var destinationArea = Ui.Stack(_destination, _addTo);
         destinationArea.Margin = new Thickness(10, 0, 10, 0);
-        _composer.Child = Ui.Columns("*,Auto,Auto", _quick, destinationArea, _addButton);
+        if (_left)
+        {
+            // The Add button comes right after a shorter box, not at the far end of a full-width one.
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1000, GridUnitType.Star), MaxWidth = 440 });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _addButton.Margin = new Thickness(8, 0, 0, 0);
+            destinationArea.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(_quick, 0); Grid.SetColumn(_addButton, 1); Grid.SetColumn(destinationArea, 2);
+            row.Children.Add(_quick); row.Children.Add(_addButton); row.Children.Add(destinationArea);
+            _composer.Child = row;
+        }
+        else _composer.Child = Ui.Columns("*,Auto,Auto", _quick, destinationArea, _addButton);
         _composer.Padding = new Thickness(10);
         _composer.BorderThickness = new Thickness(1);
         _composer.BorderBrush = Ui.Res("BorderBrush");
@@ -161,6 +234,24 @@ public sealed partial class ItemsView
         _composer.CornerRadius = new CornerRadius(8);
         _composer.Margin = new Thickness(0, 0, 0, 12);
         SetDock(_composer, Dock.Top); Children.Add(_composer);
+        if (_left) Children.Add(_recursiveBanner);
+    }
+
+    /// <summary>Design A: the window's messages show here, under the buttons, instead of at the bottom of the window.</summary>
+    public bool ShowMessage(string message, Action? undo)
+    {
+        if (!_left) return false;
+        _stripText.Text = message;
+        _stripAction = undo;
+        _stripUndo.Visibility = undo == null ? Visibility.Collapsed : Visibility.Visible;
+        _strip.Visibility = Visibility.Visible;
+        return true;
+    }
+
+    public void HideMessage()
+    {
+        _stripAction = null;
+        _strip.Visibility = Visibility.Collapsed;
     }
 
     private void SetDoneView(bool done)
@@ -184,7 +275,6 @@ public sealed partial class ItemsView
         try { _search.Text = memory.Search; _doneView = memory.Done; _quick.Text = memory.Draft; }
         finally { _restoring = false; }
         _restoreView = memory;
-        _selected = null;
     }
 
     private void Navigate(TaskLocation target)
@@ -241,10 +331,20 @@ public sealed partial class ItemsView
             _primaryButton.Content = tasks && location.IsOverview ? "+ New list" : _tab == Tab.LEARN ? "+ New learning item" : "+ New task";
             System.Windows.Automation.AutomationProperties.SetName(_primaryButton, _primaryButton.Content.ToString());
             _overviewTaskButton.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
-            // Today's Pending keeps its name and cannot be deleted, so it has no Edit list… or ⋯ menu.
-            _editListButton.Visibility = tasks && location.IsInsideList && CurrentList != null &&
-                !TaskLists.IsPending(CurrentList, AppState.Current.Settings.TaskLists) ? Visibility.Visible : Visibility.Collapsed;
-            _listMoreButton.Visibility = _editListButton.Visibility;
+            // Design A: New task is always the main button; on the overview New list sits beside it as an ordinary button.
+            if (_left)
+            {
+                if (tasks && location.IsOverview) _primaryButton.ClearValue(StyleProperty);
+                else _primaryButton.Style = (Style)Application.Current.Resources["Primary"];
+            }
+            // The list's name opens Edit list. Today's Pending keeps its name and cannot be deleted, so it has
+            // no name to edit and no ⋯ menu; neither has Unsorted.
+            bool editable = tasks && location.IsInsideList && WorkspaceLayout.NameOpensEditor(CurrentList, AppState.Current.Settings.TaskLists);
+            _titleButton.IsHitTestVisible = editable;
+            _titleButton.Focusable = editable;
+            _titleButton.ToolTip = editable ? CurrentList!.Name + " — click the name to edit this list" : null;
+            _titlePencil.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+            _listMoreButton.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
             bool recursive = tasks && location.IsInsideList && TaskListCycle.IsRecursive(CurrentList);
             _recursiveBanner.Visibility = recursive ? Visibility.Visible : Visibility.Collapsed;
             if (recursive) _recursiveText.Text = RecursiveSummary(CurrentList!, scoped.Count(i => i.Done), scoped.Count, AppState.Current.Now);
@@ -407,7 +507,37 @@ public sealed partial class ItemsView
             var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
             int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
             var nameRow = new WrapPanel();
-            nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
+            var nameText = Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record));
+            // Unsorted has no list record, so its menu holds the two share lines only.
+            var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
+            if (WorkspaceLayout.NameOpensEditor(record, lists))
+            {
+                // Click the name to edit the list; anywhere else on the card opens it (approved 10 Dec 2026).
+                var pencil = Ui.Glyph(Glyphs.Edit, 12, Ui.Res("InkSubtleBrush"));
+                pencil.Margin = new Thickness(7, 2, 0, 0);
+                pencil.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(pencil, Dock.Right);
+                var label = new DockPanel { LastChildFill = true };
+                label.Children.Add(pencil); label.Children.Add(nameText);
+                var edit = WorkspaceUi.Action($"edit-task-list-{id}", "Edit list " + name, label, () =>
+                {
+                    var latest = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
+                    if (latest != null) TaskListEditor.Edit(latest);
+                });
+                edit.ToolTip = "Click the name to edit this list";
+                edit.Padding = new Thickness(2, 1, 4, 1);
+                edit.MouseEnter += (_, _) => nameText.TextDecorations = TextDecorations.Underline;
+                edit.MouseLeave += (_, _) => nameText.TextDecorations = null;
+                nameRow.Children.Add(edit);
+            }
+            else nameRow.Children.Add(nameText);
+            if (_left)
+            {
+                // Design A: the ⋯ menu sits beside the name, not at the far edge of the card.
+                more.Margin = new Thickness(2, 0, 4, 0);
+                more.VerticalAlignment = VerticalAlignment.Center;
+                nameRow.Children.Add(more);
+            }
             if (TaskListCycle.IsRecursive(record))
             {
                 var cycle = Ui.Sub("↻ Recursive · " + TaskListCycle.Label(record!));
@@ -442,9 +572,7 @@ public sealed partial class ItemsView
             open.Padding = new Thickness(12, 9, 12, 9);
             open.MinHeight = 64;
             _listButtons[id] = open;
-            // Unsorted has no list record, so its menu holds the two share lines only.
-            var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
-            var card = Ui.Card(Ui.Columns("*,Auto", open, more));
+            var card = _left ? Ui.Card(open) : Ui.Card(Ui.Columns("*,Auto", open, more));
             card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
             card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
             cards.Children.Add(card);
@@ -500,7 +628,7 @@ public sealed partial class ItemsView
         Add("Copy full list", () => TaskShareActions.QuickCopy(() => TaskShareSource.ForList(id), TaskShareScope.All), any);
         if (record == null || TaskLists.IsPending(record, AppState.Current.Settings.TaskLists)) return menu;
         menu.Items.Add(new Separator());
-        Add("Edit list…", () => TaskListEditor.Edit(record));
+        // No "Edit list…" line: the list's name opens Edit list (approved 10 Dec 2026).
         Add(record.Pinned ? "Unpin list" : "Pin list", () => TaskListEditor.TogglePin(record));
         if (TaskListCycle.IsRecursive(record)) Add("Reset now — all back to Active", () => TaskListEditor.ResetNow(record));
         menu.Items.Add(new Separator());

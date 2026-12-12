@@ -4,6 +4,30 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.33.0 — Buttons on the left, click a name to edit, Undo on the ticked row (13-Dec-2026)
+
+### Changed (design A · Fluent)
+- **Every action lines up on the left.** New task, New list, Lists / All tasks, Active / Done, search, sort and
+  Share are one bar under the title. New task is always the main button; on the Lists screen New list sits beside it.
+- **Undo after a tick is on the same row**, right after "Moving to Done in 3s", beside the checkbox. A task of a
+  Recursive list also says when it returns.
+- **Other messages** (added, deleted, reset, restored) and their **Undo** show in a strip directly under the buttons
+  on the Tasks and Learn pages, not at the bottom centre of the window.
+- **Row actions sit beside the task name:** a small pencil, Snooze (when the task has a time), Delete and the ⋯ menu.
+- **Quick add:** the Add button comes right after a shorter box.
+- **A list card's ⋯ menu** sits beside the list's name.
+- **Popup buttons are bottom left**, always in the order Save · Cancel · Delete.
+- **Learn has no details pane any more;** the details sit under the item's name, as on Tasks.
+
+### Changed (all four designs)
+- **Click a list's name to edit it** — on its card in the Lists screen and in the title inside the list; a small pencil
+  marks it. A click anywhere else on the card opens the list. The separate **Edit list…** button and menu line are gone.
+  Today's Pending and Unsorted have no name to edit.
+
+### Not changed
+- Designs B, C and D keep their button places until their own designs are approved.
+- The **Update to vx.y.z** button stays at the top right.
+
 ## 2.32.0 — Recursive lists and list name colour (12-Dec-2026)
 
 ### New

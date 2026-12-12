@@ -48,7 +48,7 @@ Krishna approved the "Remindly Task Lists Redesign" canvas on 9 November 2026 (i
 | SrNo. | ID | Change |
 |---|---|---|
 | 1 | F7 | Lists overview: a Pinned heading (with pin icon) above All lists; pinned rows show a pin glyph, not the word "Pinned". |
-| 2 | A6 | Inside a list: a ⋯ button (`current-list-menu`) next to Edit list… with Edit list, Pin / Unpin and Delete list. |
+| 2 | A6 | Inside a list: a ⋯ button (`current-list-menu`) with Pin / Unpin and Delete list. From 2.33.0 the list's title opens Edit list (`edit-current-list`), so there is no Edit list… button or menu line; in design A the ⋯ sits beside the title. |
 | 3 | B3 | Esc goes back from a list or All tasks, unless focus is in a text box, combo box or password box. |
 | 4 | F14 | Edit list: emoji icon picker (`TaskListIcons`). A custom icon from the phone is offered first and kept; an unchanged choice never rewrites the stored value. |
 | 5 | F1 | Calls, Shops and Products: the name is a button; one click opens its editor. Double-click on the card still works. |

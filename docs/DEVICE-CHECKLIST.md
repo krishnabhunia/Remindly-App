@@ -210,7 +210,7 @@ these screens or pasted the text on a real PC yet.
 Make a list "My list" with tasks A to H; tick A, C, D and G so they are Done.
 
 THE BUTTON AND THE MENU
-SH1 ☐ Open "My list". EXPECT: a "Share ▾" button left of "Edit list…". ⚑ Look at it in all four designs
+SH1 ☐ Open "My list". EXPECT: a "Share ▾" button — in design A at the end of the action bar under the title, in B, C and D at the top right. ⚑ Look at it in all four designs
       (Settings → Appearance), also with the window made narrow. Not seen on a screen yet.
 SH2 ☐ Click Share ▾. EXPECT: Copy full list (Ctrl+Shift+C) · Copy Active only (4) · Copy Done only (4) ·
       Copy item names only · Choose items… · Share…. The menu ends above the lower quarter of the window.

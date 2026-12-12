@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Remindly.App.Services;
+using Remindly.Core;
 
 namespace Remindly.App.Views;
 
@@ -82,23 +83,43 @@ public abstract class EditorWindow : Window
         return JsonSerializer.Serialize(values);
     }
 
+    // Design A (round 3): popup buttons sit bottom left, always Save · Cancel · the rest (Delete last).
+    private readonly bool _left = WorkspaceLayout.ButtonsLeft(Theme.Design);
+
     protected void AddButtons(string saveText = "Save", params Button[] extra)
     {
-        foreach (var button in extra) _buttons.Children.Add(button);
-        _buttons.Children.Add(WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel editing"));
+        var cancel = WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel editing");
         var save = WorkspaceUi.Identify(Ui.Primary(saveText, TrySave, "Save (Ctrl+Enter)"), "editor-save", "Save changes");
-        save.IsDefault = false; save.Margin = new Thickness(0); _buttons.Children.Add(save);
+        save.IsDefault = false;
+        if (_left)
+        {
+            _leftButtons.Children.Add(save); _leftButtons.Children.Add(cancel);
+            foreach (var button in extra) _leftButtons.Children.Add(button);
+            return;
+        }
+        foreach (var button in extra) _buttons.Children.Add(button);
+        _buttons.Children.Add(cancel);
+        save.Margin = new Thickness(0); _buttons.Children.Add(save);
     }
     /// <summary>
     /// Cancel on the left edge, the extra actions and the primary action on the right (the task Share window,
     /// design remindly-2.22.0.D1). Returns the primary button so the window can disable it.
+    /// In design A every button is on the left: the primary action, Cancel, then the extra actions.
     /// </summary>
     protected Button AddButtonsCancelLeft(string saveText, string saveTip, params Button[] extra)
     {
-        _leftButtons.Children.Add(WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel"));
-        foreach (var button in extra) _buttons.Children.Add(button);
+        var cancel = WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel");
         var save = WorkspaceUi.Identify(Ui.Primary(saveText, TrySave, saveTip), "editor-save", saveText);
-        save.IsDefault = false; save.Margin = new Thickness(0); _buttons.Children.Add(save);
+        save.IsDefault = false;
+        if (_left)
+        {
+            _leftButtons.Children.Add(save); _leftButtons.Children.Add(cancel);
+            foreach (var button in extra) _leftButtons.Children.Add(button);
+            return save;
+        }
+        _leftButtons.Children.Add(cancel);
+        foreach (var button in extra) _buttons.Children.Add(button);
+        save.Margin = new Thickness(0); _buttons.Children.Add(save);
         return save;
     }
     private void TrySave() { if (Save()) AcceptAndClose(); }

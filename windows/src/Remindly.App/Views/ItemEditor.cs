@@ -115,7 +115,7 @@ public sealed class ItemEditor : EditorWindow
         var extra = new List<Button>();
         if (!isNew)
         {
-            extra.Add(Ui.Btn("Delete…", () =>
+            extra.Add(WorkspaceUi.Identify(Ui.Btn("Delete…", () =>
             {
                 var current = state.Item(_orig.Id);
                 if (current == null || current.DeletedAt != null) { ShowWarning("This task was already removed."); return; }
@@ -123,7 +123,7 @@ public sealed class ItemEditor : EditorWindow
                 state.SoftDelete(new[] { current });
                 App.Current.Main.Snack("Moved to the Bin", () => state.Upsert(current));
                 AcceptAndClose();
-            }, style: "Danger"));
+            }, style: "Danger"), "editor-delete", "Delete this task"));
         }
         AddButtons(isNew ? (item.Tab == Tab.TASKS ? "Add task" : "Add") : "Save changes", extra.ToArray());
         Loaded += (_, _) => { _title.Focus(); _title.SelectAll(); UpdatePreview(); CheckDuplicate(); };

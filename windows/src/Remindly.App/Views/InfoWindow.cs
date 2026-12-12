@@ -94,9 +94,10 @@ public sealed class InfoWindow : Window
 
         var copy = Ui.Btn("Copy build info", CopyBuildInfo, "Copies two lines about this copy for a bug report");
         var close = Ui.Primary("Close", Close);
-        close.Margin = new Thickness(0);
-        var buttons = Ui.Row(copy, close);
-        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        bool left = Remindly.Core.WorkspaceLayout.ButtonsLeft(Theme.Design);
+        if (!left) close.Margin = new Thickness(0);
+        var buttons = left ? Ui.Row(close, copy) : Ui.Row(copy, close);
+        buttons.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         buttons.Margin = new Thickness(20, 8, 14, 14);
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);

@@ -40,7 +40,11 @@ internal static class ReleaseNotesWindow
         }
         content.Children.Add(new TextBlock { Text = $"Source: {release.TagName} · GitHub Release: {release.HtmlUrl}",
             TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 8, 0, 12) });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = Remindly.Core.WorkspaceLayout.ButtonsLeft(Remindly.App.Services.Theme.Design) ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+        };
         var close = new Button { Content = "Close", Padding = new Thickness(20, 8, 20, 8) };
         close.Click += (_, _) => dialog.Close();
         actions.Children.Add(close);

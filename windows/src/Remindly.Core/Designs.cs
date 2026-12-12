@@ -19,7 +19,7 @@ public static class Designs
 
     public static readonly IReadOnlyList<DesignInfo> All = new[]
     {
-        new DesignInfo(Fluent, "A", "Fluent", "Windows 11 look: a left menu, your list and a details pane beside it."),
+        new DesignInfo(Fluent, "A", "Fluent", "Windows 11 look: a left menu and your list, with every button lined up on the left."),
         new DesignInfo(Board, "B", "Day Board", "Columns for Overdue, Today, Tomorrow and Later. In Shop mode your lists sit side by side."),
         new DesignInfo(Command, "C", "Command Dark", "Dark and dense: table rows, quick views and a Ctrl+K command bar."),
         new DesignInfo(Hub, "D", "Today Hub", "A home screen of tiles: due today, call-backs, the week, learning and shopping."),

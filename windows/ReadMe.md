@@ -39,7 +39,7 @@ Four looks for the same app; switching is instant and only changes this PC (the 
 
 | SrNo. | Design | What changes |
 |---|---|---|
-| 1 | A · Fluent (default) | Windows 11 left menu; list + details pane |
+| 1 | A · Fluent (default) | Windows 11 left menu; full-width list; every button on the left |
 | 2 | B · Day Board | top bar + section tabs; Overdue · Today · Tomorrow · Later columns; lists side by side in Buy |
 | 3 | C · Command Dark | dark sidebar with quick views and lists; Ctrl+K command bar; dense rows; Buy grouped by shop |
 | 4 | D · Today Hub | Today and Overview home tiles; rounded cards |

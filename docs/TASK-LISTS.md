@@ -60,3 +60,23 @@ A task added without a list goes to the standing list **Today's Pending**, repla
 | 14 | Reminder at the reset time (Android) | The reset alarm runs one second after the boundary, so a reminder the reset has just made due is rung through the normal due alarm, within 10 minutes of its time |
 | 15 | A task that arrives late | After the list's stamp, a task that still shows a tick from before the boundary (it came by sync, or from a backup) is returned to Active on its own; Active tasks are not touched a second time |
 | 16 | Widgets (Android) | The launcher widgets are refreshed after a scheduled reset, Reset now and its Undo |
+
+## Buttons on the left, click a name to edit, Undo on the ticked row (2.33.0, approved 12 December 2026)
+
+Round 3, build step 3. Windows only. `WorkspaceLayout.ButtonsLeft(design)` is true for design A · Fluent; designs B, C
+and D keep their button places until their own designs are approved.
+
+| SrNo. | Control | Before | From 2.33.0 | Designs |
+|---|---|---|---|---|
+| 1 | New task, New list, Share | Top right | Action bar under the title, on the left. New task is always the main button | A |
+| 2 | Lists / All tasks, Active / Done, search, sort | A second row | The same action bar | A |
+| 3 | Quick add "Add task" | Far end of a full-width box | Right after a box of at most 440 px | A |
+| 4 | Row actions | ✎ and ⋯ at the far end of the row | Pencil, Snooze (task with a time), Delete and ⋯ beside the name | A |
+| 5 | Undo after a tick | Far end of the "Moving to Done" strip | Right after the message, in a chip beside the checkbox. A task of a Recursive list adds "returns at the next reset (day, time)" | A |
+| 6 | Undo after add, delete, reset, restore | Bar at the bottom centre of the window | Strip under the action bar on Tasks and Learn (`IMessageHost`). Other pages keep the bottom bar; a message still showing follows when the page changes | A |
+| 7 | List card ⋯ menu | Far edge of the card | Beside the list's name | A |
+| 8 | Popup buttons | Cancel and Save bottom right, Delete before them | Bottom left: Save · Cancel · Delete (also the confirm, Info and release-notes windows) | A |
+| 9 | Learn details pane | Pane on the right | Removed; details are under the item's name | A |
+| 10 | Edit a list | "Edit list…" button and menu line | Click the list's name: on its card (`edit-task-list-{id}`) or the title inside the list (`edit-current-list`). Not for Today's Pending or Unsorted | A, B, C, D |
+| 11 | Update to vx.y.z | Top right | Not moved (release rule) | all |
+

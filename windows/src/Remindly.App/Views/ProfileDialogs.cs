@@ -252,8 +252,11 @@ public sealed class PromptWindow : Window
         var no = Ui.Btn(secondary, Close);
         no.IsCancel = true;
         AutomationProperties.SetAutomationId(no, "prompt-secondary");
-        var buttons = Ui.Row(no, yes);
-        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        // Design A (round 3): the main button first, on the left.
+        bool left = Remindly.Core.WorkspaceLayout.ButtonsLeft(Theme.Design);
+        if (left) yes.Margin = new Thickness(0, 0, 8, 0);
+        var buttons = left ? Ui.Row(yes, no) : Ui.Row(no, yes);
+        buttons.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         buttons.Margin = new Thickness(0, 18, 0, 0);
         var text = Ui.Text(body, 14);
         text.Margin = new Thickness(0, 8, 0, 0);

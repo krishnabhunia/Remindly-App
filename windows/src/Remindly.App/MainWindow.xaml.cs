@@ -11,6 +11,14 @@ using Remindly.Core.Updates;
 
 namespace Remindly.App;
 
+/// <summary>A page that shows messages itself, in a strip under its buttons (design A, round 3).</summary>
+public interface IMessageHost
+{
+    /// <summary>Shows the message; false when this page keeps the window's own message bar.</summary>
+    bool ShowMessage(string message, Action? undo);
+    void HideMessage();
+}
+
 /// <summary>A screen that redraws itself from AppState.</summary>
 public interface IPage
 {
@@ -25,6 +33,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<TabItem, FrameworkElement> _pages = new();
     private readonly DispatcherTimer _snackTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Action? _undo;
+    private string? _snackMessage;
+    private IMessageHost? _snackHost;
     private bool _shop;
     private IShell? _shell;
     private Button? _updateButton;
@@ -331,6 +341,7 @@ public partial class MainWindow : Window
         var page = PageFor(t);
         if (!ReferenceEquals(Page.Content, page)) Page.Content = page;
         (page as IPage)?.Refresh();
+        PlaceSnack();   // a message still showing follows to the new page, so its Undo is not lost
         _shell?.Sync();
     }
 
@@ -389,27 +400,54 @@ public partial class MainWindow : Window
 
     public void Snack(string message, Action? undo = null)
     {
-        SnackText.Text = message;
         _undo = undo;
-        SnackUndo.Visibility = undo == null ? Visibility.Collapsed : Visibility.Visible;
-        SnackBar.Visibility = Visibility.Visible;
+        _snackMessage = message;
+        PlaceSnack();
         _snackTimer.Stop();
         _snackTimer.Start();
+    }
+
+    /// <summary>The message now showing, or null. On a page that hosts messages it is in that page's strip.</summary>
+    internal string? SnackMessage => _snackMessage;
+    internal bool SnackOnPage => _snackHost != null;
+
+    // Design A (round 3): the message and its Undo sit in a strip under the page's buttons; other pages and
+    // designs keep the bar at the bottom of the window.
+    private void PlaceSnack()
+    {
+        if (_snackMessage is not string message) return;
+        var host = Page.Content as IMessageHost;
+        if (!ReferenceEquals(host, _snackHost)) _snackHost?.HideMessage();
+        if (host != null && host.ShowMessage(message, _undo == null ? null : UndoSnack))
+        {
+            _snackHost = host;
+            SnackBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _snackHost = null;
+        SnackText.Text = message;
+        SnackUndo.Visibility = _undo == null ? Visibility.Collapsed : Visibility.Visible;
+        SnackBar.Visibility = Visibility.Visible;
     }
 
     private void HideSnack()
     {
         _snackTimer.Stop();
         SnackBar.Visibility = Visibility.Collapsed;
+        _snackHost?.HideMessage();
+        _snackHost = null;
+        _snackMessage = null;
         _undo = null;
     }
 
-    private void SnackUndo_Click(object sender, RoutedEventArgs e)
+    private void UndoSnack()
     {
         var u = _undo;
         HideSnack();
         u?.Invoke();
     }
+
+    private void SnackUndo_Click(object sender, RoutedEventArgs e) => UndoSnack();
 
     // ───────────────────────── updates button (top right) ─────────────────────────
 

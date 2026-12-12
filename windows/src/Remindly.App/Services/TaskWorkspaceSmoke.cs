@@ -185,6 +185,7 @@ internal static class TaskWorkspaceSmoke
             await DoneFlowAndPhone(main, check, list, item);
             await ShareAndCopy(main, check, capture);
             await RecursiveLists(main, check);
+            await ButtonsOnTheLeft(main, check, capture, list, item);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -355,6 +356,142 @@ internal static class TaskWorkspaceSmoke
         check(state.Item(done.Id) is { Done: false, DoneAt: null }, "Recursive: Reset now brings a Done task back to Active");
         check(!state.ResetRecursiveLists(), "Recursive: no scheduled reset is due on the day the list was made");
         view.ShowTaskLists();
+        await Idle();
+    }
+
+    /// <summary>
+    /// 2.33 (round 3, step 3): in design A every action lines up on the left — the action bar under the title, row
+    /// actions and Undo beside the name, messages under the buttons, popup buttons bottom left — and a list's name
+    /// opens Edit list in every design. Designs B, C and D keep their button places.
+    /// </summary>
+    private static async Task ButtonsOnTheLeft(MainWindow main, Action<bool, string> check, Action<Window, string> capture, TaskList list, Item item)
+    {
+        var state = AppState.Current;
+        void Check(bool result, string message) => check(result, "R3 left: " + message);
+        static double X(FrameworkElement element, UIElement root) => element.TranslatePoint(new Point(0, 0), root).X;
+        static double Right(FrameworkElement element, UIElement root) => X(element, root) + element.ActualWidth;
+        // A countdown long enough to look at the row before Undo is pressed.
+        state.UpdateSettings(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 3 } });
+        if (state.Item(item.Id) is { Done: true } finished) state.Revive(finished);
+        var learn = state.NewItem(Tab.LEARN, "R3 Learn row");
+        state.Upsert(learn);
+
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+        var view = (ItemsView)main.Page.Content;
+        double half = view.ActualWidth / 2;
+        var bar = Require<WrapPanel>(view, "workspace-actions");
+        var newTask = Require<Button>(view, "workspace-new-task");
+        var newList = Require<Button>(view, "workspace-new");
+        Check(Math.Abs(X(bar, view)) < 2, "the action bar starts at the left edge of the page");
+        Check(X(newTask, view) < X(newList, view) && Right(newList, view) < half, "New task, then New list, both in the left half");
+        Check(ReferenceEquals(newTask.Style, Application.Current.Resources["Primary"]) && !ReferenceEquals(newList.Style, Application.Current.Resources["Primary"]),
+            "New task is the main button on the overview");
+        Check(X(Require<TextBox>(view, "quick-task-title"), view) < 40 && Right(Require<Button>(view, "quick-task-add"), view) < Math.Max(half, 600),
+            "Add comes right after a shorter box");
+        Require<TextBox>(view, "workspace-search").Text = "R1 Projects";
+        await Idle();
+        Check(Right(Require<Button>(view, $"task-list-menu-{list.Id}"), view) < half, "the list card's ⋯ menu sits beside the name");
+        var pending = TaskLists.Pending(state.Settings.TaskLists);
+        Click(Require<Button>(view, $"edit-task-list-{list.Id}"));
+        await Idle();
+        Check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1 && view.CurrentLocation.IsOverview,
+            "a click on a list's name opens Edit list and does not open the list");
+        var listEditor = Application.Current.Windows.OfType<TaskListEditor>().Single();
+        var save = Require<Button>(listEditor, "editor-save");
+        var cancel = Require<Button>(listEditor, "editor-cancel");
+        Check(X(save, listEditor) < X(cancel, listEditor) && Right(cancel, listEditor) < listEditor.ActualWidth / 2, "popup buttons are bottom left: Save, then Cancel");
+        listEditor.Close();
+        await Idle();
+        Require<TextBox>(view, "workspace-search").Clear();
+        await Idle();
+        Check(pending == null || !Descendants(view).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == $"edit-task-list-{pending.Id}"),
+            "Today's Pending has no name to edit");
+        Check(!ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().Any(m => m.Header is string header && header.StartsWith("Edit list")),
+            "the list menu has no Edit list line");
+
+        view.OpenTaskList(list.Id);
+        await Idle();
+        var title = Require<Button>(view, "edit-current-list");
+        Check(title.IsHitTestVisible && X(Require<Button>(view, "current-list-menu"), view) < half, "inside a list the title is clickable and ⋯ sits beside it");
+        Click(title);
+        await Idle();
+        Check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, "a click on the list title opens Edit list");
+        foreach (var window in Application.Current.Windows.OfType<TaskListEditor>().ToArray()) window.Close();
+        await Idle();
+        Check(Right(Require<Button>(view, $"task-delete-{item.Id}"), view) < half && Right(Require<Button>(view, $"task-menu-{item.Id}"), view) < half
+            && X(Require<Button>(view, $"task-pencil-{item.Id}"), view) > X(Require<Button>(view, $"edit-task-{item.Id}"), view),
+            "row actions sit beside the task name");
+        var box = Require<CheckBox>(view, $"complete-task-{item.Id}");
+        box.IsChecked = true;
+        box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await Idle();
+        var undo = Require<Button>(view, $"done-undo-item-{item.Id}");
+        Check(Right(undo, view) < half && X(undo, view) - X(Require<CheckBox>(view, $"complete-task-{item.Id}"), view) < 360,
+            "Undo is on the ticked row, right after the message beside the checkbox");
+        capture(main, "r3-a-undo-on-row");
+        Click(undo);
+        await Idle();
+        Check(!DoneFlow.IsBusy(DoneFlow.Key(item)) && !state.Item(item.Id)!.Done, "Undo on the row keeps the task active");
+
+        bool undone = false;
+        main.Snack("R3 message", () => undone = true);
+        await Idle();
+        var strip = Require<Border>(view, "message-strip");
+        Check(main.SnackOnPage && strip.IsVisible && Require<TextBlock>(view, "message-text").Text == "R3 message", "a message shows in the strip on the page");
+        Check(Math.Abs(X(strip, view)) < 2 && strip.TranslatePoint(new Point(0, 0), view).Y > bar.TranslatePoint(new Point(0, 0), view).Y,
+            "the strip sits under the action bar, on the left");
+        capture(main, "r3-a-message-strip");
+        Click(Require<Button>(view, "message-undo"));
+        await Idle();
+        Check(undone && !strip.IsVisible && main.SnackMessage == null, "Undo in the strip runs the undo and clears the message");
+        main.Snack("R3 follows", () => { });
+        main.Go(main.SettingsTab);
+        await Idle();
+        Check(!main.SnackOnPage && main.SnackMessage == "R3 follows", "a message still showing follows to a page without a strip");
+        main.Go(main.TasksTab);
+        await Idle();
+
+        Click(Require<Button>(view, $"edit-task-{item.Id}"));
+        await Idle();
+        var editor = Application.Current.Windows.OfType<ItemEditor>().Single();
+        save = Require<Button>(editor, "editor-save");
+        cancel = Require<Button>(editor, "editor-cancel");
+        var delete = Require<Button>(editor, "editor-delete");
+        Check(X(save, editor) < X(cancel, editor) && X(cancel, editor) < X(delete, editor) && Right(delete, editor) < editor.ActualWidth * 0.75,
+            "the task popup's buttons are Save, Cancel, Delete from the left");
+        capture(editor, "r3-a-popup-buttons");
+        editor.Close();
+        await Idle();
+
+        main.Go(main.LearnTab);
+        await Idle();
+        var learnView = (ItemsView)main.Page.Content;
+        Check(Right(Require<Button>(learnView, $"task-delete-{learn.Id}"), learnView) < learnView.ActualWidth / 2
+            && !Descendants(learnView).OfType<TextBlock>().Any(t => t.Text == "Details"), "Learn has no details pane; its row actions sit beside the name");
+
+        // Designs B, C and D keep their button places; only the name-opens-Edit-list rule reaches them.
+        main.ChooseDesign(Designs.Board);
+        main.Go(main.TasksTab);
+        await Idle();
+        view = (ItemsView)main.Page.Content;
+        Check(X(Require<Button>(view, "workspace-new"), view) > view.ActualWidth / 2, "design B keeps New list on the right");
+        main.Snack("R3 bottom");
+        await Idle();
+        Check(!main.SnackOnPage && main.SnackMessage == "R3 bottom", "design B keeps messages at the bottom of the window");
+        view.OpenTaskList(list.Id);
+        await Idle();
+        Click(Require<Button>(view, "edit-current-list"));
+        await Idle();
+        Check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, "in design B a click on the list title also opens Edit list");
+        listEditor = Application.Current.Windows.OfType<TaskListEditor>().Single();
+        Check(X(Require<Button>(listEditor, "editor-cancel"), listEditor) < X(Require<Button>(listEditor, "editor-save"), listEditor)
+            && X(Require<Button>(listEditor, "editor-save"), listEditor) > listEditor.ActualWidth / 2, "design B keeps Save at the bottom right");
+        listEditor.Close();
+        await Idle();
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
         await Idle();
     }
 
