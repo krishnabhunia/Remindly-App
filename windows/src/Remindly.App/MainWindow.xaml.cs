@@ -449,6 +449,7 @@ public partial class MainWindow : Window
     private void BuildMessageStrip()
     {
         ClearStrip();
+        // The text has the middle column and wraps there, so Undo stays inside the page in a narrow window.
         _messageText = WorkspaceUi.Identify(Ui.Text("", 13.5), "message-text", "Message");
         _messageText.MaxWidth = 560;
         _messageUndo = WorkspaceUi.Action("message-undo", "Undo", Ui.Text("Undo", 13, FontWeights.Bold, Ui.Res("AccentInkBrush"), wrap: false), UndoSnack);
@@ -460,7 +461,7 @@ public partial class MainWindow : Window
         {
             Background = Ui.Res("AccentSoftBrush"), BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 6, 5), HorizontalAlignment = HorizontalAlignment.Left,
-            Child = Ui.Row(tick, _messageText, _messageUndo),
+            Child = Ui.Columns("Auto,*,Auto", tick, _messageText, _messageUndo),
         }, "message-strip", "Message");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_messageStrip, System.Windows.Automation.AutomationLiveSetting.Polite);
     }

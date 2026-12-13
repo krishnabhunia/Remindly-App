@@ -490,6 +490,17 @@ internal static class TaskWorkspaceSmoke
                 main.Go(main.TasksTab);
                 await Idle();
                 check(Find<Border>(view, "message-strip") is { IsVisible: true }, p + "the message follows back under the buttons");
+                // A long message in the narrowest window wraps; its Undo stays inside the page.
+                double width = main.Width;
+                main.Width = main.MinWidth;
+                await Idle();
+                main.Snack("R3 " + string.Join(" ", Enumerable.Repeat("a long list name", 14)) + " back to Active", () => { });
+                await Idle();
+                var narrowUndo = Require<Button>(view, "message-undo");
+                check(narrowUndo.IsVisible && narrowUndo.TranslatePoint(new Point(narrowUndo.ActualWidth, 0), view).X <= view.ActualWidth + 1,
+                    p + "in a narrow window a long message wraps and Undo stays inside the page");
+                main.Width = width;
+                await Idle();
             }
         }
         main.ChooseDesign(Designs.Fluent);
