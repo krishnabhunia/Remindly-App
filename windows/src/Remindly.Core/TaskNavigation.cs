@@ -68,4 +68,28 @@ public static class TaskWorkspaceRules
 
     public static string EmptyTitle(bool searching, bool done) => searching ? "No matching tasks"
         : done ? "No completed tasks here" : "No active tasks here";
+
+    public const string RowSnooze = "SNOOZE", RowDelete = "DELETE", RowMore = "MORE";
+
+    /// <summary>
+    /// The buttons beside a task's name, left to right (round 3). While the Move-to-Done countdown runs there are
+    /// none: Undo takes their place on the row. Snooze is for an active task with a date.
+    /// </summary>
+    public static IReadOnlyList<string> RowActions(bool done, bool hasDue, bool countingDown) =>
+        countingDown ? Array.Empty<string>()
+        : !done && hasDue ? new[] { RowSnooze, RowDelete, RowMore }
+        : new[] { RowDelete, RowMore };
+
+    public const string PopupSave = "SAVE", PopupCancel = "CANCEL", PopupExtra = "EXTRA";
+
+    /// <summary>
+    /// Popup buttons, left to right. Round 3: all on the left as Save · Cancel · Delete (Delete and any other extra
+    /// action last). The earlier layout keeps them on the right as extras · Cancel · Save.
+    /// </summary>
+    public static IReadOnlyList<string> PopupOrder(bool buttonsLeft) => buttonsLeft
+        ? new[] { PopupSave, PopupCancel, PopupExtra } : new[] { PopupExtra, PopupCancel, PopupSave };
+
+    /// <summary>A list's name opens its editor when clicked. Unsorted has no record and Today's Pending keeps its name.</summary>
+    public static bool ListNameEditable(TaskList? list, IEnumerable<TaskList> lists) =>
+        list is { DeletedAt: null } && !TaskLists.IsPending(list, lists);
 }

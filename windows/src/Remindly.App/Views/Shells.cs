@@ -163,6 +163,10 @@ internal sealed class FluentShell : IShell
         m.UpdateSlot.Margin = new Thickness(0, 0, 0, 10);
         DockPanel.SetDock(m.UpdateSlot, Dock.Top);
         content.Children.Add(m.UpdateSlot);
+        // Round 3: a message on a page without its own strip shows top left, above the page.
+        m.MessageSlot.Margin = new Thickness(0, 0, 0, 10);
+        DockPanel.SetDock(m.MessageSlot, Dock.Top);
+        content.Children.Add(m.MessageSlot);
         m.Page.Margin = new Thickness(0);
         content.Children.Add(m.Page);
         var layer = new Border

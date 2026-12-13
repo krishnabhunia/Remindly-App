@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Remindly.App.Services;
+using Remindly.Core;
 
 namespace Remindly.App.Views;
 
@@ -14,7 +15,8 @@ public abstract class EditorWindow : Window
 {
     protected readonly StackPanel Form = new() { Margin = new Thickness(20, 12, 20, 12) };
     private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 8, 14, 14) };
-    // Empty in every editor except the ones that keep Cancel on the left edge (AddButtonsCancelLeft).
+    // Round 3 (design A): every button is here, as Save · Cancel · Delete. In the other designs it is empty
+    // except in the editors that keep Cancel on the left edge (AddButtonsCancelLeft).
     private readonly StackPanel _leftButtons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(20, 8, 0, 14) };
     protected readonly TextBlock Warning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 20, 0), Visibility = Visibility.Collapsed };
     private bool _guard, _accepted;
@@ -84,10 +86,30 @@ public abstract class EditorWindow : Window
 
     protected void AddButtons(string saveText = "Save", params Button[] extra)
     {
-        foreach (var button in extra) _buttons.Children.Add(button);
-        _buttons.Children.Add(WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel editing"));
+        var cancel = WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel editing");
         var save = WorkspaceUi.Identify(Ui.Primary(saveText, TrySave, "Save (Ctrl+Enter)"), "editor-save", "Save changes");
-        save.IsDefault = false; save.Margin = new Thickness(0); _buttons.Children.Add(save);
+        PlaceButtons(save, cancel, extra, cancelOnLeftEdge: false);
+    }
+
+    /// <summary>Round 3 (design A): all on the left as Save · Cancel · Delete. Otherwise on the right as extras · Cancel · Save.</summary>
+    private void PlaceButtons(Button save, Button cancel, Button[] extra, bool cancelOnLeftEdge)
+    {
+        save.IsDefault = false;
+        bool left = WorkspaceUi.ButtonsLeft;
+        var row = left ? _leftButtons : _buttons;
+        foreach (var part in TaskWorkspaceRules.PopupOrder(left))
+        {
+            switch (part)
+            {
+                case TaskWorkspaceRules.PopupSave: row.Children.Add(save); break;
+                case TaskWorkspaceRules.PopupCancel: (cancelOnLeftEdge ? _leftButtons : row).Children.Add(cancel); break;
+                default:
+                    if (left && extra.Length > 0) row.Children.Add(new Border { Width = 10 });   // a gap before Delete
+                    foreach (var button in extra) row.Children.Add(button);
+                    break;
+            }
+        }
+        if (!left) save.Margin = new Thickness(0);   // the last button on the right edge
     }
     /// <summary>
     /// Cancel on the left edge, the extra actions and the primary action on the right (the task Share window,
@@ -95,10 +117,9 @@ public abstract class EditorWindow : Window
     /// </summary>
     protected Button AddButtonsCancelLeft(string saveText, string saveTip, params Button[] extra)
     {
-        _leftButtons.Children.Add(WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel"));
-        foreach (var button in extra) _buttons.Children.Add(button);
+        var cancel = WorkspaceUi.Identify(Ui.Btn("Cancel", Close), "editor-cancel", "Cancel");
         var save = WorkspaceUi.Identify(Ui.Primary(saveText, TrySave, saveTip), "editor-save", saveText);
-        save.IsDefault = false; save.Margin = new Thickness(0); _buttons.Children.Add(save);
+        PlaceButtons(save, cancel, extra, cancelOnLeftEdge: true);
         return save;
     }
     private void TrySave() { if (Save()) AcceptAndClose(); }

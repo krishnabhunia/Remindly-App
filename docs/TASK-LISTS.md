@@ -60,3 +60,27 @@ A task added without a list goes to the standing list **Today's Pending**, repla
 | 14 | Reminder at the reset time (Android) | The reset alarm runs one second after the boundary, so a reminder the reset has just made due is rung through the normal due alarm, within 10 minutes of its time |
 | 15 | A task that arrives late | After the list's stamp, a task that still shows a tick from before the boundary (it came by sync, or from a backup) is returned to Active on its own; Active tasks are not touched a second time |
 | 16 | Widgets (Android) | The launcher widgets are refreshed after a scheduled reset, Reset now and its Undo |
+
+## Buttons on the left, click a name to edit (Windows 2.33.0, design A, approved 12 December 2026)
+
+Step 3 of the round-3 designs. `Designs.ButtonsLeft(design)` is true for design A only; B, C and D keep the earlier
+layout until their own drawings are approved (step 7). `WorkspaceUi.ButtonsLeft` reads it for the design in use, and
+a page is rebuilt when the design changes.
+
+| SrNo. | Part | Rule | Where |
+|---|---|---|---|
+| 1 | Action row | New task, New list, Lists / All tasks, Active / Done, Sort, Share in one row under the title, left | `ItemsView.LayoutLeft` |
+| 2 | Main button | New task everywhere; on the overview New list is the plain button beside it | `UpdateWorkspaceChrome` |
+| 3 | Message strip | Directly under the action row, top left, with Undo beside the text; 8 seconds. A page without the row shows it top left above the page. The other designs keep the bar at the bottom | `MainWindow.PlaceSnack`, `IMessageHost` |
+| 4 | Undo after a tick | The countdown is a compact chip with UNDO right after the text, on the row beside the name. With the phone's delay Off the task leaves the row at once, so its Undo is in the message strip | `DoneFlow.Strip`, `ItemsView.ItemCard`, `CallsView` |
+| 5 | Row actions | Snooze (active task with a date), Delete, ⋯ beside the name; none while the countdown runs | `TaskWorkspaceRules.RowActions` |
+| 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
+| 7 | Fixed names | Unsorted (no record) and Today's Pending are plain text, not buttons | same |
+| 8 | List card | The Open button fills the card under the text; only the name and ⋯ take clicks, so anywhere else opens the list | `TryShowTaskLists` |
+| 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
+| 10 | Recursive banner | Tag, then Reset now, then cycle · progress · next reset (all designs) | `BuildWorkspaceChrome` |
+| 11 | Details pane | Removed; Learn uses the same rows as Tasks | `ItemsView.Refresh` |
+
+Still to come from round 3: search across lists and tasks with Sort and Filter (step 4), the new navigation with Bin
+and About pages (step 5), Settings tabs, text styles and the Buttons side choice (step 6), then B, C, D and Android
+(step 7).

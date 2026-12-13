@@ -185,6 +185,7 @@ internal static class TaskWorkspaceSmoke
             await DoneFlowAndPhone(main, check, list, item);
             await ShareAndCopy(main, check, capture);
             await RecursiveLists(main, check);
+            await ButtonsOnTheLeft(main, check, list, item);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -359,6 +360,144 @@ internal static class TaskWorkspaceSmoke
     }
 
     /// <summary>
+    /// 2.33 (round 3, step 3): in design A the buttons line up on the left, a list's and a task's name open their
+    /// editors, ⋯ and the row actions sit beside the name, UNDO sits on the ticked row and a message shows in the
+    /// strip under the buttons. Designs B, C and D keep their layout until their own drawings are approved.
+    /// </summary>
+    private static async Task ButtonsOnTheLeft(MainWindow main, Action<bool, string> check, TaskList list, Item item)
+    {
+        var state = AppState.Current;
+        state.UpdateSettings(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 1 } });
+        foreach (var design in Designs.All)
+        {
+            bool left = Designs.ButtonsLeft(design.Code);
+            string p = "R3 " + design.Letter + ": ";
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+
+            // List card: click the name to edit, ⋯ beside the name, anywhere else opens the list.
+            var listName = Find<Button>(view, $"edit-task-list-{list.Id}");
+            check((listName != null) == left, p + (left ? "a list's name is its edit button" : "list cards keep their layout"));
+            if (listName != null)
+            {
+                check(SameRow<WrapPanel>(listName, Require<Button>(view, $"task-list-menu-{list.Id}")), p + "⋯ sits beside the list's name");
+                Click(listName);
+                await Idle();
+                check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1 && view.CurrentLocation.IsOverview,
+                    p + "one click on a list's name opens its editor and does not open the list");
+            }
+            else TaskListEditor.Edit(TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id));
+            await Idle();
+            var listEditor = Application.Current.Windows.OfType<TaskListEditor>().Single();
+            var save = Require<Button>(listEditor, "editor-save");
+            var cancel = Require<Button>(listEditor, "editor-cancel");
+            check(save.Parent is StackPanel row && ReferenceEquals(cancel.Parent, row)
+                    && row.HorizontalAlignment == (left ? HorizontalAlignment.Left : HorizontalAlignment.Right)
+                    && row.Children.IndexOf(save) < row.Children.IndexOf(cancel) == left,
+                p + (left ? "popup buttons are bottom left, Save then Cancel" : "popup buttons keep their place on the right"));
+            listEditor.Close();
+            await Idle();
+            var pending = TaskLists.Pending(state.Settings.TaskLists);
+            check(pending == null || Find<Button>(view, $"edit-task-list-{pending.Id}") == null, p + "Today's Pending keeps its fixed name");
+
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id, p + "the card opens the list");
+            check(Require<Button>(view, "edit-current-list").IsVisible == !left, p + (left ? "no separate Edit list… button" : "Edit list… button kept"));
+            check(ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().Any(m => m.Header is string h && h.StartsWith("Edit")) == !left,
+                p + (left ? "the list menu has no Edit line" : "the list menu keeps Edit list…"));
+            var bar = Find<WrapPanel>(view, "workspace-actions");
+            check((bar != null) == left, p + (left ? "one row of buttons under the name" : "buttons keep their place"));
+            if (left && bar != null)
+            {
+                var title = Require<Button>(view, "edit-current-list-name");
+                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-menu")), p + "⋯ sits beside the open list's name");
+                Click(title);
+                await Idle();
+                check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, p + "one click on the open list's name opens its editor");
+                foreach (var window in Application.Current.Windows.OfType<TaskListEditor>().ToArray()) window.Close();
+                await Idle();
+                var inBar = Descendants(bar).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).ToHashSet();
+                check(inBar.Contains("workspace-new") && inBar.Contains("filter-active") && inBar.Contains("share-current-list"),
+                    p + "New task, Active / Done and Share are in that row");
+                check(bar.TranslatePoint(new Point(0, 0), view).X < 2 && Require<Button>(view, "workspace-new").TranslatePoint(new Point(0, 0), view).X < 2,
+                    p + "the row starts at the left edge with New task");
+                check(Require<Button>(view, "quick-task-add").TranslatePoint(new Point(0, 0), view).X < view.ActualWidth / 2,
+                    p + "Add sits right after the quick-add box");
+            }
+
+            // Task row: name opens the editor, row actions beside the name, UNDO on the ticked row.
+            var taskName = Require<Button>(view, $"edit-task-{item.Id}");
+            var delete = Find<Button>(view, $"task-delete-{item.Id}");
+            check((delete != null) == left, p + (left ? "Delete sits on the task's row" : "task rows keep their layout"));
+            if (delete != null)
+            {
+                check(SameRow<WrapPanel>(taskName, delete) && SameRow<WrapPanel>(taskName, Require<Button>(view, $"task-menu-{item.Id}")),
+                    p + "Delete and ⋯ sit beside the task's name");
+                check(Find<Button>(view, $"task-pencil-{item.Id}") == null, p + "no separate pencil at the far end of the row");
+                Click(taskName);
+                await Idle();
+                var taskEditor = Application.Current.Windows.OfType<ItemEditor>().Single();
+                var taskSave = Require<Button>(taskEditor, "editor-save");
+                var taskRow = (StackPanel)taskSave.Parent;
+                var remove = taskRow.Children.OfType<Button>().FirstOrDefault(b => b.Content as string == "Delete…");
+                check(remove != null && taskRow.Children.IndexOf(taskSave) < taskRow.Children.IndexOf(Require<Button>(taskEditor, "editor-cancel"))
+                        && taskRow.Children.IndexOf(Require<Button>(taskEditor, "editor-cancel")) < taskRow.Children.IndexOf(remove),
+                    p + "the task popup's buttons read Save · Cancel · Delete");
+                taskEditor.Close();
+                await Idle();
+            }
+            var box = Require<CheckBox>(view, $"complete-task-{item.Id}");
+            box.IsChecked = true;
+            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Idle();
+            var undo = Require<Button>(view, $"done-undo-item-{item.Id}");
+            check(SameRow<WrapPanel>(Require<Button>(view, $"edit-task-{item.Id}"), undo) == left,
+                p + (left ? "UNDO sits on the ticked row, beside the name" : "the countdown strip keeps its place"));
+            if (left) check(Find<Button>(view, $"task-delete-{item.Id}") == null, p + "the row actions step aside while the countdown runs");
+            Click(undo);
+            await Idle();
+            check(!state.Item(item.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(item)), p + "UNDO on the row keeps the task Active");
+
+            // Message and its Undo.
+            bool undone = false;
+            main.Snack("R3 message", () => undone = true);
+            await Idle();
+            var strip = Find<Border>(view, "message-strip");
+            var bottom = (Border)main.FindName("SnackBar");
+            check((strip is { IsVisible: true }) == left && bottom.IsVisible == !left,
+                p + (left ? "a message shows in the strip, not in the bottom bar" : "a message stays in the bar at the bottom"));
+            if (left && strip != null && bar != null)
+            {
+                var at = strip.TranslatePoint(new Point(0, 0), view);
+                check(at.X < 2 && at.Y > bar.TranslatePoint(new Point(0, 0), view).Y, p + "the strip is directly under the buttons, at the left edge");
+                Click(Require<Button>(view, "message-undo"));
+            }
+            else Click((Button)main.FindName("SnackUndo"));
+            await Idle();
+            check(undone && Find<Border>(view, "message-strip") is not { IsVisible: true } && !bottom.IsVisible, p + "Undo in the message runs and clears it");
+            if (left)
+            {
+                main.Snack("R3 message on another page");
+                main.Go(main.CallsTab);
+                await Idle();
+                check(Find<Border>(main.MessageSlot, "message-strip") is { IsVisible: true }, p + "a page without its own strip shows the message top left");
+                main.Go(main.TasksTab);
+                await Idle();
+                check(Find<Border>(view, "message-strip") is { IsVisible: true }, p + "the message follows back under the buttons");
+            }
+        }
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+    }
+
+    /// <summary>
     /// 2.25 (issue #38, design remindly-2.22.0.D1): Share ▾, the one-click copies, Ctrl+Shift+C and the Share window's
     /// five scenarios on the approved example (A to H, four Done, four Active). No browser or mail app is started.
     /// </summary>
@@ -505,6 +644,18 @@ internal static class TaskWorkspaceSmoke
     private static T Require<T>(DependencyObject root, string id) where T : FrameworkElement =>
         Descendants(root).OfType<T>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id)
         ?? throw new InvalidOperationException($"R1 control not found: {id}");
+    private static T? Find<T>(DependencyObject root, string id) where T : FrameworkElement =>
+        Descendants(root).OfType<T>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
+    /// <summary>True when <paramref name="b"/> lies inside the nearest row panel around <paramref name="a"/> (rows end at the page's scroll area).</summary>
+    private static bool SameRow<TPanel>(DependencyObject a, DependencyObject b) where TPanel : Panel
+    {
+        var row = Ancestors(a).TakeWhile(x => x is not ScrollViewer).OfType<TPanel>().FirstOrDefault();
+        return row != null && Ancestors(b).Contains(row);
+    }
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject node)
+    {
+        for (var x = VisualTreeHelper.GetParent(node); x != null; x = VisualTreeHelper.GetParent(x)) yield return x;
+    }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         yield return root;
