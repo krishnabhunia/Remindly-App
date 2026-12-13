@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.33.1 — List progress on the left (13-Dec-2026)
+## 2.34.1 — List progress on the left (13-Dec-2026)
 
 Design A (Fluent). Designs B, C and D keep their layout.
 
@@ -13,6 +13,35 @@ Design A (Fluent). Designs B, C and D keep their layout.
   "3 of 7 done · 4 active" (it was in a column of its own at the far right of the card, away from the name and
   the buttons). Only › stays at the right edge.
 - The progress bar no longer disappears when the window is narrow.
+
+## 2.34.0 — Search lists and tasks, Sort and Filter (13-Dec-2026)
+
+Design A (Fluent). Designs B, C and D keep their search and their A–Z / Recent box until their own drawings are approved.
+
+### Added
+- **One search for lists and tasks.** The search box at the top of Tasks now finds list names and task names (and
+  task notes) together, from the overview, from All tasks and from inside a list. Results are grouped
+  **Lists · n** and **Tasks · n**; each task shows which list it is in; Active and Done tasks are both found.
+  **Show:** Lists and tasks · Lists only · Tasks only. Opening a result leaves the search, and Back returns to it.
+  When nothing is found the page says so and offers Clear search.
+- **Sort.** A Sort button in the row of buttons. Lists: Name, Most active tasks, Progress, Newest list first,
+  Type (Recursive first), Recently changed. Tasks: Due date (grouped), Day added, Priority, Name. Each has
+  Normal order and Reversed. Today's Pending and pinned lists stay first whatever the order. Until you choose an
+  order here, tasks keep the phone's order.
+- **Filter.** A Filter button beside Sort. Lists: all, Normal or Recursive. Tasks: with a priority only; with a
+  due date or without one. The button shows how many filters are on ("Filter · 2 on"), and Clear filters brings
+  everything back.
+
+### Changed
+- The small A–Z / Recent box on the Lists page is replaced by the Sort button (Recent is now "Recently changed").
+- Sort and Filter choices last until Remindly is closed; a default sort in Settings comes with the Settings step.
+
+### Fixed
+- Tests only: the login negative-control test read its list of recorded requests while the sync engine could
+  still add to it, and failed by chance with "Collection was modified". It now copies the list under its lock.
+
+### Not changed
+- Nothing in your data or in sync. Android is unchanged in this release.
 
 ## 2.33.0 — Buttons on the left, click a name to edit (13-Dec-2026)
 

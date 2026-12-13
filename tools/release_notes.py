@@ -58,7 +58,7 @@ def release_text(version, pull_requests, platforms="Windows and Android"):
 def load_release_pulls(sha):
     """Use PR event metadata, or locate the merged PR for a main-branch release."""
     event_file = os.environ.get("GITHUB_EVENT_PATH")
-    event = json.loads(Path(event_file).read_text()) if event_file else {}
+    event = json.loads(Path(event_file).read_text(encoding="utf-8")) if event_file else {}
     pull = event.get("pull_request")
     if pull:
         return [{"number": pull.get("number") or event.get("number"), "body": pull.get("body") or ""}]

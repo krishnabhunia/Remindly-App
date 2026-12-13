@@ -36,6 +36,20 @@ public sealed partial class ItemsView
     { Focusable = false, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };
     private readonly TextBlock _titlePencil = Ui.Glyph(Glyphs.Edit, 15, Ui.Res("InkHintBrush"));
     private Button _titleButton = null!;
+    // Round 3, step 4 (design A): one search for lists and tasks, Sort and Filter. The Sort and Filter choices
+    // are kept for the session, across pages and designs; they start again when Remindly starts.
+    private static string _listSort = TaskFind.ListName, _listType = TaskFind.TypeAll;
+    private static string? _taskSort;
+    private static bool _listReversed, _taskReversed;
+    private static string _taskPriority = TaskFind.PriorityAny, _taskDue = TaskFind.DueAny;
+    private string _searchScope = TaskFind.ScopeAll;
+    private Button _sortButton = null!, _filterButton = null!;
+    private readonly WrapPanel _scopeRow = new() { Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+    private readonly Dictionary<string, RadioButton> _scopeChips = new();
+
+    /// <summary>Design A's Tasks page: the round-3 search, Sort and Filter apply here.</summary>
+    private bool Finding => _left && _tab == Tab.TASKS;
+    private bool Searching => Finding && _search.Text.Trim().Length > 0;
 
     public ContentControl? MessageHost => _left ? _messageHost : null;
 
@@ -196,6 +210,7 @@ public sealed partial class ItemsView
     {
         void Top(FrameworkElement element) { SetDock(element, Dock.Top); Children.Add(element); }
         var searchRow = Ui.Row(_search, clear);
+        _search.Width = 380;
         _search.Margin = new Thickness(0, 0, 8, 0);
         searchRow.Margin = new Thickness(0, 0, 0, 10);
         Top(searchRow);
@@ -215,8 +230,13 @@ public sealed partial class ItemsView
         heading.Margin = new Thickness(0, 0, 0, 12);
         Top(heading);
 
+        // Step 4: Sort and Filter in the same row (they replace the small A–Z / Recent box of the other designs).
+        _sortButton = WorkspaceUi.Identify(Ui.Btn("Sort ▾", () => { }, "Choose the order"), "workspace-sort", "Sort");
+        _sortButton.Click += (_, _) => OpenMenu(_sortButton, SortMenu, "Sort");
+        _filterButton = WorkspaceUi.Identify(Ui.Btn("Filter ▾", () => { }, "Show only some lists or tasks"), "workspace-filter", "Filter");
+        _filterButton.Click += (_, _) => OpenMenu(_filterButton, FilterMenu, "Filter");
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        foreach (var child in new FrameworkElement[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sort, _shareButton })
+        foreach (var child in new FrameworkElement[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sortButton, _filterButton, _shareButton })
         { child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
         Top(WorkspaceUi.Identify(bar, "workspace-actions", "Actions"));
         Top(_messageHost);
@@ -228,6 +248,52 @@ public sealed partial class ItemsView
         _composer.Child = add;
         Top(_composer);
         Top(_recursiveBanner);
+
+        // While searching: Show — Lists and tasks / Lists only / Tasks only.
+        var show = Ui.Sub("Show:");
+        show.VerticalAlignment = VerticalAlignment.Center;
+        show.Margin = new Thickness(0, 0, 10, 0);
+        _scopeRow.Children.Add(show);
+        string group = Guid.NewGuid().ToString("N") + "find";
+        foreach (var (code, label) in TaskFind.Scopes)
+        {
+            var chip = WorkspaceUi.Segment("search-scope-" + code.ToLowerInvariant(), label, group,
+                () => { if (!_restoring && _searchScope != code) { _searchScope = code; Refresh(); } });
+            chip.Margin = new Thickness(0, 0, 8, 0);
+            _scopeChips[code] = chip;
+            _scopeRow.Children.Add(chip);
+        }
+        Top(WorkspaceUi.Identify(_scopeRow, "search-scope", "Show"));
+    }
+
+    /// <summary>
+    /// Round 3, step 4 (design A): the Sort and Filter buttons say what is chosen; while a search is on, the page
+    /// shows results only, so the list's own controls step aside until the search is cleared.
+    /// </summary>
+    private void UpdateFinding(TaskLocation location, bool tasks)
+    {
+        bool searching = Searching;
+        bool choosing = tasks && !searching && (location.IsOverview || location.ShowTaskControls);
+        _sortButton.Visibility = _filterButton.Visibility = choosing ? Visibility.Visible : Visibility.Collapsed;
+        if (choosing)
+        {
+            bool forLists = location.IsOverview;
+            string sort = forLists ? TaskFind.ListSortLabel(_listSort) : TaskFind.TaskSortLabel(_taskSort, AppState.Current.Phone.Sort(_tab));
+            _sortButton.Content = $"Sort: {sort}{((forLists ? _listReversed : _taskReversed) ? " · reversed" : "")} ▾";
+            _filterButton.Content = TaskFind.FilterLabel(forLists ? TaskFind.ListFilterCount(_listType)
+                : TaskFind.TaskFilterCount(_taskPriority, _taskDue)) + " ▾";
+        }
+        _scopeRow.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (code, chip) in _scopeChips) chip.IsChecked = code == _searchScope;
+        // Set on every refresh, so New list / New task come back when the search is cleared or a result is opened.
+        _primaryButton.Visibility = searching && location.IsOverview ? Visibility.Collapsed : Visibility.Visible;   // New list; New task stays
+        if (!searching) return;
+        foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton })
+            hidden.Visibility = Visibility.Collapsed;
+        _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = false;
+        _titleButton.ToolTip = null;
+        _titlePencil.Visibility = Visibility.Collapsed;
+        _title.ClearValue(TextBlock.ForegroundProperty);
     }
 
     private void SetDoneView(bool done)
@@ -256,7 +322,8 @@ public sealed partial class ItemsView
     private void Navigate(TaskLocation target)
     {
         if (_tab != Tab.TASKS) return;
-        RestoreMemory(_navigation.Go(target, ReadMemory()));
+        // Design A: a page opened by moving forward starts without a search; Back returns to the results.
+        RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
         CommandView = target.QuickView;
         Refresh();
     }
@@ -329,12 +396,13 @@ public sealed partial class ItemsView
             _shareButton.Visibility = location.ShowTaskControls ? Visibility.Visible : Visibility.Collapsed;
             _sort.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _composer.Visibility = location.ShowTaskControls || (tasks && location.IsOverview) ? Visibility.Visible : Visibility.Collapsed;
-            _search.Hint = tasks ? TaskWorkspaceRules.SearchHint(location, TaskScopeTitle("Tasks")) : "Search learning items";
+            _search.Hint = Finding ? TaskFind.Hint : tasks ? TaskWorkspaceRules.SearchHint(location, TaskScopeTitle("Tasks")) : "Search learning items";
             _quick.ToolTip = tasks && location.IsInsideList ? "Add a task to " + TaskScopeTitle("this list")
                 : tasks ? "Add a task — with no list chosen it goes to " + TaskLists.PendingName : "Add a learning item";
             _destination.Visibility = tasks && !location.IsInsideList && !location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _addTo.Visibility = _destination.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             _addTo.Text = !tasks ? "Adds to Learn" : location.IsInsideList ? "Adds to " + TaskScopeTitle("Unsorted") : "Adds to " + TaskLists.PendingName;
+            if (_left) UpdateFinding(location, tasks);
             PopulateDestinations();
             if (_restoreView is { } restore)
                 _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == restore.Destination) ?? _destination.Items[0];
@@ -479,133 +547,56 @@ public sealed partial class ItemsView
         _count.Text = $"{lists.Count} lists · {state.LiveItems(Tab.TASKS).Count(i => !i.Done)} active tasks";
         var cards = new StackPanel(); _listButtons.Clear();
         var pending = TaskLists.Pending(lists);
-        void AddCard(long id, string name, string? icon, TaskList? record)
+        List<TaskList> visible;
+        bool unsorted, filtered = false;
+        if (Finding)
         {
-            if (query.Length > 0 && !name.Contains(query, StringComparison.OrdinalIgnoreCase)) return;
-            var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
-            int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
-            // Unsorted has no list record, so its menu holds the two share lines only.
-            var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
-            var nameRow = new WrapPanel();
-            if (_left)
-            {
-                // Round 3: click the name to edit the list, ⋯ beside the name; a click anywhere else opens the list.
-                var symbol = Ui.Text(TaskListIcons.Selected(icon), 16);
-                symbol.Margin = new Thickness(0, 0, 8, 0);
-                nameRow.Children.Add(symbol);
-                if (TaskWorkspaceRules.ListNameEditable(record, lists))
-                {
-                    var edit = WorkspaceUi.Link($"edit-task-list-{id}", "Edit list " + name, name, () => TaskListEditor.Edit(record!), 16,
-                        pencil: true, color: ListBrush(record));
-                    edit.ToolTip = "Click the name to edit this list";
-                    nameRow.Children.Add(edit);
-                }
-                else nameRow.Children.Add(Ui.Text(name, 16, FontWeights.SemiBold, ListBrush(record)));
-                more.MinWidth = 30; more.FontSize = 18; more.Margin = new Thickness(4, 0, 4, 0);
-                nameRow.Children.Add(more);
-            }
-            else nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
-            if (TaskListCycle.IsRecursive(record))
-            {
-                var cycle = Ui.Sub("↻ Recursive · " + TaskListCycle.Label(record!));
-                cycle.Margin = new Thickness(10, 2, 0, 0);
-                nameRow.Children.Add(WorkspaceUi.Identify(cycle, $"task-list-recursive-{id}", "Recursive list"));
-            }
-            if (record?.Pinned == true)
-            {
-                var pin = Ui.Glyph(Glyphs.Pin, 13, Ui.Res("AccentBrush"));
-                pin.Margin = new Thickness(8, 0, 0, 0);
-                pin.ToolTip = "Pinned";
-                WorkspaceUi.Identify(pin, $"task-list-pin-{id}", "Pinned");
-                nameRow.Children.Add(pin);
-            }
-            if (record != null && pending?.Id == record.Id)
-            {
-                var tag = Ui.Sub("Default list · tasks added without a list land here");
-                tag.Margin = new Thickness(10, 2, 0, 0);
-                nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
-            }
-            FrameworkElement counts, progress;
-            TextBlock chevron;
-            Grid row;
-            ProgressBar Bar() => new()
-            {
-                Minimum = 0, Maximum = members.Count, Value = done, Height = 4,
-                Foreground = Ui.Res("AccentBrush"), Background = Ui.Res("NavSelectedBrush"),
-            };
-            if (_left)
-            {
-                // 2.33.1: the progress bar sits under the list's name, on the left, with the counts right after it
-                // (it was in its own column at the far right of the card). Only › stays at the right edge.
-                counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active");
-                var line = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) };
-                if (members.Count > 0)
-                {
-                    var bar = Bar();
-                    bar.Width = 150; bar.Margin = new Thickness(0, 0, 10, 0); bar.VerticalAlignment = VerticalAlignment.Center;
-                    line.Children.Add(bar);
-                }
-                line.Children.Add(counts);
-                progress = WorkspaceUi.Identify(line, $"task-list-progress-{id}", "Progress of " + name);
-                chevron = Ui.Sub("›");
-                row = Ui.Columns("*,Auto", Ui.Stack(nameRow, progress), chevron);
-            }
-            else
-            {
-                counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{active} active · {done} done");
-                var block = Ui.Stack(Ui.Sub(members.Count == 0 ? "Empty list" : $"{done} of {members.Count} done"));
-                block.Width = 150;
-                if (members.Count > 0)
-                {
-                    var bar = Bar();
-                    bar.Margin = new Thickness(0, 6, 0, 0);
-                    block.Children.Add(bar);
-                }
-                block.Margin = new Thickness(12, 0, 16, 0);
-                progress = block;
-                chevron = Ui.Sub($"{active} active   ›");
-                row = Ui.Columns("*,Auto,Auto", Ui.Stack(nameRow, counts), progress, chevron);
-            }
-            Button open;
-            Border card;
-            if (_left)
-            {
-                // The Open button fills the whole card and lies under the text. Only the name and ⋯ take clicks
-                // themselves; every other part lets the click through, so anywhere else on the card opens the list.
-                foreach (var passive in nameRow.Children.OfType<FrameworkElement>().Where(c => c is not Button)
-                    .Append(counts).Append(progress).Append(chevron)) passive.IsHitTestVisible = false;
-                open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, new Border(), () => OpenTaskList(id));
-                open.ToolTip = $"Open {name} — click anywhere on the card";
-                row.Margin = new Thickness(12, 9, 12, 9);
-                var layers = new Grid();
-                layers.Children.Add(open);
-                layers.Children.Add(row);
-                card = Ui.Card(layers);
-            }
-            else
-            {
-                open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, row, () => OpenTaskList(id));
-                open.Padding = new Thickness(12, 9, 12, 9);
-                card = Ui.Card(Ui.Columns("*,Auto", open, more));
-            }
-            open.MinHeight = 64;
-            _listButtons[id] = open;
-            card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
-            // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
-            if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
-            cards.Children.Add(card);
+            // Round 3, step 4 (design A): Sort and Filter choose the order and the kind of list. A search has its
+            // own results page (ShowSearchResults), so there is no query here.
+            filtered = TaskFind.ListFilterCount(_listType) > 0;
+            visible = TaskFind.SortLists(lists.Where(l => TaskFind.ListMatches(l, _listType)).Select(l => Stat(l, lists)),
+                _listSort, _listReversed, pending?.Id);
+            unsorted = !filtered && TaskLists.Members(state.Data.Items, 0, lists).Count > 0;
+            if (filtered) _count.Text += $" · {visible.Count} shown by the filter";
         }
-        IEnumerable<TaskList> sorted = _sort.SelectedIndex == 1
-            ? lists.OrderByDescending(l => l.Pinned).ThenByDescending(l => Math.Max(l.UpdatedAt,
-                TaskLists.Members(state.Data.Items, l.Id, lists).Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()))
-            : lists.OrderByDescending(l => l.Pinned).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase);
-        // Today's Pending is always the first card (LINQ ordering is stable, so the chosen sort holds for the rest).
-        if (pending != null) sorted = sorted.OrderByDescending(l => l.Id == pending.Id);
-        // Pinned lists get their own heading above "All lists" (approved F7); both sorts keep pinned first.
-        bool Shown(string name) => query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase);
-        var visible = sorted.Where(l => Shown(l.Name)).ToList();
-        bool unsorted = TaskLists.Members(state.Data.Items, 0, lists).Count > 0 && Shown("Unsorted");
-        bool sections = visible.Any(l => l.Pinned), othersHeading = false;
+        else
+        {
+            IEnumerable<TaskList> sorted = _sort.SelectedIndex == 1
+                ? lists.OrderByDescending(l => l.Pinned).ThenByDescending(l => Stat(l, lists).LastChange)
+                : lists.OrderByDescending(l => l.Pinned).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase);
+            // Today's Pending is always the first card (LINQ ordering is stable, so the chosen sort holds for the rest).
+            if (pending != null) sorted = sorted.OrderByDescending(l => l.Id == pending.Id);
+            bool Shown(string name) => query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase);
+            visible = sorted.Where(l => Shown(l.Name)).ToList();
+            unsorted = TaskLists.Members(state.Data.Items, 0, lists).Count > 0 && Shown("Unsorted");
+        }
+        AddListCards(cards, visible, unsorted, lists, pending);
+        if (cards.Children.Count == 0)
+        {
+            if (filtered)
+            {
+                cards.Children.Add(Ui.EmptyState("No lists to show", "Clear the filters to see all lists."));
+                cards.Children.Add(WorkspaceUi.Action("empty-clear-filters", "Clear filters", "Clear filters", ClearFilters));
+            }
+            else cards.Children.Add(Ui.EmptyState(query.Length > 0 ? "No matching lists" : "No task lists yet",
+                query.Length > 0 ? "Clear the search to see all lists." : "Choose + New list to get started."));
+        }
+        ReplaceBody(Ui.Scroll(cards));
+        return true;
+    }
+
+    /// <summary>The counts a list's sort needs, and when the list or one of its tasks last changed.</summary>
+    private static TaskFind.ListStat Stat(TaskList list, List<TaskList> lists)
+    {
+        var members = TaskLists.Members(AppState.Current.Data.Items, list.Id, lists);
+        return new TaskFind.ListStat(list, members.Count(i => !i.Done), members.Count(i => i.Done),
+            Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
+    }
+
+    /// <summary>Pinned lists under their own heading above "All lists" (approved F7), then Unsorted.</summary>
+    private void AddListCards(StackPanel cards, List<TaskList> ordered, bool unsorted, List<TaskList> lists, TaskList? pending)
+    {
+        bool sections = ordered.Any(l => l.Pinned), othersHeading = false;
         void Heading(string id, string text, bool pinned)
         {
             var label = Ui.Header(text);
@@ -614,21 +605,263 @@ public sealed partial class ItemsView
             cards.Children.Add(WorkspaceUi.Identify(row, id, text));
         }
         if (sections) Heading("lists-pinned-heading", "Pinned", true);
-        foreach (var list in visible)
+        foreach (var list in ordered)
         {
             if (sections && !list.Pinned && !othersHeading) { Heading("lists-all-heading", "All lists", false); othersHeading = true; }
-            AddCard(list.Id, list.Name, list.Icon, list);
+            cards.Children.Add(ListCard(list.Id, list.Name, list.Icon, list, lists, pending));
         }
         if (unsorted)
         {
             if (sections && !othersHeading) Heading("lists-all-heading", "All lists", false);
-            AddCard(0, "Unsorted", null, null);
+            cards.Children.Add(ListCard(0, "Unsorted", null, null, lists, pending));
         }
-        if (cards.Children.Count == 0)
-            cards.Children.Add(Ui.EmptyState(query.Length > 0 ? "No matching lists" : "No task lists yet",
-                query.Length > 0 ? "Clear the search to see all lists." : "Choose + New list to get started."));
+    }
+
+    /// <summary>
+    /// Round 3, step 4 (design A): one search for lists and tasks. Results from every list, grouped Lists and Tasks;
+    /// the Show chips narrow them. Opening a result leaves the search, and Back returns to it.
+    /// </summary>
+    private void ShowSearchResults(long now, string query)
+    {
+        var state = AppState.Current;
+        var lists = TaskLists.Live(state.Settings.TaskLists);
+        var found = TaskFind.Search(query, _searchScope, lists, state.LiveItems(Tab.TASKS),
+            TaskLists.Members(state.Data.Items, 0, lists).Count > 0);
+        _title.Text = "Search";
+        _title.ToolTip = null;
+        _count.Text = $"Search results for “{query}” in lists and tasks";
+        var cards = new StackPanel(); _listButtons.Clear();
+        if (found.Nothing)
+        {
+            cards.Children.Add(Ui.EmptyState($"Nothing matches “{query}”", "No list or task has these words. Check the spelling or try a shorter word."));
+            cards.Children.Add(WorkspaceUi.Action("empty-clear-search", "Clear search", "Clear search", () => _search.Clear()));
+            ReplaceBody(Ui.Scroll(cards));
+            return;
+        }
+        if (found.ListCount > 0)
+        {
+            cards.Children.Add(WorkspaceUi.Identify(Ui.Header($"Lists · {found.ListCount}"), "search-lists-heading", "Lists"));
+            AddListCards(cards, found.Lists, found.Unsorted, lists, TaskLists.Pending(lists));
+        }
+        if (found.Tasks.Count > 0)
+        {
+            var heading = WorkspaceUi.Identify(Ui.Header($"Tasks · {found.Tasks.Count}"), "search-tasks-heading", "Tasks");
+            if (cards.Children.Count > 0) heading.Margin = new Thickness(heading.Margin.Left, 14, heading.Margin.Right, heading.Margin.Bottom);
+            cards.Children.Add(heading);
+            foreach (var item in found.Tasks) cards.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item, always: true)));
+        }
         ReplaceBody(Ui.Scroll(cards));
-        return true;
+    }
+
+    // ───────────── Sort and Filter (round 3, step 4, design A) ─────────────
+
+    /// <summary>The Sort button's menu: list sorts on the overview, task sorts inside a list and in All tasks.</summary>
+    internal ContextMenu SortMenu()
+    {
+        var menu = new ContextMenu();
+        bool forLists = CurrentLocation.IsOverview;
+        menu.Items.Add(MenuCaption("Sort by"));
+        if (forLists)
+            foreach (var (code, label) in TaskFind.ListSorts)
+                menu.Items.Add(MenuChoice("sort-list-" + code.ToLowerInvariant(), label, _listSort == code, () => { _listSort = code; Refresh(); }));
+        else
+        {
+            string phone = AppState.Current.Phone.Sort(_tab), current = TaskFind.EffectiveTaskSort(_taskSort, phone);
+            foreach (var (code, label) in TaskFind.TaskSortChoices(phone))
+                menu.Items.Add(MenuChoice("sort-task-" + code.ToLowerInvariant(), label, current == code,
+                    () => { _taskSort = code == TaskFind.TaskPhone ? null : code; Refresh(); }));
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuCaption("Order"));
+        bool reversed = forLists ? _listReversed : _taskReversed;
+        void Order(bool value) { if (forLists) _listReversed = value; else _taskReversed = value; Refresh(); }
+        menu.Items.Add(MenuChoice("sort-order-normal", forLists ? "A to Z · highest first" : "Normal order", !reversed, () => Order(false)));
+        menu.Items.Add(MenuChoice("sort-order-reversed", "Reversed", reversed, () => Order(true)));
+        return menu;
+    }
+
+    /// <summary>The Filter button's menu: list type on the overview; priority and due date for tasks.</summary>
+    internal ContextMenu FilterMenu()
+    {
+        var menu = new ContextMenu();
+        bool forLists = CurrentLocation.IsOverview;
+        if (forLists)
+        {
+            menu.Items.Add(MenuCaption("List type"));
+            foreach (var (code, label) in TaskFind.ListTypes)
+                menu.Items.Add(MenuChoice("filter-type-" + code.ToLowerInvariant(), label, _listType == code, () => { _listType = code; Refresh(); }));
+        }
+        else
+        {
+            menu.Items.Add(MenuCaption("Priority"));
+            foreach (var (code, label) in TaskFind.PriorityFilters)
+                menu.Items.Add(MenuChoice("filter-priority-" + code.ToLowerInvariant(), label, _taskPriority == code, () => { _taskPriority = code; Refresh(); }));
+            menu.Items.Add(MenuCaption("Due date"));
+            foreach (var (code, label) in TaskFind.DueFilters)
+                menu.Items.Add(MenuChoice("filter-due-" + code.ToLowerInvariant(), label, _taskDue == code, () => { _taskDue = code; Refresh(); }));
+        }
+        menu.Items.Add(new Separator());
+        var clear = MenuChoice("filter-clear", "Clear filters", false, ClearFilters);
+        clear.IsEnabled = (forLists ? TaskFind.ListFilterCount(_listType) : TaskFind.TaskFilterCount(_taskPriority, _taskDue)) > 0;
+        menu.Items.Add(clear);
+        return menu;
+    }
+
+    private void ClearFilters()
+    {
+        _listType = TaskFind.TypeAll; _taskPriority = TaskFind.PriorityAny; _taskDue = TaskFind.DueAny;
+        Refresh();
+    }
+
+    /// <summary>Back to the first-run choices (Name, the phone's task order, no filters). The choices last for the session.</summary>
+    internal static void ResetSortAndFilter()
+    {
+        _listSort = TaskFind.ListName; _listReversed = false; _taskSort = null; _taskReversed = false;
+        _listType = TaskFind.TypeAll; _taskPriority = TaskFind.PriorityAny; _taskDue = TaskFind.DueAny;
+    }
+
+    private static MenuItem MenuCaption(string text) => new()
+    { Header = text.ToUpperInvariant(), IsEnabled = false, FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+
+    private static MenuItem MenuChoice(string id, string title, bool chosen, Action action)
+    {
+        var entry = WorkspaceUi.Identify(new MenuItem { Header = title, IsChecked = chosen }, id, title);
+        entry.Click += (_, e) => { e.Handled = true; action(); };
+        return entry;
+    }
+
+    private void OpenMenu(Button owner, Func<ContextMenu> build, string what)
+    {
+        try
+        {
+            var menu = build();
+            menu.PlacementTarget = owner;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Tasks: the {what} menu could not be opened", ex);
+            App.Current.Main.Snack($"The {what} menu could not be opened. Nothing was changed.");
+        }
+    }
+
+    /// <summary>One list as a card: name, counts, progress. Used by the overview and by the search results.</summary>
+    private Border ListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending)
+    {
+        var state = AppState.Current;
+        var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
+        int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
+        // Unsorted has no list record, so its menu holds the two share lines only.
+        var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
+        var nameRow = new WrapPanel();
+        if (_left)
+        {
+            // Round 3: click the name to edit the list, ⋯ beside the name; a click anywhere else opens the list.
+            var symbol = Ui.Text(TaskListIcons.Selected(icon), 16);
+            symbol.Margin = new Thickness(0, 0, 8, 0);
+            nameRow.Children.Add(symbol);
+            if (TaskWorkspaceRules.ListNameEditable(record, lists))
+            {
+                var edit = WorkspaceUi.Link($"edit-task-list-{id}", "Edit list " + name, name, () => TaskListEditor.Edit(record!), 16,
+                    pencil: true, color: ListBrush(record));
+                edit.ToolTip = "Click the name to edit this list";
+                nameRow.Children.Add(edit);
+            }
+            else nameRow.Children.Add(Ui.Text(name, 16, FontWeights.SemiBold, ListBrush(record)));
+            more.MinWidth = 30; more.FontSize = 18; more.Margin = new Thickness(4, 0, 4, 0);
+            nameRow.Children.Add(more);
+        }
+        else nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
+        if (TaskListCycle.IsRecursive(record))
+        {
+            var cycle = Ui.Sub("↻ Recursive · " + TaskListCycle.Label(record!));
+            cycle.Margin = new Thickness(10, 2, 0, 0);
+            nameRow.Children.Add(WorkspaceUi.Identify(cycle, $"task-list-recursive-{id}", "Recursive list"));
+        }
+        if (record?.Pinned == true)
+        {
+            var pin = Ui.Glyph(Glyphs.Pin, 13, Ui.Res("AccentBrush"));
+            pin.Margin = new Thickness(8, 0, 0, 0);
+            pin.ToolTip = "Pinned";
+            WorkspaceUi.Identify(pin, $"task-list-pin-{id}", "Pinned");
+            nameRow.Children.Add(pin);
+        }
+        if (record != null && pending?.Id == record.Id)
+        {
+            var tag = Ui.Sub("Default list · tasks added without a list land here");
+            tag.Margin = new Thickness(10, 2, 0, 0);
+            nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
+        }
+        FrameworkElement counts, progress;
+        TextBlock chevron;
+        Grid row;
+        ProgressBar Bar() => new()
+        {
+            Minimum = 0, Maximum = members.Count, Value = done, Height = 4,
+            Foreground = Ui.Res("AccentBrush"), Background = Ui.Res("NavSelectedBrush"),
+        };
+        if (_left)
+        {
+            // 2.34.1: the progress bar sits under the list's name, on the left, with the counts right after it
+            // (it was in its own column at the far right of the card). Only › stays at the right edge.
+            counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active");
+            var line = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) };
+            if (members.Count > 0)
+            {
+                var bar = Bar();
+                bar.Width = 150; bar.Margin = new Thickness(0, 0, 10, 0); bar.VerticalAlignment = VerticalAlignment.Center;
+                line.Children.Add(bar);
+            }
+            line.Children.Add(counts);
+            progress = WorkspaceUi.Identify(line, $"task-list-progress-{id}", "Progress of " + name);
+            chevron = Ui.Sub("›");
+            row = Ui.Columns("*,Auto", Ui.Stack(nameRow, progress), chevron);
+        }
+        else
+        {
+            counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{active} active · {done} done");
+            var block = Ui.Stack(Ui.Sub(members.Count == 0 ? "Empty list" : $"{done} of {members.Count} done"));
+            block.Width = 150;
+            if (members.Count > 0)
+            {
+                var bar = Bar();
+                bar.Margin = new Thickness(0, 6, 0, 0);
+                block.Children.Add(bar);
+            }
+            block.Margin = new Thickness(12, 0, 16, 0);
+            progress = block;
+            chevron = Ui.Sub($"{active} active   ›");
+            row = Ui.Columns("*,Auto,Auto", Ui.Stack(nameRow, counts), progress, chevron);
+        }
+        Button open;
+        Border card;
+        if (_left)
+        {
+            // The Open button fills the whole card and lies under the text. Only the name and ⋯ take clicks
+            // themselves; every other part lets the click through, so anywhere else on the card opens the list.
+            foreach (var passive in nameRow.Children.OfType<FrameworkElement>().Where(c => c is not Button)
+                .Append(counts).Append(progress).Append(chevron)) passive.IsHitTestVisible = false;
+            open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, new Border(), () => OpenTaskList(id));
+            open.ToolTip = $"Open {name} — click anywhere on the card";
+            row.Margin = new Thickness(12, 9, 12, 9);
+            var layers = new Grid();
+            layers.Children.Add(open);
+            layers.Children.Add(row);
+            card = Ui.Card(layers);
+        }
+        else
+        {
+            open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, row, () => OpenTaskList(id));
+            open.Padding = new Thickness(12, 9, 12, 9);
+            card = Ui.Card(Ui.Columns("*,Auto", open, more));
+        }
+        open.MinHeight = 64;
+        _listButtons[id] = open;
+        card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
+        // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
+        if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
+        return card;
     }
 
     internal static ContextMenu ListMenu(TaskList? record, long id)
@@ -655,9 +888,10 @@ public sealed partial class ItemsView
         return menu;
     }
 
-    private Button? TaskBadge(Item item)
+    private Button? TaskBadge(Item item, bool always = false)
     {
-        if (item.Tab != Tab.TASKS || CurrentLocation.IsInsideList) return null;
+        // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
+        if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
         long id = TaskLists.ListIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
         var name = record?.Name ?? "Unsorted";

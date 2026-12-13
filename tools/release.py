@@ -163,7 +163,9 @@ def main():
             latest = max(stable_tags)[1] if stable_tags else None
             args = ["git", "log", f"{latest}..HEAD", "--format=%B"] if latest else ["git", "log", "-1", "--format=%B"]
             messages = subprocess.check_output(args, text=True)
-        event = json.loads(Path(a.event).read_text())
+        # GitHub writes the event file as UTF-8. Without naming it, Python on the Windows runner reads it as
+        # cp1252 and stops at a character such as a curly quote in the PR text.
+        event = json.loads(Path(a.event).read_text(encoding="utf-8"))
         floor = Path("VERSION").read_text().strip()
         number = None
         if event.get("pull_request"):

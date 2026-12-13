@@ -77,7 +77,7 @@ a page is rebuilt when the design changes.
 | 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
 | 7 | Fixed names | Unsorted (no record) and Today's Pending are plain text, not buttons | same |
 | 8 | List card | The Open button fills the card under the text; only the name and ⋯ take clicks, so anywhere else opens the list | `TryShowTaskLists` |
-| 8a | List card progress (2.33.1) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
+| 8a | List card progress (2.34.1) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
 | 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
 | 10 | Recursive banner | Tag, then Reset now, then cycle · progress · next reset (all designs) | `BuildWorkspaceChrome` |
 | 11 | Details pane | Removed; Learn uses the same rows as Tasks | `ItemsView.Refresh` |
@@ -85,3 +85,24 @@ a page is rebuilt when the design changes.
 Still to come from round 3: search across lists and tasks with Sort and Filter (step 4), the new navigation with Bin
 and About pages (step 5), Settings tabs, text styles and the Buttons side choice (step 6), then B, C, D and Android
 (step 7).
+
+## Search lists and tasks, Sort and Filter (Windows 2.34.0, design A, approved 12 December 2026)
+
+Step 4 of the round-3 designs. The rules are in `Remindly.Core/TaskFind.cs`; the page is `ItemsView` (design A,
+Tasks only — `Finding`). B, C and D keep the earlier search and the A–Z / Recent box.
+
+| SrNo. | Part | Rule | Where |
+|---|---|---|---|
+| 1 | Search | One box for list names and for task names and notes, case ignored; Active and Done; from every list, wherever the search was typed | `TaskFind.Search` |
+| 2 | Results | Own page: title "Search", groups Lists · n and Tasks · n; lists keep Today's Pending, then pinned, then A to Z; tasks are Active first (earliest due first) and show their list | `ItemsView.ShowSearchResults` |
+| 3 | Show | Lists and tasks / Lists only / Tasks only; not remembered between visits | `TaskFind.Scopes` |
+| 4 | While searching | Lists / All tasks, Active / Done, Sort, Filter, Share, quick add, New list and the list's own name controls step aside; New task stays | `UpdateFinding` |
+| 5 | Leaving | Opening a result navigates as usual: the search stays with the page it was typed on, so Back returns to the results | `Navigate` |
+| 6 | Sort lists | Name, Most active tasks, Progress, Newest list first, Type (Recursive first), Recently changed; Reversed flips; Today's Pending first, pinned next | `TaskFind.SortLists` |
+| 7 | Sort tasks | Due date (day groups), Day added (newest first), Priority (Urgent first), Name: the last three are one flat group. With no choice it is the phone's order (shown as its own line when the phone does not sort by date) | `TaskFind.GroupTasks`, `TaskSortChoices` |
+| 8 | Filter lists | All / Normal / Recursive; with a filter on, Unsorted is not shown | `TaskFind.ListMatches` |
+| 9 | Filter tasks | Priority: any / with a priority. Due date: any / has one / has none. Both must hold | `TaskFind.TaskMatches` |
+| 10 | Lifetime | Sort and Filter choices are kept for the session (all pages and designs) and start again with the app; the default sort in Settings belongs to step 6 | `ItemsView.ResetSortAndFilter` |
+
+Still to come from round 3: the new navigation with Bin and About pages (step 5), Settings tabs, text styles, the
+Buttons side choice and the default sort (step 6), then B, C, D and Android (step 7).
