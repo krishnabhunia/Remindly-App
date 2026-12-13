@@ -408,7 +408,7 @@ internal static class TaskWorkspaceSmoke
             Click(Require<Button>(view, $"open-task-list-{list.Id}"));
             await Idle();
             check(view.CurrentLocation.ListId == list.Id, p + "the card opens the list");
-            check(Require<Button>(view, "edit-current-list").IsVisible == !left, p + (left ? "no separate Edit list… button" : "Edit list… button kept"));
+            check((Find<Button>(view, "edit-current-list") is { IsVisible: true }) == !left, p + (left ? "no separate Edit list… button" : "Edit list… button kept"));
             check(ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().Any(m => m.Header is string h && h.StartsWith("Edit")) == !left,
                 p + (left ? "the list menu has no Edit line" : "the list menu keeps Edit list…"));
             var bar = Find<WrapPanel>(view, "workspace-actions");
