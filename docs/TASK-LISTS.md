@@ -77,7 +77,7 @@ a page is rebuilt when the design changes.
 | 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
 | 7 | Fixed names | Unsorted (no record) and Today's Pending are plain text, not buttons | same |
 | 8 | List card | The Open button fills the card under the text; only the name and ⋯ take clicks, so anywhere else opens the list | `TryShowTaskLists` |
-| 8a | List card progress (2.34.1) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
+| 8a | List card progress (2.34.0) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
 | 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
 | 10 | Recursive banner | Tag, then Reset now, then cycle · progress · next reset (all designs) | `BuildWorkspaceChrome` |
 | 11 | Details pane | Removed; Learn uses the same rows as Tasks | `ItemsView.Refresh` |

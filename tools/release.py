@@ -157,12 +157,13 @@ def main():
     if a.action == "plan":
         tags = Path(a.tags).read_text().splitlines()
         if a.messages:
-            messages = Path(a.messages).read_text()
+            # Commit messages are UTF-8 too (see the event file below).
+            messages = Path(a.messages).read_text(encoding="utf-8")
         else:
             stable_tags = [(parse_stable(t), t) for t in tags if parse_stable(t)]
             latest = max(stable_tags)[1] if stable_tags else None
             args = ["git", "log", f"{latest}..HEAD", "--format=%B"] if latest else ["git", "log", "-1", "--format=%B"]
-            messages = subprocess.check_output(args, text=True)
+            messages = subprocess.check_output(args, text=True, encoding="utf-8")
         # GitHub writes the event file as UTF-8. Without naming it, Python on the Windows runner reads it as
         # cp1252 and stops at a character such as a curly quote in the PR text.
         event = json.loads(Path(a.event).read_text(encoding="utf-8"))

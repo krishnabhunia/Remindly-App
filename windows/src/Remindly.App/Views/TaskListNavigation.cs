@@ -803,7 +803,7 @@ public sealed partial class ItemsView
         };
         if (_left)
         {
-            // 2.34.1: the progress bar sits under the list's name, on the left, with the counts right after it
+            // 2.34.0: the progress bar sits under the list's name, on the left, with the counts right after it
             // (it was in its own column at the far right of the card). Only › stays at the right edge.
             counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active");
             var line = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) };
