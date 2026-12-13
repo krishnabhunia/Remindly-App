@@ -4,6 +4,16 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.33.1 — List progress on the left (13-Dec-2026)
+
+Design A (Fluent). Designs B, C and D keep their layout.
+
+### Fixed
+- **List cards: the progress bar is on the left.** It sits directly under the list's name, followed by
+  "3 of 7 done · 4 active" (it was in a column of its own at the far right of the card, away from the name and
+  the buttons). Only › stays at the right edge.
+- The progress bar no longer disappears when the window is narrow.
+
 ## 2.33.0 — Buttons on the left, click a name to edit (13-Dec-2026)
 
 Design A (Fluent). Designs B, C and D keep their layout until their own drawings are approved.

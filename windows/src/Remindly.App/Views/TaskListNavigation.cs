@@ -525,18 +525,47 @@ public sealed partial class ItemsView
                 tag.Margin = new Thickness(10, 2, 0, 0);
                 nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
             }
-            var counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{active} active · {done} done");
-            var summary = Ui.Stack(nameRow, counts);
-            var progress = Ui.Stack(Ui.Sub(members.Count == 0 ? "Empty list" : $"{done} of {members.Count} done"));
-            progress.Width = 150;
-            if (members.Count > 0) progress.Children.Add(new ProgressBar
+            FrameworkElement counts, progress;
+            TextBlock chevron;
+            Grid row;
+            ProgressBar Bar() => new()
             {
                 Minimum = 0, Maximum = members.Count, Value = done, Height = 4,
-                Margin = new Thickness(0, 6, 0, 0), Foreground = Ui.Res("AccentBrush"), Background = Ui.Res("NavSelectedBrush"),
-            });
-            progress.Margin = new Thickness(12, 0, 16, 0);
-            var chevron = Ui.Sub($"{active} active   ›");
-            var row = Ui.Columns("*,Auto,Auto", summary, progress, chevron);
+                Foreground = Ui.Res("AccentBrush"), Background = Ui.Res("NavSelectedBrush"),
+            };
+            if (_left)
+            {
+                // 2.33.1: the progress bar sits under the list's name, on the left, with the counts right after it
+                // (it was in its own column at the far right of the card). Only › stays at the right edge.
+                counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active");
+                var line = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) };
+                if (members.Count > 0)
+                {
+                    var bar = Bar();
+                    bar.Width = 150; bar.Margin = new Thickness(0, 0, 10, 0); bar.VerticalAlignment = VerticalAlignment.Center;
+                    line.Children.Add(bar);
+                }
+                line.Children.Add(counts);
+                progress = WorkspaceUi.Identify(line, $"task-list-progress-{id}", "Progress of " + name);
+                chevron = Ui.Sub("›");
+                row = Ui.Columns("*,Auto", Ui.Stack(nameRow, progress), chevron);
+            }
+            else
+            {
+                counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{active} active · {done} done");
+                var block = Ui.Stack(Ui.Sub(members.Count == 0 ? "Empty list" : $"{done} of {members.Count} done"));
+                block.Width = 150;
+                if (members.Count > 0)
+                {
+                    var bar = Bar();
+                    bar.Margin = new Thickness(0, 6, 0, 0);
+                    block.Children.Add(bar);
+                }
+                block.Margin = new Thickness(12, 0, 16, 0);
+                progress = block;
+                chevron = Ui.Sub($"{active} active   ›");
+                row = Ui.Columns("*,Auto,Auto", Ui.Stack(nameRow, counts), progress, chevron);
+            }
             Button open;
             Border card;
             if (_left)
@@ -562,7 +591,8 @@ public sealed partial class ItemsView
             open.MinHeight = 64;
             _listButtons[id] = open;
             card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
-            card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
+            // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
+            if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
             cards.Children.Add(card);
         }
         IEnumerable<TaskList> sorted = _sort.SelectedIndex == 1

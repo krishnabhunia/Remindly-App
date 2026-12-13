@@ -383,6 +383,15 @@ internal static class TaskWorkspaceSmoke
             // List card: click the name to edit, ⋯ beside the name, anywhere else opens the list.
             var listName = Find<Button>(view, $"edit-task-list-{list.Id}");
             check((listName != null) == left, p + (left ? "a list's name is its edit button" : "list cards keep their layout"));
+            // 2.33.1: the progress bar is under the list's name, starting at the same left edge (it was at the far right).
+            var progress = Find<WrapPanel>(view, $"task-list-progress-{list.Id}");
+            check((progress != null) == left, p + (left ? "list progress sits under the list's name" : "list cards keep their progress column"));
+            if (progress != null && listName != null)
+            {
+                var nameRow = Ancestors(listName).OfType<WrapPanel>().First();
+                var at = progress.TranslatePoint(new Point(0, 0), nameRow);
+                check(Math.Abs(at.X) < 1 && at.Y >= nameRow.ActualHeight - 1, p + "list progress starts at the name's left edge, on the line below it");
+            }
             if (listName != null)
             {
                 check(SameRow<WrapPanel>(listName, Require<Button>(view, $"task-list-menu-{list.Id}")), p + "⋯ sits beside the list's name");
