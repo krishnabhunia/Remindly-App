@@ -368,7 +368,10 @@ public class LoginCheckTests : IDisposable
         sync.SetEnabled(true);
         await sync.SyncNowAsync();
         Assert.Equal(1, rig.Server.Writes);
-        Assert.Contains(rig.Server.Urls, u => u.StartsWith("WRITE") && u.Contains("/users/uid-second/items/1"));
+        // The engine's background loop can still add to Urls here, so the list is copied under its own lock first.
+        string[] urls;
+        lock (rig.Server.Urls) urls = rig.Server.Urls.ToArray();
+        Assert.Contains(urls, u => u.StartsWith("WRITE") && u.Contains("/users/uid-second/items/1"));
         sync.SetEnabled(false);
     }
 
