@@ -67,8 +67,11 @@ def load_release_pulls(sha):
     # The workflow may have published a version-metadata commit after the PR merge.
     shas.extend(subprocess.check_output(["git", "log", "-n", "15", "--format=%H"], text=True).splitlines())
     for commit in dict.fromkeys(shas):
+        # gh prints UTF-8. Without naming it, Python on the Windows runner decodes the answer as cp1252, stops at
+        # a character such as a closing curly quote in a PR description, and leaves stdout empty (the 2.34.0
+        # release stopped here).
         result = subprocess.run(["gh", "api", f"repos/{repo}/commits/{commit}/pulls"],
-                                text=True, capture_output=True, check=False)
+                                text=True, encoding="utf-8", capture_output=True, check=False)
         if result.returncode != 0:
             continue
         pulls = json.loads(result.stdout)

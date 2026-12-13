@@ -27,6 +27,9 @@ Design A (Fluent). Designs B, C and D keep their search and their A–Z / Recent
 - Sort and Filter choices last until Remindly is closed; a default sort in Settings comes with the Settings step.
 
 ### Fixed
+- **List cards: the progress bar is on the left.** It sits directly under the list's name, followed by
+  "3 of 7 done · 4 active" (it was in a column of its own at the far right of the card, away from the name and
+  the buttons). Only › stays at the right edge, and the bar no longer disappears when the window is narrow.
 - Tests only: the login negative-control test read its list of recorded requests while the sync engine could
   still add to it, and failed by chance with "Collection was modified". It now copies the list under its lock.
 
