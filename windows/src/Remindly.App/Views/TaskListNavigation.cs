@@ -285,10 +285,11 @@ public sealed partial class ItemsView
         }
         _scopeRow.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (code, chip) in _scopeChips) chip.IsChecked = code == _searchScope;
+        // Set on every refresh, so New list / New task come back when the search is cleared or a result is opened.
+        _primaryButton.Visibility = searching && location.IsOverview ? Visibility.Collapsed : Visibility.Visible;   // New list; New task stays
         if (!searching) return;
         foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton })
             hidden.Visibility = Visibility.Collapsed;
-        if (location.IsOverview) _primaryButton.Visibility = Visibility.Collapsed;   // New list; New task stays
         _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = false;
         _titleButton.ToolTip = null;
         _titlePencil.Visibility = Visibility.Collapsed;
@@ -321,7 +322,8 @@ public sealed partial class ItemsView
     private void Navigate(TaskLocation target)
     {
         if (_tab != Tab.TASKS) return;
-        RestoreMemory(_navigation.Go(target, ReadMemory()));
+        // Design A: a page opened by moving forward starts without a search; Back returns to the results.
+        RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
         CommandView = target.QuickView;
         Refresh();
     }

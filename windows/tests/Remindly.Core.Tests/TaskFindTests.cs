@@ -187,4 +187,31 @@ public class TaskFindTests
         Assert.Equal("Filter", TaskFind.FilterLabel(0));
         Assert.Equal("Filter · 2 on", TaskFind.FilterLabel(2));
     }
+
+    [Fact]
+    public void A_page_opened_from_search_results_starts_without_a_search_and_Back_returns_to_the_results()
+    {
+        var nav = new TaskNavigationState();
+        var list = new TaskLocation(7);
+
+        // Overview search -> open a found list: the list opens clean, Back returns to the results.
+        var opened = nav.GoWithoutSearch(list, new TaskPageMemory(Search: "milk"));
+        Assert.Equal(list, nav.Current);
+        Assert.Equal("", opened.Search);
+        Assert.Equal("milk", nav.Back(opened).Search);
+
+        // A search typed inside the list is remembered for it; opening the list again must not bring it back.
+        nav.GoWithoutSearch(list, new TaskPageMemory());
+        nav.GoWithoutSearch(TaskLocation.Lists, new TaskPageMemory(Search: "old"));
+        Assert.Equal("", nav.GoWithoutSearch(list, new TaskPageMemory(Search: "bread")).Search);
+
+        // Results that hold the list you are already in: opening it stays there and clears the search.
+        var same = nav.GoWithoutSearch(list, new TaskPageMemory(Search: "list name", Vertical: 40));
+        Assert.Equal(list, nav.Current);
+        Assert.Equal(new TaskPageMemory(), same);
+        Assert.Equal("", nav.Memory.Search);
+
+        // With no search on, opening the current page again keeps its place.
+        Assert.Equal(40, nav.GoWithoutSearch(list, new TaskPageMemory(Vertical: 40)).Vertical);
+    }
 }

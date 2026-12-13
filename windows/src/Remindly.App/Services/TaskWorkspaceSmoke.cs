@@ -417,6 +417,8 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             check(view.CurrentLocation.ListId == list.Id && search.Text == "" && Find<Button>(view, $"edit-task-{item.Id}") != null,
                 p + "opening a found list leaves the search and shows the list");
+            check(Require<Button>(view, "workspace-new").IsVisible && Text(Require<Button>(view, "workspace-new")) == "+ New task",
+                p + "New task is back after a found list is opened");
 
             // Inside a list the same box searches everything, not just this list.
             search.Text = "Today";
@@ -426,6 +428,23 @@ internal static class TaskWorkspaceSmoke
             search.Clear();
             await Idle();
             check(view.CurrentLocation.ListId == list.Id && sort.IsVisible, p + "clearing the search returns to the list");
+            // A search from inside a list can find that same list: opening it must leave the results.
+            search.Text = "r1 projects";
+            await Idle();
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && search.Text == "" && sort.IsVisible && Find<Button>(view, $"edit-task-{item.Id}") != null,
+                p + "opening the list you are already in leaves the search");
+            view.ShowTaskLists();
+            await Idle();
+            search.Text = "R1";
+            await Idle();
+            search.Clear();
+            await Idle();
+            check(view.CurrentLocation.IsOverview && Require<Button>(view, "workspace-new").IsVisible && Text(Require<Button>(view, "workspace-new")) == "+ New list",
+                p + "New list is back when the overview search is cleared");
+            view.OpenTaskList(list.Id);
+            await Idle();
 
             // Sort and Filter for tasks.
             check(Text(sort).StartsWith("Sort: ") && Ticked(view.SortMenu(), "sort-task-" + TaskFind.EffectiveTaskSort(null, state.Phone.Sort(Tab.TASKS)).ToLowerInvariant()),
