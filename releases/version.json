@@ -1,9 +1,9 @@
 {
-  "versionCode": 233009999,
-  "versionName": "2.33.0",
-  "apk": "Remindly_2.33.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.33.0/Remindly_2.33.0.apk",
-  "sha256": "c5fd557c3cac76a88fff95784bf65ca94182429532141fc89fd142fdf04475f3",
-  "sizeBytes": 16728153,
-  "notes": "Design A (Fluent). Designs B, C and D keep their layout until their own drawings are approved.\nChanged\n\u2022 One row of buttons on the left. New task, New list, Lists / All tasks, Active / Done, Sort and Share sit in one row under the title (they were at the top right). New task is the main button everywhere. The search box is the first thing on the page.\n\u2026"
+  "versionCode": 234009999,
+  "versionName": "2.34.0",
+  "apk": "Remindly_2.34.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.34.0/Remindly_2.34.0.apk",
+  "sha256": "45ee69f63c647a35329efd1e696b967d84f836ed6a56c0a75a9e6eeafea4cb3d",
+  "sizeBytes": 16728157,
+  "notes": "Design A (Fluent). Designs B, C and D keep their search and their A\u2013Z / Recent box until their own drawings are approved.\nAdded\n\u2026"
 }
