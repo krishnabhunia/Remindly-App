@@ -114,7 +114,9 @@ internal static class TaskWorkspaceSmoke
                 Check(view.CurrentLocation.IsAllTasks && search.Text == "R1 Verify", "badge Back restores filtered All tasks");
                 search.Text = "no-match-6f28be";
                 await Idle();
-                Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == "No matching tasks"), "search miss has a distinct empty state");
+                // Design A (2.34, round 3 step 4) searches lists and tasks together and words a miss for both.
+                string miss = Designs.ButtonsLeft(design.Code) ? "Nothing matches “no-match-6f28be”" : "No matching tasks";
+                Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == miss), "search miss has a distinct empty state");
                 search.Clear();
                 view.OpenTaskList(list.Id);
                 await Idle();
@@ -186,6 +188,7 @@ internal static class TaskWorkspaceSmoke
             await ShareAndCopy(main, check, capture);
             await RecursiveLists(main, check);
             await ButtonsOnTheLeft(main, check, list, item);
+            await SearchSortFilter(main, check, list, item);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -356,6 +359,122 @@ internal static class TaskWorkspaceSmoke
         check(state.Item(done.Id) is { Done: false, DoneAt: null }, "Recursive: Reset now brings a Done task back to Active");
         check(!state.ResetRecursiveLists(), "Recursive: no scheduled reset is due on the day the list was made");
         view.ShowTaskLists();
+        await Idle();
+    }
+
+    /// <summary>
+    /// 2.34 (round 3, step 4): in design A one search finds lists and tasks, and Sort and Filter sit in the row of
+    /// buttons. Designs B, C and D keep their search and their A–Z / Recent box.
+    /// </summary>
+    private static async Task SearchSortFilter(MainWindow main, Action<bool, string> check, TaskList list, Item item)
+    {
+        var state = AppState.Current;
+        void Choose(ContextMenu menu, string id) => menu.Items.OfType<MenuItem>().First(m => AutomationProperties.GetAutomationId(m) == id)
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        bool Ticked(ContextMenu menu, string id) => menu.Items.OfType<MenuItem>().First(m => AutomationProperties.GetAutomationId(m) == id).IsChecked;
+        string Text(Button button) => button.Content as string ?? "";
+        ItemsView.ResetSortAndFilter();
+        foreach (var design in Designs.All)
+        {
+            bool left = Designs.ButtonsLeft(design.Code);
+            string p = "R4 " + design.Letter + ": ";
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+            var search = Require<TextBox>(view, "workspace-search");
+            var sort = Find<Button>(view, "workspace-sort");
+            var filter = Find<Button>(view, "workspace-filter");
+            check((sort is { IsVisible: true }) == left && (filter is { IsVisible: true }) == left && (Find<ComboBox>(view, "list-sort") is { IsVisible: true }) == !left,
+                p + (left ? "Sort and Filter buttons replace the A–Z / Recent box" : "the A–Z / Recent box is kept"));
+
+            // One search for lists and tasks.
+            search.Text = "R1 Verify";
+            await Idle();
+            check((Find<TextBlock>(view, "search-tasks-heading") != null) == left && (Find<Button>(view, $"edit-task-{item.Id}") != null) == left,
+                p + (left ? "a search on the overview also finds tasks" : "the overview search still looks at list names only"));
+            if (!left) { search.Clear(); await Idle(); continue; }
+            if (sort == null || filter == null) continue;
+            check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == "Search") && !sort.IsVisible && !Require<TextBox>(view, "quick-task-title").IsVisible
+                    && Require<Button>(view, "workspace-new-task").IsVisible && !Require<Button>(view, "workspace-new").IsVisible,
+                p + "search results take the page: no Sort, quick add or New list; New task stays");
+            check(Find<Button>(view, $"task-list-badge-{item.Id}") != null, p + "a found task shows which list it is in");
+            Require<RadioButton>(view, "search-scope-lists").IsChecked = true;
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") == null, p + "Lists only hides the tasks");
+            Require<RadioButton>(view, "search-scope-tasks").IsChecked = true;
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null && Find<TextBlock>(view, "search-lists-heading") == null, p + "Tasks only shows the tasks and no lists");
+            Require<RadioButton>(view, "search-scope-all").IsChecked = true;
+            search.Text = "r1 projects";
+            await Idle();
+            check(Find<TextBlock>(view, "search-lists-heading") != null && Find<Button>(view, $"open-task-list-{list.Id}") != null,
+                p + "a list is found by its name, whatever the letter case");
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && search.Text == "" && Find<Button>(view, $"edit-task-{item.Id}") != null,
+                p + "opening a found list leaves the search and shows the list");
+
+            // Inside a list the same box searches everything, not just this list.
+            search.Text = "Today";
+            await Idle();
+            var pending = TaskLists.Pending(state.Settings.TaskLists);
+            check(pending == null || Find<Button>(view, $"open-task-list-{pending.Id}") != null, p + "a search from inside a list still finds other lists");
+            search.Clear();
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && sort.IsVisible, p + "clearing the search returns to the list");
+
+            // Sort and Filter for tasks.
+            check(Text(sort).StartsWith("Sort: ") && Ticked(view.SortMenu(), "sort-task-" + TaskFind.EffectiveTaskSort(null, state.Phone.Sort(Tab.TASKS)).ToLowerInvariant()),
+                p + "the Sort button names the order in use; with no choice made it is the phone's");
+            Choose(view.SortMenu(), "sort-task-name");
+            await Idle();
+            check(Text(sort).Contains("Name") && Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith("Sorted by name ·")), p + "Sort by Name shows one group, A to Z");
+            Choose(view.SortMenu(), "sort-order-reversed");
+            await Idle();
+            check(Text(sort).Contains("reversed") && Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith("Sorted by name · reversed")), p + "Reversed flips the order");
+            var current = state.Item(item.Id)!;
+            Choose(view.FilterMenu(), current.DueAt == null ? "filter-due-dated" : "filter-due-undated");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") == null && Text(filter).StartsWith("Filter · 1 on"), p + "a due-date filter hides the tasks that do not match and counts itself");
+            Choose(view.FilterMenu(), current.DueAt == null ? "filter-due-undated" : "filter-due-dated");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null, p + "the matching due-date filter keeps the task");
+            Choose(view.FilterMenu(), "filter-clear");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null && Text(filter).StartsWith("Filter ▾") && !view.FilterMenu().Items.OfType<MenuItem>().Last().IsEnabled,
+                p + "Clear filters brings every task back");
+
+            // Sort and Filter for lists.
+            view.ShowTaskLists();
+            await Idle();
+            search.Clear();
+            await Idle();
+            check(Ticked(view.SortMenu(), "sort-list-name") && Text(sort).StartsWith("Sort: Name"), p + "lists start sorted by Name");
+            Choose(view.SortMenu(), "sort-list-active");
+            await Idle();
+            var firstCard = Descendants(view).OfType<Button>().Select(AutomationProperties.GetAutomationId).First(id => id.StartsWith("open-task-list-"));
+            check(Text(sort).Contains("Most active tasks") && (pending == null || firstCard == $"open-task-list-{pending.Id}") && Find<StackPanel>(view, "lists-pinned-heading") != null,
+                p + "another list order keeps Today's Pending first and the Pinned heading");
+            Choose(view.FilterMenu(), "filter-type-recursive");
+            await Idle();
+            check(Find<Button>(view, $"open-task-list-{list.Id}") == null && Text(filter).StartsWith("Filter · 1 on") && Find<Button>(view, "open-task-list-0") == null,
+                p + "Recursive lists only hides the normal lists and Unsorted");
+            Choose(view.FilterMenu(), "filter-type-normal");
+            await Idle();
+            check(Find<Button>(view, $"open-task-list-{list.Id}") != null, p + "Normal lists shows the normal lists");
+            Choose(view.FilterMenu(), "filter-clear");
+            ItemsView.ResetSortAndFilter();
+            view.Refresh();
+            await Idle();
+            check(Text(sort).StartsWith("Sort: Name") && Text(filter).StartsWith("Filter ▾"), p + "Sort and Filter are back to their first choices");
+        }
+        ItemsView.ResetSortAndFilter();
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
         await Idle();
     }
 
