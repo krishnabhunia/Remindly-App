@@ -19,7 +19,7 @@ public static class Designs
 
     public static readonly IReadOnlyList<DesignInfo> All = new[]
     {
-        new DesignInfo(Fluent, "A", "Fluent", "Windows 11 look: a left menu, your list and a details pane beside it."),
+        new DesignInfo(Fluent, "A", "Fluent", "Windows 11 look: a left menu and your list, with every button lined up on the left."),
         new DesignInfo(Board, "B", "Day Board", "Columns for Overdue, Today, Tomorrow and Later. In Shop mode your lists sit side by side."),
         new DesignInfo(Command, "C", "Command Dark", "Dark and dense: table rows, quick views and a Ctrl+K command bar."),
         new DesignInfo(Hub, "D", "Today Hub", "A home screen of tiles: due today, call-backs, the week, learning and shopping."),
@@ -30,6 +30,12 @@ public static class Designs
         var c = (code ?? "").Trim().ToUpperInvariant();
         return All.Any(d => d.Code == c) ? c : Default;
     }
+
+    /// <summary>
+    /// Round 3 (approved 12 Dec 2026): buttons, Undo and row actions line up on the left. Drawn for design A first;
+    /// B, C and D keep their layout until their own drawings are approved.
+    /// </summary>
+    public static bool ButtonsLeft(string? code) => Normalize(code) == Fluent;
 
     public static DesignInfo Info(string? code)
     {

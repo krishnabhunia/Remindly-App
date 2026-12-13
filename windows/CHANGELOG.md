@@ -4,6 +4,35 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.33.0 — Buttons on the left, click a name to edit (13-Dec-2026)
+
+Design A (Fluent). Designs B, C and D keep their layout until their own drawings are approved.
+
+### Changed
+- **One row of buttons on the left.** New task, New list, Lists / All tasks, Active / Done, Sort and Share sit in
+  one row under the title (they were at the top right). New task is the main button everywhere. The search box
+  is the first thing on the page.
+- **Messages and Undo under the buttons.** "Added", "Moved to the Bin", "Back to Active" and the other messages
+  show in a strip directly under the buttons, top left, with Undo beside the text (they were at the bottom centre
+  of the window). On pages without that row of buttons the strip is at the top left of the page.
+- **Undo on the ticked row.** After you tick a task, "Moving to Done in 3s · UNDO" sits on that row, right beside
+  the name (it was a full-width strip with UNDO at its far end). Call-backs do the same.
+- **Row actions beside the name.** Snooze, Delete and ⋯ follow the task's name (they were at the far right of the
+  row). While the countdown runs they step aside for UNDO.
+- **Click a name to edit.** A list's name opens the list popup, on its card and at the top of the open list; a
+  task's name opens the task popup, as before. A small pencil after the name shows this. The separate
+  "Edit list…" button and the "Edit" lines in the ⋯ and right-click menus are gone. Today's Pending and Unsorted
+  keep their fixed names.
+- **List cards:** ⋯ sits beside the list's name, and a click anywhere else on the card opens the list.
+- **Popups:** the buttons are at the bottom left, always in the order Save · Cancel · Delete.
+- **Recursive list:** Reset now sits right beside the ↻ Recursive tag.
+- **Quick add:** Add sits right after a shorter box.
+- **Learn** shows the same full-width rows as Tasks; its details pane on the right is gone and the details sit
+  under the name.
+
+### Not changed
+- Nothing in your data or in sync. Android is unchanged in this release.
+
 ## 2.32.0 — Recursive lists and list name colour (12-Dec-2026)
 
 ### New

@@ -3,12 +3,19 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Remindly.Core;
 
 namespace Remindly.App.Services;
 
 /// <summary>Opt-in workspace controls. Existing shopping and settings card gestures stay unchanged.</summary>
 internal static class WorkspaceUi
 {
+    /// <summary>
+    /// Round 3 (approved 12 Dec 2026): buttons, Undo and row actions line up on the left. Design A only for now;
+    /// B, C and D keep their layout until their own drawings are approved.
+    /// </summary>
+    public static bool ButtonsLeft => Designs.ButtonsLeft(Theme.Design);
+
     public static T Identify<T>(T element, string id, string name) where T : FrameworkElement
     {
         AutomationProperties.SetAutomationId(element, id);
@@ -40,11 +47,20 @@ internal static class WorkspaceUi
         return button;
     }
 
-    public static Button Link(string id, string name, string text, Action action, double size = 14, bool done = false)
+    /// <summary>A name that opens its editor when clicked. <paramref name="pencil"/> adds the small edit icon after it.</summary>
+    public static Button Link(string id, string name, string text, Action action, double size = 14, bool done = false,
+        bool pencil = false, Brush? color = null)
     {
-        var label = Ui.Text(text, size, FontWeights.SemiBold, wrap: true);
+        var label = Ui.Text(text, size, FontWeights.SemiBold, color, wrap: true);
         if (done) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = Ui.Res("InkSubtleBrush"); }
-        var button = Action(id, name, label, action);
+        object content = label;
+        if (pencil)
+        {
+            var icon = Ui.Glyph(Glyphs.Edit, Math.Max(10, size - 3), Ui.Res("InkHintBrush"));
+            icon.Margin = new Thickness(6, 0, 0, 0);
+            content = Ui.Columns("*,Auto", label, icon);
+        }
+        var button = Action(id, name, content, action);
         button.Padding = new Thickness(2);
         button.MouseEnter += (_, _) => { if (!done) label.TextDecorations = TextDecorations.Underline; };
         button.MouseLeave += (_, _) => { if (!done) label.TextDecorations = null; };
@@ -61,6 +77,16 @@ internal static class WorkspaceUi
         selected.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 2)));
         style.Triggers.Add(selected);
         button.Style = style;
+        return button;
+    }
+
+    /// <summary>A small icon button that sits beside a name (round 3 row actions).</summary>
+    public static Button RowIcon(string id, string name, string glyph, Action action)
+    {
+        var button = Action(id, name, Ui.Glyph(glyph, 14), action);
+        button.HorizontalContentAlignment = HorizontalAlignment.Center;
+        button.Padding = new Thickness(7, 3, 7, 3);
+        button.MinWidth = 30;
         return button;
     }
 
