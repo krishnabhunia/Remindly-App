@@ -101,15 +101,28 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         var view = HasCommandFilter ? CurrentLocation.QuickView : AllView;
         var scoped = live.Where(i => i.Done || Matches(view, i, now)).ToList();
         UpdateWorkspaceChrome(scoped);
+        // Design A (round 3, step 4): a search shows lists and tasks from everywhere on its own results page.
+        if (Searching) { ShowSearchResults(now, query); return; }
         if (TryShowTaskLists(now, query)) return;
         var shown = scoped.Where(i => i.Done == _doneView)
             .Where(i => query.Length == 0 || i.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 i.Notes.Contains(query, StringComparison.OrdinalIgnoreCase) || (i.Topic ?? "").Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 (_tab == Tab.TASKS && !CurrentLocation.IsInsideList && (i.Group ?? "").Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
+        // Design A: the Filter button narrows the tasks by priority and due date.
+        int inView = shown.Count;
+        bool filtered = Finding && TaskFind.TaskFilterCount(_taskPriority, _taskDue) > 0;
+        if (filtered) shown = shown.Where(i => TaskFind.TaskMatches(i, _taskPriority, _taskDue)).ToList();
         _title.Text = TaskScopeTitle(view == AllView ? TabNames.Title(_tab) : QuickViews.First(v => v.Code == view).Label);
         _title.ToolTip = _title.Text;
         _count.Text = $"{scoped.Count(i => !i.Done)} active · {ItemRules.PendingTodayCount(scoped, _tab, now)} due today or overdue · {scoped.Count(i => i.Done)} done" +
-            (query.Length > 0 ? $" · {shown.Count} matches" : "");
+            (query.Length > 0 ? $" · {shown.Count} matches" : "") + (filtered ? $" · {shown.Count} of {inView} shown by the filter" : "");
+        if (shown.Count == 0 && filtered && inView > 0)
+        {
+            var none = Ui.Stack(Ui.EmptyState("No task matches the filters", "Clear the filters to see every task."));
+            none.Children.Add(WorkspaceUi.Action("empty-clear-filters", "Clear filters", "Clear filters", ClearFilters));
+            ReplaceBody(Ui.Scroll(none));
+            return;
+        }
         if (shown.Count == 0)
         {
             var empty = Ui.Stack(Ui.EmptyState(TaskWorkspaceRules.EmptyTitle(query.Length > 0, _doneView), query.Length > 0
@@ -131,8 +144,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     }
 
     /// <summary>The phone's sort for this tab (approved S7); the Day Board keeps its day columns.</summary>
-    private List<DayGroup<Item>> Groups(List<Item> shown, long now) => ItemRules.GroupForSort(shown, _doneView, now,
-        AppState.Current.Phone.Sort(_tab), _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
+    private List<DayGroup<Item>> Groups(List<Item> shown, long now) => Finding
+        // Design A (round 3, step 4): the Sort button can choose another order on this PC; until then it is the phone's.
+        ? TaskFind.GroupTasks(shown, _taskSort, _taskReversed, _doneView, now, AppState.Current.Phone.Sort(_tab), _tab, CurrentLocation.IsInsideList)
+        : ItemRules.GroupForSort(shown, _doneView, now,
+            AppState.Current.Phone.Sort(_tab), _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
 
     /// <summary>Which parts of a card the phone shows for this item's tab (approved S5).</summary>
     private static CardParts Parts(Item item) => AppState.Current.Phone.Card(item.Tab);

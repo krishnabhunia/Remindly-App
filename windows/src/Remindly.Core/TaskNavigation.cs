@@ -33,6 +33,24 @@ public sealed class TaskNavigationState
         return Memory;
     }
 
+    /// <summary>
+    /// Design A (round 3, step 4): one search looks through every list, so a page opened by moving forward starts
+    /// without a search of its own - otherwise opening a found list would show search results again. Back still
+    /// returns to the page left behind, its search included.
+    /// </summary>
+    public TaskPageMemory GoWithoutSearch(TaskLocation target, TaskPageMemory memory)
+    {
+        if (target == Current)
+        {
+            var here = memory.Search.Length == 0 ? memory : memory with { Search = "", Vertical = 0, Horizontal = 0 };
+            Remember(here);
+            return here;
+        }
+        var next = Go(target, memory) with { Search = "" };
+        Remember(next);
+        return next;
+    }
+
     public TaskPageMemory Back(TaskPageMemory memory)
     {
         Remember(memory);
