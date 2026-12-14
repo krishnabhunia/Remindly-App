@@ -60,3 +60,72 @@ A task added without a list goes to the standing list **Today's Pending**, repla
 | 14 | Reminder at the reset time (Android) | The reset alarm runs one second after the boundary, so a reminder the reset has just made due is rung through the normal due alarm, within 10 minutes of its time |
 | 15 | A task that arrives late | After the list's stamp, a task that still shows a tick from before the boundary (it came by sync, or from a backup) is returned to Active on its own; Active tasks are not touched a second time |
 | 16 | Widgets (Android) | The launcher widgets are refreshed after a scheduled reset, Reset now and its Undo |
+
+## Buttons on the left, click a name to edit (Windows 2.33.0, design A, approved 12 December 2026)
+
+Step 3 of the round-3 designs. `Designs.ButtonsLeft(design)` is true for design A only; B, C and D keep the earlier
+layout until their own drawings are approved (step 7). `WorkspaceUi.ButtonsLeft` reads it for the design in use, and
+a page is rebuilt when the design changes.
+
+| SrNo. | Part | Rule | Where |
+|---|---|---|---|
+| 1 | Action row | New task, New list, Lists / All tasks, Active / Done, Sort, Share in one row under the title, left | `ItemsView.LayoutLeft` |
+| 2 | Main button | New task everywhere; on the overview New list is the plain button beside it | `UpdateWorkspaceChrome` |
+| 3 | Message strip | Directly under the action row, top left, with Undo beside the text; 8 seconds. A page without the row shows it top left above the page. The other designs keep the bar at the bottom | `MainWindow.PlaceSnack`, `IMessageHost` |
+| 4 | Undo after a tick | The countdown is a compact chip with UNDO right after the text, on the row beside the name. With the phone's delay Off the task leaves the row at once, so its Undo is in the message strip | `DoneFlow.Strip`, `ItemsView.ItemCard`, `CallsView` |
+| 5 | Row actions | Snooze (active task with a date), Delete, ⋯ beside the name; none while the countdown runs | `TaskWorkspaceRules.RowActions` |
+| 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
+| 7 | Fixed names | Unsorted (no record) and Today's Pending are plain text, not buttons | same |
+| 8 | List card | The Open button fills the card under the text; only the name and ⋯ take clicks, so anywhere else opens the list | `TryShowTaskLists` |
+| 8a | List card progress (2.34.0) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
+| 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
+| 10 | Recursive banner | Tag, then Reset now, then cycle · progress · next reset (all designs) | `BuildWorkspaceChrome` |
+| 11 | Details pane | Removed; Learn uses the same rows as Tasks | `ItemsView.Refresh` |
+
+Still to come from round 3: search across lists and tasks with Sort and Filter (step 4), the new navigation with Bin
+and About pages (step 5), Settings tabs, text styles and the Buttons side choice (step 6), then B, C, D and Android
+(step 7).
+
+## Search lists and tasks, Sort and Filter (Windows 2.34.0, design A, approved 12 December 2026)
+
+Step 4 of the round-3 designs. The rules are in `Remindly.Core/TaskFind.cs`; the page is `ItemsView` (design A,
+Tasks only — `Finding`). B, C and D keep the earlier search and the A–Z / Recent box.
+
+| SrNo. | Part | Rule | Where |
+|---|---|---|---|
+| 1 | Search | One box for list names and for task names and notes, case ignored; Active and Done; from every list, wherever the search was typed | `TaskFind.Search` |
+| 2 | Results | Own page: title "Search", groups Lists · n and Tasks · n; lists keep Today's Pending, then pinned, then A to Z; tasks are Active first (earliest due first) and show their list | `ItemsView.ShowSearchResults` |
+| 3 | Show | Lists and tasks / Lists only / Tasks only; not remembered between visits | `TaskFind.Scopes` |
+| 4 | While searching | Lists / All tasks, Active / Done, Sort, Filter, Share, quick add, New list and the list's own name controls step aside; New task stays | `UpdateFinding` |
+| 5 | Leaving | Opening a result navigates as usual: the search stays with the page it was typed on, so Back returns to the results | `Navigate` |
+| 6 | Sort lists | Name, Most active tasks, Progress, Newest list first, Type (Recursive first), Recently changed; Reversed flips; Today's Pending first, pinned next | `TaskFind.SortLists` |
+| 7 | Sort tasks | Due date (day groups), Day added (newest first), Priority (Urgent first), Name: the last three are one flat group. With no choice it is the phone's order (shown as its own line when the phone does not sort by date) | `TaskFind.GroupTasks`, `TaskSortChoices` |
+| 8 | Filter lists | All / Normal / Recursive; with a filter on, Unsorted is not shown | `TaskFind.ListMatches` |
+| 9 | Filter tasks | Priority: any / with a priority. Due date: any / has one / has none. Both must hold | `TaskFind.TaskMatches` |
+| 10 | Lifetime | Sort and Filter choices are kept for the session (all pages and designs) and start again with the app; the default sort in Settings belongs to step 6 | `ItemsView.ResetSortAndFilter` |
+
+Still to come from round 3: the new navigation with Bin and About pages (step 5), Settings tabs, text styles, the
+Buttons side choice and the default sort (step 6), then B, C, D and Android (step 7).
+
+## Colourful action icons (Windows 2.35.0, Round 6, approved 14 December 2026)
+
+Round 6 has moved out of the earlier “Remindly task list feature” queue into issue #66 and PR #67,
+`ChatGPT-Remindly-Round-6-Colourful-Action-Icons`. That queue must not implement Round 6 a second time after
+round-3 steps 5 and 6. Read `claude/pr-index.md` and preserve other chats' entries before changing it.
+
+| Control | Fluent behaviour | Existing behaviour retained |
+|---|---|---|
+| List card and open-list ⋯ | Left-aligned round Share (blue), Copy (teal), Pin/Unpin (amber), Reset now (violet, Recursive only), Delete (red, last with a gap) | Name click edits; other card clicks open the list; reset and removal keep their existing handlers and Undo |
+| Today's Pending / Unsorted ⋯ | Share and Copy only, on both the card and open-list heading | Protected names and membership rules |
+| Task ⋯ | Done/Back to Active (green), Snooze (indigo), Move to today (orange), Open link (sky), Delete (red, last) | Snooze only for an active dated task; Move to today only for active tasks; Open link only when a link exists; Delete goes to the Bin with Undo |
+| Share ▾ | Six named icon actions in a panel, with counts and shortcut hints | Copy scopes, Personal-item exclusion, choose-items and Share window |
+| Sort / Filter | Named icon chips; the selected choice is filled and exposes its checked state | Sort/filter semantics and session lifetime |
+| Row visibility | Settings → Appearance → Action icons: Always shown (default) or When you point at a row | The latter also reveals actions on Tab/keyboard focus; layout space and tab stops are retained; a menu remains usable while open |
+| Task metadata | Added date/time has its own green text | The stored CreatedAt and due/reminder values are unchanged |
+| Right-click | Does nothing on a Fluent task or Task list card | Designs B, C and D retain their menus |
+
+`AppSettings.ActionIcons` is stored locally and excluded from cloud metadata. Backup import keeps the current
+PC preference. While Moving to Done counts down, the normal actions step aside and Undo keeps the row.
+
+The new Today's Pending date-only display and removal of Task Unsorted are **design proposals only**. They are
+excluded from this implementation until separately approved. Android and Buy lists are outside Round 6.

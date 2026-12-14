@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.33.0 — Update or downgrade as one list with tags (13-Dec-2026)
+## 2.36.0 — Update or downgrade as one list with tags (14-Dec-2026)
 
 ### Changed
 - **Update or downgrade: one list, newest first.** The new versions are on top, your current version is in its place,
@@ -20,6 +20,88 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 - **Unchanged:** a line is 36 high, the main button reads **Update to v…** or **Downgrade to v…**, a release installs
   without a question, a beta asks once, and a downgrade always asks and saves a backup of your data first. Android
   keeps its own updater.
+## 2.35.0 — Colourful action icons (14-Dec-2026)
+
+Round 6, approved 14 December 2026, for Windows Design A (Fluent).
+
+### Added
+- **Action icons** in Settings → Appearance: **Always shown** is the default. **When you point at a row**
+  reveals actions on pointer hover and keyboard focus, including Tab. This preference stays on this PC.
+
+### Changed
+- **List actions:** the card's ⋯ and the ⋯ beside an open list's name show left-aligned round icons:
+  blue Share, teal Copy, amber Pin/Unpin, violet Reset now for Recursive lists, then red Delete with a gap.
+  Today's Pending and Unsorted offer Share and Copy only.
+- **Task actions:** ⋯ opens green Done/Back to Active, indigo Snooze, orange Move to today, sky Open link,
+  then red Delete. Actions keep their existing availability rules; Delete still moves to the Bin with Undo.
+- **Share:** six named coloured icons in a panel. **Sort and Filter:** named icon chips with the selected
+  option filled. Tooltips, accessible names and keyboard focus identify icon-only actions.
+- **Task cards:** Added metadata is green. The name still opens the editor, and Undo takes the row while
+  Moving to Done counts down. Right-click does not open a task or task-list-card menu in Fluent.
+
+Designs B, C and D keep their existing menus. Android, stored task dates, list membership and sync are
+unchanged. Today's Pending date-only display and removal of Task Unsorted remain separate design proposals.
+
+## 2.34.0 — Search lists and tasks, Sort and Filter (13-Dec-2026)
+
+Design A (Fluent). Designs B, C and D keep their search and their A–Z / Recent box until their own drawings are approved.
+
+### Added
+- **One search for lists and tasks.** The search box at the top of Tasks now finds list names and task names (and
+  task notes) together, from the overview, from All tasks and from inside a list. Results are grouped
+  **Lists · n** and **Tasks · n**; each task shows which list it is in; Active and Done tasks are both found.
+  **Show:** Lists and tasks · Lists only · Tasks only. Opening a result leaves the search, and Back returns to it.
+  When nothing is found the page says so and offers Clear search.
+- **Sort.** A Sort button in the row of buttons. Lists: Name, Most active tasks, Progress, Newest list first,
+  Type (Recursive first), Recently changed. Tasks: Due date (grouped), Day added, Priority, Name. Each has
+  Normal order and Reversed. Today's Pending and pinned lists stay first whatever the order. Until you choose an
+  order here, tasks keep the phone's order.
+- **Filter.** A Filter button beside Sort. Lists: all, Normal or Recursive. Tasks: with a priority only; with a
+  due date or without one. The button shows how many filters are on ("Filter · 2 on"), and Clear filters brings
+  everything back.
+
+### Changed
+- The small A–Z / Recent box on the Lists page is replaced by the Sort button (Recent is now "Recently changed").
+- Sort and Filter choices last until Remindly is closed; a default sort in Settings comes with the Settings step.
+
+### Fixed
+- **List cards: the progress bar is on the left.** It sits directly under the list's name, followed by
+  "3 of 7 done · 4 active" (it was in a column of its own at the far right of the card, away from the name and
+  the buttons). Only › stays at the right edge, and the bar no longer disappears when the window is narrow.
+- Tests only: the login negative-control test read its list of recorded requests while the sync engine could
+  still add to it, and failed by chance with "Collection was modified". It now copies the list under its lock.
+
+### Not changed
+- Nothing in your data or in sync. Android is unchanged in this release.
+
+## 2.33.0 — Buttons on the left, click a name to edit (13-Dec-2026)
+
+Design A (Fluent). Designs B, C and D keep their layout until their own drawings are approved.
+
+### Changed
+- **One row of buttons on the left.** New task, New list, Lists / All tasks, Active / Done, Sort and Share sit in
+  one row under the title (they were at the top right). New task is the main button everywhere. The search box
+  is the first thing on the page.
+- **Messages and Undo under the buttons.** "Added", "Moved to the Bin", "Back to Active" and the other messages
+  show in a strip directly under the buttons, top left, with Undo beside the text (they were at the bottom centre
+  of the window). On pages without that row of buttons the strip is at the top left of the page.
+- **Undo on the ticked row.** After you tick a task, "Moving to Done in 3s · UNDO" sits on that row, right beside
+  the name (it was a full-width strip with UNDO at its far end). Call-backs do the same.
+- **Row actions beside the name.** Snooze, Delete and ⋯ follow the task's name (they were at the far right of the
+  row). While the countdown runs they step aside for UNDO.
+- **Click a name to edit.** A list's name opens the list popup, on its card and at the top of the open list; a
+  task's name opens the task popup, as before. A small pencil after the name shows this. The separate
+  "Edit list…" button and the "Edit" lines in the ⋯ and right-click menus are gone. Today's Pending and Unsorted
+  keep their fixed names.
+- **List cards:** ⋯ sits beside the list's name, and a click anywhere else on the card opens the list.
+- **Popups:** the buttons are at the bottom left, always in the order Save · Cancel · Delete.
+- **Recursive list:** Reset now sits right beside the ↻ Recursive tag.
+- **Quick add:** Add sits right after a shorter box.
+- **Learn** shows the same full-width rows as Tasks; its details pane on the right is gone and the details sit
+  under the name.
+
+### Not changed
+- Nothing in your data or in sync. Android is unchanged in this release.
 
 ## 2.32.0 — Recursive lists and list name colour (12-Dec-2026)
 

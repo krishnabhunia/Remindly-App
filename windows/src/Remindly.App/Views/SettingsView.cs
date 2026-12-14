@@ -127,6 +127,24 @@ public sealed class SettingsView : ScrollViewer, IPage
         var designs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         foreach (var d in Designs.All) designs.Children.Add(DesignCard(d, s.Design == d.Code));
         look.Children.Add(designs);
+        if (Designs.ButtonsLeft(s.Design))
+        {
+            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
+            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var (code, label) in new[]
+            {
+                (ActionIconModes.Always, "Always shown (default)"),
+                (ActionIconModes.OnHover, "When you point at a row"),
+            })
+            {
+                var choice = code;
+                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
+                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
+                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
+            }
+            look.Children.Add(icons);
+            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
+        }
         _root.Children.Add(Card(look));
 
         // ── Updates ──

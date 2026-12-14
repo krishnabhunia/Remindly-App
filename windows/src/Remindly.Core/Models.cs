@@ -301,6 +301,11 @@ public sealed record AppSettings
     public int DefaultDueHour { get; init; } = 9;
     public int DeviceTag { get; init; }
     public string Design { get; init; } = Designs.Default;
+    /// <summary>
+    /// Design A's task and list action icons: always visible, or revealed by pointer/keyboard focus.
+    /// This PC's appearance choice; preserved on import and never published to Android's settings.
+    /// </summary>
+    public string ActionIcons { get; init; } = ActionIconModes.Default;
     // Reminders already due when Windows starts (2.29, approved design SP1). Kept on this PC only.
     public bool StartupPopups { get; init; } = true;
     public string StartupPopupMode { get; init; } = StartupAlerts.DefaultMode;

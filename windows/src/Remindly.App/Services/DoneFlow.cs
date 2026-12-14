@@ -138,10 +138,14 @@ internal static class DoneFlow
         return card;
     }
 
-    /// <summary>"Moving to Done in 3s · UNDO" with a draining bar, or null when the item is not counting down.</summary>
+    /// <summary>
+    /// "Moving to Done in 3s · UNDO" with a draining bar, or null when the item is not counting down.
+    /// Round 3 (design A): a compact chip with UNDO right after the text, so it can sit on the row beside the name.
+    /// </summary>
     public static FrameworkElement? Strip(string key)
     {
         if (!_pending.TryGetValue(key, out var p)) return null;
+        bool compact = WorkspaceUi.ButtonsLeft;
         var ink = Ui.Res("SuccessBrush");
         var label = Ui.Text(StripText(key), 12.5, FontWeights.SemiBold, ink, wrap: false);
         label.VerticalAlignment = VerticalAlignment.Center;
@@ -159,14 +163,17 @@ internal static class DoneFlow
         double left = Math.Clamp((p.EndsAt - Now) / (double)p.Ms, 0, 1);
         var drain = new ScaleTransform(left, 1);
         bar.RenderTransform = drain;
-        var row = Ui.Columns("Auto,*,Auto", clock, label, undo);
+        FrameworkElement row = compact ? Ui.Row(clock, label, undo) : Ui.Columns("Auto,*,Auto", clock, label, undo);
         row.Margin = new Thickness(10, 3, 4, 6);
         var grid = new Grid();
         grid.Children.Add(row);
         grid.Children.Add(bar);
         var box = new Border
         {
-            Background = Ui.Res("SuccessSoftBrush"), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 6, 0, 0),
+            Background = Ui.Res("SuccessSoftBrush"), CornerRadius = new CornerRadius(8),
+            Margin = compact ? new Thickness(0, 3, 8, 3) : new Thickness(0, 6, 0, 0),
+            HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center,
             ClipToBounds = true, Child = grid,
         };
         WorkspaceUi.Identify(box, "done-countdown-" + key.Replace(':', '-'), "Moving to Done");

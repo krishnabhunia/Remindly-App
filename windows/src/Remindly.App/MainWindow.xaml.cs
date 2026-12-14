@@ -17,6 +17,13 @@ public interface IPage
     void Refresh();
 }
 
+/// <summary>A page with its own place for the message strip: directly under its buttons (round 3, design A).</summary>
+public interface IMessageHost
+{
+    /// <summary>Null when this page's design keeps the message bar at the bottom of the window.</summary>
+    ContentControl? MessageHost { get; }
+}
+
 /// <summary>One entry of a design's menu.</summary>
 public sealed record NavEntry(TabItem Tab, string Label, string Glyph, int? Count);
 
@@ -25,6 +32,10 @@ public partial class MainWindow : Window
     private readonly Dictionary<TabItem, FrameworkElement> _pages = new();
     private readonly DispatcherTimer _snackTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Action? _undo;
+    private string? _snackMessage;
+    private Border? _messageStrip;
+    private TextBlock? _messageText;
+    private Button? _messageUndo;
     private bool _shop;
     private IShell? _shell;
     private Button? _updateButton;
@@ -33,6 +44,10 @@ public partial class MainWindow : Window
 
     /// <summary>The page area; each design's shell places it.</summary>
     public ContentControl Page { get; } = new() { Focusable = false };
+
+    /// <summary>Design A's place for a message on a page without its own: top left, above the page.</summary>
+    public ContentControl MessageSlot { get; } = new()
+    { Focusable = false, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
 
     /// <summary>Holds the top-right "Update to vx.y.z" button; collapsed unless GitHub offered a newer eligible version.</summary>
     public Border UpdateSlot { get; } = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -135,6 +150,8 @@ public partial class MainWindow : Window
     {
         Detach(Page);
         Detach(UpdateSlot);
+        Detach(MessageSlot);
+        BuildMessageStrip();
         _updateButton = BuildUpdateButton();
         _accountButton = Ui.Btn("Sign in with Google", () =>
         {
@@ -332,6 +349,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(Page.Content, page)) Page.Content = page;
         (page as IPage)?.Refresh();
         _shell?.Sync();
+        PlaceSnack();   // a message still on screen follows to the page now shown
     }
 
     private void NavTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -389,27 +407,82 @@ public partial class MainWindow : Window
 
     public void Snack(string message, Action? undo = null)
     {
-        SnackText.Text = message;
+        _snackMessage = message;
         _undo = undo;
-        SnackUndo.Visibility = undo == null ? Visibility.Collapsed : Visibility.Visible;
-        SnackBar.Visibility = Visibility.Visible;
+        PlaceSnack();
         _snackTimer.Stop();
+        _snackTimer.Interval = TimeSpan.FromSeconds(WorkspaceUi.ButtonsLeft ? 8 : 6);
         _snackTimer.Start();
+    }
+
+    /// <summary>
+    /// Round 3: in design A the message and its Undo sit in a strip directly under the page's buttons, top left
+    /// (a page without its own place shows it top left above the page). The other designs keep the bar at the bottom.
+    /// </summary>
+    private void PlaceSnack()
+    {
+        if (_snackMessage == null) return;
+        var host = WorkspaceUi.ButtonsLeft ? (Page.Content as IMessageHost)?.MessageHost ?? MessageSlot : null;
+        if (host == null || _messageStrip == null || _messageText == null || _messageUndo == null)
+        {
+            ClearStrip();
+            SnackText.Text = _snackMessage;
+            SnackUndo.Visibility = _undo == null ? Visibility.Collapsed : Visibility.Visible;
+            SnackBar.Visibility = Visibility.Visible;
+            return;
+        }
+        SnackBar.Visibility = Visibility.Collapsed;
+        if (!ReferenceEquals(host.Content, _messageStrip)) { ClearStrip(); host.Content = _messageStrip; }
+        _messageText.Text = _snackMessage;
+        _messageUndo.Visibility = _undo == null ? Visibility.Collapsed : Visibility.Visible;
+        host.Visibility = Visibility.Visible;
+    }
+
+    private void ClearStrip()
+    {
+        if (_messageStrip?.Parent is not ContentControl host) return;
+        host.Content = null;
+        host.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Built with the shell, so its colours follow the design in use.</summary>
+    private void BuildMessageStrip()
+    {
+        ClearStrip();
+        // The text has the middle column and wraps there, so Undo stays inside the page in a narrow window.
+        _messageText = WorkspaceUi.Identify(Ui.Text("", 13.5), "message-text", "Message");
+        _messageText.MaxWidth = 560;
+        _messageUndo = WorkspaceUi.Action("message-undo", "Undo", Ui.Text("Undo", 13, FontWeights.Bold, Ui.Res("AccentInkBrush"), wrap: false), UndoSnack);
+        _messageUndo.Padding = new Thickness(10, 3, 10, 3);
+        _messageUndo.Margin = new Thickness(10, 0, 0, 0);
+        var tick = Ui.Glyph(Glyphs.Check, 13, Ui.Res("SuccessBrush"));
+        tick.Margin = new Thickness(0, 0, 8, 0);
+        _messageStrip = WorkspaceUi.Identify(new Border
+        {
+            Background = Ui.Res("AccentSoftBrush"), BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 6, 5), HorizontalAlignment = HorizontalAlignment.Left,
+            Child = Ui.Columns("Auto,*,Auto", tick, _messageText, _messageUndo),
+        }, "message-strip", "Message");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_messageStrip, System.Windows.Automation.AutomationLiveSetting.Polite);
     }
 
     private void HideSnack()
     {
         _snackTimer.Stop();
         SnackBar.Visibility = Visibility.Collapsed;
+        ClearStrip();
         _undo = null;
+        _snackMessage = null;
     }
 
-    private void SnackUndo_Click(object sender, RoutedEventArgs e)
+    private void UndoSnack()
     {
         var u = _undo;
         HideSnack();
         u?.Invoke();
     }
+
+    private void SnackUndo_Click(object sender, RoutedEventArgs e) => UndoSnack();
 
     // ───────────────────────── updates button (top right) ─────────────────────────
 

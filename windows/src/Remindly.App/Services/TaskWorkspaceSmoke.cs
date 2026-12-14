@@ -114,7 +114,9 @@ internal static class TaskWorkspaceSmoke
                 Check(view.CurrentLocation.IsAllTasks && search.Text == "R1 Verify", "badge Back restores filtered All tasks");
                 search.Text = "no-match-6f28be";
                 await Idle();
-                Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == "No matching tasks"), "search miss has a distinct empty state");
+                // Design A (2.34, round 3 step 4) searches lists and tasks together and words a miss for both.
+                string miss = Designs.ButtonsLeft(design.Code) ? "Nothing matches “no-match-6f28be”" : "No matching tasks";
+                Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == miss), "search miss has a distinct empty state");
                 search.Clear();
                 view.OpenTaskList(list.Id);
                 await Idle();
@@ -185,6 +187,9 @@ internal static class TaskWorkspaceSmoke
             await DoneFlowAndPhone(main, check, list, item);
             await ShareAndCopy(main, check, capture);
             await RecursiveLists(main, check);
+            await ButtonsOnTheLeft(main, check, list, item);
+            await SearchSortFilter(main, check, list, item);
+            await RoundSixActionIcons(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -359,6 +364,299 @@ internal static class TaskWorkspaceSmoke
     }
 
     /// <summary>
+    /// 2.34 (round 3, step 4): in design A one search finds lists and tasks, and Sort and Filter sit in the row of
+    /// buttons. Designs B, C and D keep their search and their A–Z / Recent box.
+    /// </summary>
+    private static async Task SearchSortFilter(MainWindow main, Action<bool, string> check, TaskList list, Item item)
+    {
+        var state = AppState.Current;
+        void Choose(ContextMenu menu, string id) => menu.Items.OfType<MenuItem>().First(m => AutomationProperties.GetAutomationId(m) == id)
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        bool Ticked(ContextMenu menu, string id) => menu.Items.OfType<MenuItem>().First(m => AutomationProperties.GetAutomationId(m) == id).IsChecked;
+        string Text(Button button) => button.Content as string ?? "";
+        ItemsView.ResetSortAndFilter();
+        foreach (var design in Designs.All)
+        {
+            bool left = Designs.ButtonsLeft(design.Code);
+            string p = "R4 " + design.Letter + ": ";
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+            var search = Require<TextBox>(view, "workspace-search");
+            var sort = Find<Button>(view, "workspace-sort");
+            var filter = Find<Button>(view, "workspace-filter");
+            check((sort is { IsVisible: true }) == left && (filter is { IsVisible: true }) == left && (Find<ComboBox>(view, "list-sort") is { IsVisible: true }) == !left,
+                p + (left ? "Sort and Filter buttons replace the A–Z / Recent box" : "the A–Z / Recent box is kept"));
+
+            // One search for lists and tasks.
+            search.Text = "R1 Verify";
+            await Idle();
+            check((Find<TextBlock>(view, "search-tasks-heading") != null) == left && (Find<Button>(view, $"edit-task-{item.Id}") != null) == left,
+                p + (left ? "a search on the overview also finds tasks" : "the overview search still looks at list names only"));
+            if (!left) { search.Clear(); await Idle(); continue; }
+            if (sort == null || filter == null) continue;
+            check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == "Search") && !sort.IsVisible && !Require<TextBox>(view, "quick-task-title").IsVisible
+                    && Require<Button>(view, "workspace-new-task").IsVisible && !Require<Button>(view, "workspace-new").IsVisible,
+                p + "search results take the page: no Sort, quick add or New list; New task stays");
+            check(Find<Button>(view, $"task-list-badge-{item.Id}") != null, p + "a found task shows which list it is in");
+            Require<RadioButton>(view, "search-scope-lists").IsChecked = true;
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") == null, p + "Lists only hides the tasks");
+            Require<RadioButton>(view, "search-scope-tasks").IsChecked = true;
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null && Find<TextBlock>(view, "search-lists-heading") == null, p + "Tasks only shows the tasks and no lists");
+            Require<RadioButton>(view, "search-scope-all").IsChecked = true;
+            search.Text = "r1 projects";
+            await Idle();
+            check(Find<TextBlock>(view, "search-lists-heading") != null && Find<Button>(view, $"open-task-list-{list.Id}") != null,
+                p + "a list is found by its name, whatever the letter case");
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && search.Text == "" && Find<Button>(view, $"edit-task-{item.Id}") != null,
+                p + "opening a found list leaves the search and shows the list");
+            check(Require<Button>(view, "workspace-new").IsVisible && Text(Require<Button>(view, "workspace-new")) == "+ New task",
+                p + "New task is back after a found list is opened");
+
+            // Inside a list the same box searches everything, not just this list.
+            search.Text = "Today";
+            await Idle();
+            var pending = TaskLists.Pending(state.Settings.TaskLists);
+            check(pending == null || Find<Button>(view, $"open-task-list-{pending.Id}") != null, p + "a search from inside a list still finds other lists");
+            search.Clear();
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && sort.IsVisible, p + "clearing the search returns to the list");
+            // A search from inside a list can find that same list: opening it must leave the results.
+            search.Text = "r1 projects";
+            await Idle();
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id && search.Text == "" && sort.IsVisible && Find<Button>(view, $"edit-task-{item.Id}") != null,
+                p + "opening the list you are already in leaves the search");
+            view.ShowTaskLists();
+            await Idle();
+            search.Text = "R1";
+            await Idle();
+            search.Clear();
+            await Idle();
+            check(view.CurrentLocation.IsOverview && Require<Button>(view, "workspace-new").IsVisible && Text(Require<Button>(view, "workspace-new")) == "+ New list",
+                p + "New list is back when the overview search is cleared");
+            view.OpenTaskList(list.Id);
+            await Idle();
+
+            // Sort and Filter for tasks.
+            check(Text(sort).StartsWith("Sort: ") && Ticked(view.SortMenu(), "sort-task-" + TaskFind.EffectiveTaskSort(null, state.Phone.Sort(Tab.TASKS)).ToLowerInvariant()),
+                p + "the Sort button names the order in use; with no choice made it is the phone's");
+            Choose(view.SortMenu(), "sort-task-name");
+            await Idle();
+            check(Text(sort).Contains("Name") && Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith("Sorted by name ·")), p + "Sort by Name shows one group, A to Z");
+            Choose(view.SortMenu(), "sort-order-reversed");
+            await Idle();
+            check(Text(sort).Contains("reversed") && Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith("Sorted by name · reversed")), p + "Reversed flips the order");
+            var current = state.Item(item.Id)!;
+            Choose(view.FilterMenu(), current.DueAt == null ? "filter-due-dated" : "filter-due-undated");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") == null && Text(filter).StartsWith("Filter · 1 on"), p + "a due-date filter hides the tasks that do not match and counts itself");
+            Choose(view.FilterMenu(), current.DueAt == null ? "filter-due-undated" : "filter-due-dated");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null, p + "the matching due-date filter keeps the task");
+            Choose(view.FilterMenu(), "filter-clear");
+            await Idle();
+            check(Find<Button>(view, $"edit-task-{item.Id}") != null && Text(filter).StartsWith("Filter ▾") && !view.FilterMenu().Items.OfType<MenuItem>().Last().IsEnabled,
+                p + "Clear filters brings every task back");
+
+            // Sort and Filter for lists.
+            view.ShowTaskLists();
+            await Idle();
+            search.Clear();
+            await Idle();
+            check(Ticked(view.SortMenu(), "sort-list-name") && Text(sort).StartsWith("Sort: Name"), p + "lists start sorted by Name");
+            Choose(view.SortMenu(), "sort-list-active");
+            await Idle();
+            var firstCard = Descendants(view).OfType<Button>().Select(AutomationProperties.GetAutomationId).First(id => id.StartsWith("open-task-list-"));
+            check(Text(sort).Contains("Most active tasks") && (pending == null || firstCard == $"open-task-list-{pending.Id}") && Find<StackPanel>(view, "lists-pinned-heading") != null,
+                p + "another list order keeps Today's Pending first and the Pinned heading");
+            Choose(view.FilterMenu(), "filter-type-recursive");
+            await Idle();
+            check(Find<Button>(view, $"open-task-list-{list.Id}") == null && Text(filter).StartsWith("Filter · 1 on") && Find<Button>(view, "open-task-list-0") == null,
+                p + "Recursive lists only hides the normal lists and Unsorted");
+            Choose(view.FilterMenu(), "filter-type-normal");
+            await Idle();
+            check(Find<Button>(view, $"open-task-list-{list.Id}") != null, p + "Normal lists shows the normal lists");
+            Choose(view.FilterMenu(), "filter-clear");
+            ItemsView.ResetSortAndFilter();
+            view.Refresh();
+            await Idle();
+            check(Text(sort).StartsWith("Sort: Name") && Text(filter).StartsWith("Filter ▾"), p + "Sort and Filter are back to their first choices");
+        }
+        ItemsView.ResetSortAndFilter();
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+    }
+
+    /// <summary>
+    /// 2.33 (round 3, step 3): in design A the buttons line up on the left, a list's and a task's name open their
+    /// editors, ⋯ and the row actions sit beside the name, UNDO sits on the ticked row and a message shows in the
+    /// strip under the buttons. Designs B, C and D keep their layout until their own drawings are approved.
+    /// </summary>
+    private static async Task ButtonsOnTheLeft(MainWindow main, Action<bool, string> check, TaskList list, Item item)
+    {
+        var state = AppState.Current;
+        state.UpdateSettings(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 1 } });
+        foreach (var design in Designs.All)
+        {
+            bool left = Designs.ButtonsLeft(design.Code);
+            string p = "R3 " + design.Letter + ": ";
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+
+            // List card: click the name to edit, ⋯ beside the name, anywhere else opens the list.
+            var listName = Find<Button>(view, $"edit-task-list-{list.Id}");
+            check((listName != null) == left, p + (left ? "a list's name is its edit button" : "list cards keep their layout"));
+            // 2.34.0: the progress bar is under the list's name, starting at the same left edge (it was at the far right).
+            var progress = Find<WrapPanel>(view, $"task-list-progress-{list.Id}");
+            check((progress != null) == left, p + (left ? "list progress sits under the list's name" : "list cards keep their progress column"));
+            if (progress != null && listName != null)
+            {
+                var nameRow = Ancestors(listName).OfType<WrapPanel>().First();
+                var at = progress.TranslatePoint(new Point(0, 0), nameRow);
+                check(Math.Abs(at.X) < 1 && at.Y >= nameRow.ActualHeight - 1, p + "list progress starts at the name's left edge, on the line below it");
+            }
+            if (listName != null)
+            {
+                check(SameRow<WrapPanel>(listName, Require<Button>(view, $"task-list-menu-{list.Id}")), p + "⋯ sits beside the list's name");
+                Click(listName);
+                await Idle();
+                check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1 && view.CurrentLocation.IsOverview,
+                    p + "one click on a list's name opens its editor and does not open the list");
+            }
+            else TaskListEditor.Edit(TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id));
+            await Idle();
+            var listEditor = Application.Current.Windows.OfType<TaskListEditor>().Single();
+            var save = Require<Button>(listEditor, "editor-save");
+            var cancel = Require<Button>(listEditor, "editor-cancel");
+            check(save.Parent is StackPanel row && ReferenceEquals(cancel.Parent, row)
+                    && row.HorizontalAlignment == (left ? HorizontalAlignment.Left : HorizontalAlignment.Right)
+                    && row.Children.IndexOf(save) < row.Children.IndexOf(cancel) == left,
+                p + (left ? "popup buttons are bottom left, Save then Cancel" : "popup buttons keep their place on the right"));
+            listEditor.Close();
+            await Idle();
+            var pending = TaskLists.Pending(state.Settings.TaskLists);
+            check(pending == null || Find<Button>(view, $"edit-task-list-{pending.Id}") == null, p + "Today's Pending keeps its fixed name");
+
+            Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+            await Idle();
+            check(view.CurrentLocation.ListId == list.Id, p + "the card opens the list");
+            check((Find<Button>(view, "edit-current-list") is { IsVisible: true }) == !left, p + (left ? "no separate Edit list… button" : "Edit list… button kept"));
+            check(ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().Any(m => m.Header is string h && h.StartsWith("Edit")) == !left,
+                p + (left ? "the list menu has no Edit line" : "the list menu keeps Edit list…"));
+            var bar = Find<WrapPanel>(view, "workspace-actions");
+            check((bar != null) == left, p + (left ? "one row of buttons under the name" : "buttons keep their place"));
+            if (left && bar != null)
+            {
+                var title = Require<Button>(view, "edit-current-list-name");
+                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-menu")), p + "⋯ sits beside the open list's name");
+                Click(title);
+                await Idle();
+                check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, p + "one click on the open list's name opens its editor");
+                foreach (var window in Application.Current.Windows.OfType<TaskListEditor>().ToArray()) window.Close();
+                await Idle();
+                var inBar = Descendants(bar).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).ToHashSet();
+                check(inBar.Contains("workspace-new") && inBar.Contains("filter-active") && inBar.Contains("share-current-list"),
+                    p + "New task, Active / Done and Share are in that row");
+                check(bar.TranslatePoint(new Point(0, 0), view).X < 2 && Require<Button>(view, "workspace-new").TranslatePoint(new Point(0, 0), view).X < 2,
+                    p + "the row starts at the left edge with New task");
+                check(Require<Button>(view, "quick-task-add").TranslatePoint(new Point(0, 0), view).X < view.ActualWidth / 2,
+                    p + "Add sits right after the quick-add box");
+            }
+
+            // Task row: name opens the editor, row actions beside the name, UNDO on the ticked row.
+            var taskName = Require<Button>(view, $"edit-task-{item.Id}");
+            var delete = Find<Button>(view, $"task-delete-{item.Id}");
+            check((delete != null) == left, p + (left ? "Delete sits on the task's row" : "task rows keep their layout"));
+            if (delete != null)
+            {
+                check(SameRow<WrapPanel>(taskName, delete) && SameRow<WrapPanel>(taskName, Require<Button>(view, $"task-menu-{item.Id}")),
+                    p + "Delete and ⋯ sit beside the task's name");
+                check(Find<Button>(view, $"task-pencil-{item.Id}") == null, p + "no separate pencil at the far end of the row");
+                Click(taskName);
+                await Idle();
+                var taskEditor = Application.Current.Windows.OfType<ItemEditor>().Single();
+                var taskSave = Require<Button>(taskEditor, "editor-save");
+                var taskRow = (StackPanel)taskSave.Parent;
+                var remove = taskRow.Children.OfType<Button>().FirstOrDefault(b => b.Content as string == "Delete…");
+                check(remove != null && taskRow.Children.IndexOf(taskSave) < taskRow.Children.IndexOf(Require<Button>(taskEditor, "editor-cancel"))
+                        && taskRow.Children.IndexOf(Require<Button>(taskEditor, "editor-cancel")) < taskRow.Children.IndexOf(remove),
+                    p + "the task popup's buttons read Save · Cancel · Delete");
+                taskEditor.Close();
+                await Idle();
+            }
+            var box = Require<CheckBox>(view, $"complete-task-{item.Id}");
+            box.IsChecked = true;
+            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Idle();
+            var undo = Require<Button>(view, $"done-undo-item-{item.Id}");
+            check(SameRow<WrapPanel>(Require<Button>(view, $"edit-task-{item.Id}"), undo) == left,
+                p + (left ? "UNDO sits on the ticked row, beside the name" : "the countdown strip keeps its place"));
+            if (left) check(Find<Button>(view, $"task-delete-{item.Id}") == null, p + "the row actions step aside while the countdown runs");
+            Click(undo);
+            await Idle();
+            check(!state.Item(item.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(item)), p + "UNDO on the row keeps the task Active");
+
+            // Message and its Undo.
+            bool undone = false;
+            main.Snack("R3 message", () => undone = true);
+            await Idle();
+            var strip = Find<Border>(view, "message-strip");
+            var bottom = (Border)main.FindName("SnackBar");
+            check((strip is { IsVisible: true }) == left && bottom.IsVisible == !left,
+                p + (left ? "a message shows in the strip, not in the bottom bar" : "a message stays in the bar at the bottom"));
+            if (left && strip != null && bar != null)
+            {
+                var at = strip.TranslatePoint(new Point(0, 0), view);
+                check(at.X < 2 && at.Y > bar.TranslatePoint(new Point(0, 0), view).Y, p + "the strip is directly under the buttons, at the left edge");
+                Click(Require<Button>(view, "message-undo"));
+            }
+            else Click((Button)main.FindName("SnackUndo"));
+            await Idle();
+            check(undone && Find<Border>(view, "message-strip") is not { IsVisible: true } && !bottom.IsVisible, p + "Undo in the message runs and clears it");
+            if (left)
+            {
+                main.Snack("R3 message on another page");
+                main.Go(main.CallsTab);
+                await Idle();
+                check(Find<Border>(main.MessageSlot, "message-strip") is { IsVisible: true }, p + "a page without its own strip shows the message top left");
+                main.Go(main.TasksTab);
+                await Idle();
+                check(Find<Border>(view, "message-strip") is { IsVisible: true }, p + "the message follows back under the buttons");
+                // A long message in the narrowest window wraps; its Undo stays inside the page.
+                double width = main.Width;
+                main.Width = main.MinWidth;
+                await Idle();
+                main.Snack("R3 " + string.Join(" ", Enumerable.Repeat("a long list name", 14)) + " back to Active", () => { });
+                await Idle();
+                var narrowUndo = Require<Button>(view, "message-undo");
+                check(narrowUndo.IsVisible && narrowUndo.TranslatePoint(new Point(narrowUndo.ActualWidth, 0), view).X <= view.ActualWidth + 1,
+                    p + "in a narrow window a long message wraps and Undo stays inside the page");
+                main.Width = width;
+                await Idle();
+            }
+        }
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+    }
+
+    /// <summary>
     /// 2.25 (issue #38, design remindly-2.22.0.D1): Share ▾, the one-click copies, Ctrl+Shift+C and the Share window's
     /// five scenarios on the approved example (A to H, four Done, four Active). No browser or mail app is started.
     /// </summary>
@@ -490,6 +788,255 @@ internal static class TaskWorkspaceSmoke
         await Idle();
     }
 
+    /// <summary>Round 6: open the real Fluent action panels, preserve Undo, and keep the other designs unchanged.</summary>
+    private static async Task RoundSixActionIcons(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        var state = AppState.Current;
+        var oldPhone = state.Phone;
+        string oldIcons = state.Settings.ActionIcons;
+        long now = state.Now;
+        var list = new TaskList { Id = Ids.Next(), Name = "R6 Icon actions", CreatedAt = now, UpdatedAt = now };
+        var recurring = TaskListCycle.WithType(new TaskList { Id = Ids.Next(), Name = "R6 Daily icons", CreatedAt = now, UpdatedAt = now },
+            true, "DAILY", null, 1, "D", 0, now);
+        state.UpdateSettings(s => TaskLists.EnsurePending(TaskLists.Mirror(s with
+        {
+            ActionIcons = ActionIconModes.Always,
+            TaskLists = s.TaskLists.Append(list).Append(recurring).ToList(),
+            Phone = s.Phone with { TasksMoveDelaySec = 3, DeleteStyle = "UNDO", TabGestureOv = new() },
+        }), now));
+        var task = state.NewItem(Tab.TASKS, "R6 Dated task") with
+        { ListId = list.Id, Group = list.Name, DueAt = now + 86_400_000, Url = "https://example.test/remindly", AlertType = "OFF" };
+        var undated = state.NewItem(Tab.TASKS, "R6 Undated task") with
+        { ListId = list.Id, Group = list.Name, DueAt = null, Url = null, AlertType = "OFF" };
+        var done = state.NewItem(Tab.TASKS, "R6 Done task") with
+        { ListId = list.Id, Group = list.Name, Done = true, DoneAt = now, AlertType = "OFF" };
+        var loose = state.NewItem(Tab.TASKS, "R6 Unsorted task") with
+        { ListId = null, Group = null, AlertType = "OFF" };
+        state.UpsertMany(new[] { task, undated, done, loose });
+        void Check(bool ok, string message) => check(ok, "R6: " + message);
+        static List<MenuItem> Actions(ContextMenu menu) => menu.Items.OfType<MenuItem>()
+            .Where(m => m.Tag as string is "round6-icon" or "round6-chip").ToList();
+        static MenuItem Action(ContextMenu menu, string id) => menu.Items.OfType<MenuItem>()
+            .First(m => AutomationProperties.GetAutomationId(m) == id);
+        static void Choose(MenuItem entry) => entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        static bool SameBrush(Brush? a, Brush? b) => a is SolidColorBrush x && b is SolidColorBrush y && x.Color == y.Color;
+        void Icons(ContextMenu menu, params (string Id, string Tone)[] expected)
+        {
+            var actions = Actions(menu);
+            Check(actions.Select(AutomationProperties.GetAutomationId).SequenceEqual(expected.Select(e => e.Id)),
+                "icon panel keeps the approved action order");
+            foreach (var (id, tone) in expected)
+            {
+                var entry = Action(menu, id);
+                Check(entry.Icon is DependencyObject icon && Descendants(icon).OfType<Border>().Any(b =>
+                        b.CornerRadius.TopLeft >= 12 && SameBrush(b.Background, WorkspaceUi.ActionBrush(tone)))
+                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(entry)) && entry.ToolTip != null,
+                    id + " has its coloured circle, name for accessibility and tooltip");
+            }
+        }
+        async Task<ContextMenu> Open(Button trigger, string id)
+        {
+            if (WorkspaceUi.ActiveMenu is { } previous) previous.IsOpen = false;
+            Click(trigger);
+            await Idle();
+            var menu = WorkspaceUi.ActiveMenu ?? throw new InvalidOperationException("R6 action panel did not open: " + id);
+            Check(menu.IsOpen && ReferenceEquals(menu.PlacementTarget, trigger)
+                && AutomationProperties.GetAutomationId(menu) == id && menu.Tag as string == "round6-icon-panel",
+                id + " opens from its visible button");
+            Check(menu.HorizontalContentAlignment == HorizontalAlignment.Left
+                && Descendants(menu).OfType<WrapPanel>().Any(p => p.HorizontalAlignment == HorizontalAlignment.Left),
+                id + " renders its icons starting at the left");
+            return menu;
+        }
+        async Task Close(ContextMenu menu) { menu.IsOpen = false; await Idle(); }
+
+        try
+        {
+            ItemsView.ResetSortAndFilter();
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.SettingsTab);
+            await Idle();
+            Check(Require<RadioButton>(main, "settings-action-icons-always").IsChecked == true
+                && Require<RadioButton>(main, "settings-action-icons-on_hover").IsVisible,
+                "Appearance offers Always shown by default and When you point at a row");
+            main.Go(main.TasksTab);
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
+            await Idle();
+            var menu = await Open(Require<Button>(view, $"task-list-menu-{list.Id}"), "list-icon-panel");
+            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
+            Check(Action(menu, "list-delete").Margin.Left > Action(menu, "list-pin").Margin.Left,
+                "Delete is last with a separate gap");
+            Check(Ancestors(Require<Button>(view, $"task-list-menu-{list.Id}")).OfType<FrameworkElement>().All(e => e.ContextMenu == null),
+                "right-clicking a Fluent list card has no attached context menu");
+            await Close(menu);
+
+            view.OpenTaskList(list.Id);
+            await Idle();
+            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
+            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
+            Choose(Action(menu, "list-pin"));
+            await Close(menu);
+            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
+            Check(state.Settings.TaskLists.First(l => l.Id == list.Id).Pinned
+                && (Action(menu, "list-pin").Header as string)?.StartsWith("Unpin") == true,
+                "Pin changes the next panel's action to Unpin");
+            Choose(Action(menu, "list-pin"));
+            await Close(menu);
+            view.OpenTaskList(recurring.Id);
+            await Idle();
+            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
+            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-reset", "violet"), ("list-delete", "red"));
+            await Close(menu);
+            foreach (long id in new[] { TaskLists.Pending(state.Settings.TaskLists)!.Id, 0L })
+            {
+                view.OpenTaskList(id);
+                await Idle();
+                menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
+                Icons(menu, ("list-share", "blue"), ("list-copy", "teal"));
+                Check(menu.Items.Count == 2, "Today's Pending and Unsorted expose only Share and Copy");
+                await Close(menu);
+            }
+
+            view.OpenTaskList(list.Id);
+            await Idle();
+            var card = Require<Border>(view, $"task-card-{task.Id}");
+            var row = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            var added = Require<TextBlock>(view, $"task-added-{task.Id}");
+            Check(card.ContextMenu == null && Ancestors(Require<Button>(view, $"edit-task-{task.Id}")).OfType<FrameworkElement>().All(e => e.ContextMenu == null),
+                "right-clicking a Fluent task card has no attached context menu");
+            Check(added.Text.StartsWith("Added ") && SameBrush(added.Foreground, Ui.Res("SuccessBrush")),
+                "the Added date is green");
+            Check(row.Opacity == 1 && row.IsHitTestVisible, "Always shown exposes the row's icons without pointing at it");
+            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
+            Icons(menu, ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
+                ("task-action-link", "sky"), ("task-action-delete", "red"));
+            await Close(menu);
+            menu = await Open(Require<Button>(view, $"task-menu-{undated.Id}"), "task-action-panel");
+            Check(Actions(menu).Select(AutomationProperties.GetAutomationId).SequenceEqual(new[] { "task-action-done", "task-action-today", "task-action-delete" }),
+                "undated tasks without links omit unavailable actions");
+            await Close(menu);
+            Require<RadioButton>(view, "filter-done").IsChecked = true;
+            await Idle();
+            menu = await Open(Require<Button>(view, $"task-menu-{done.Id}"), "task-action-panel");
+            Check(Actions(menu).First().Header as string == "Back to Active"
+                && Actions(menu).All(m => AutomationProperties.GetAutomationId(m) is not ("task-action-snooze" or "task-action-today")),
+                "Done tasks begin with Back to Active and omit scheduling actions");
+            await Close(menu);
+            Require<RadioButton>(view, "filter-active").IsChecked = true;
+            await Idle();
+
+            menu = await Open(Require<Button>(view, "share-current-list"), "share-icon-panel");
+            Check(Actions(menu).Count == 6 && Actions(menu).All(m => m.Tag as string == "round6-chip" && m.Header is string { Length: > 0 }),
+                "Share opens six coloured icons with names");
+            await Close(menu);
+            menu = await Open(Require<Button>(view, "workspace-sort"), "sort-icon-panel");
+            Choose(Action(menu, "sort-task-name"));
+            await Close(menu);
+            menu = await Open(Require<Button>(view, "workspace-sort"), "sort-icon-panel");
+            Check(Action(menu, "sort-task-name").IsChecked && Action(menu, "sort-task-name").Tag as string == "round6-chip"
+                && SameBrush(Action(menu, "sort-task-name").Background, Ui.Res("AccentBrush")),
+                "Sort fills the chosen named icon");
+            await Close(menu);
+            menu = await Open(Require<Button>(view, "workspace-filter"), "filter-icon-panel");
+            Choose(Action(menu, "filter-due-dated"));
+            await Close(menu);
+            menu = await Open(Require<Button>(view, "workspace-filter"), "filter-icon-panel");
+            Check(Action(menu, "filter-due-dated").IsChecked && Action(menu, "filter-due-dated").Tag as string == "round6-chip"
+                && SameBrush(Action(menu, "filter-due-dated").Background, Ui.Res("AccentBrush")),
+                "Filter fills the chosen named icon");
+            Choose(Action(menu, "filter-clear"));
+            await Close(menu);
+
+            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
+            Choose(Action(menu, "task-action-delete"));
+            await Close(menu);
+            Check(state.Item(task.Id)?.DeletedAt != null && Find<Button>(view, $"edit-task-{task.Id}") == null,
+                "Delete from the icon panel moves the task to the Bin");
+            Click(Require<Button>(view, "message-undo"));
+            await Idle();
+            Check(state.Item(task.Id)?.DeletedAt == null && Find<Button>(view, $"edit-task-{task.Id}") != null,
+                "Undo restores the deleted task");
+            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
+            Choose(Action(menu, "task-action-done"));
+            await Close(menu);
+            Check(DoneFlow.IsPending(DoneFlow.Key(task)) && Find<Button>(view, $"task-menu-{task.Id}") == null
+                && Find<Button>(view, $"task-delete-{task.Id}") == null,
+                "Moving to Done gives Undo the row and removes its action icons");
+            Click(Require<Button>(view, $"done-undo-item-{task.Id}"));
+            await Idle();
+            Check(!state.Item(task.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(task)), "countdown Undo keeps the task Active");
+
+            main.Go(main.SettingsTab);
+            await Idle();
+            Require<RadioButton>(main, "settings-action-icons-on_hover").IsChecked = true;
+            Check(state.Settings.ActionIcons == ActionIconModes.OnHover, "the row-hover choice is saved from Appearance");
+            main.Go(main.TasksTab);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            view.OpenTaskList(list.Id);
+            await Idle();
+            card = Require<Border>(view, $"task-card-{task.Id}");
+            row = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            Require<TextBox>(view, "workspace-search").Focus();
+            await Idle();
+            Check(row.Opacity == (card.IsMouseOver ? 1 : 0) && row.IsHitTestVisible == card.IsMouseOver,
+                "point-at-row mode hides actions when pointer and keyboard focus are away");
+            var more = Require<Button>(view, $"task-menu-{task.Id}");
+            Check(more.Focusable && more.IsTabStop && more.Visibility == Visibility.Visible,
+                "hidden action icons retain their keyboard tab stops");
+            more.Focus();
+            await Idle();
+            Check(card.IsKeyboardFocusWithin && row.Opacity == 1 && row.IsHitTestVisible,
+                "keyboard focus reveals the task icons");
+            capture(main, "r6-fluent-colourful-icons");
+            view.ShowTaskLists();
+            Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
+            await Idle();
+            var listMore = Require<Button>(view, $"task-list-menu-{list.Id}");
+            var listCard = Ancestors(listMore).OfType<Border>().First();
+            Require<TextBox>(view, "workspace-search").Focus();
+            await Idle();
+            Check(listMore.Opacity == (listCard.IsMouseOver ? 1 : 0), "point-at-row mode also applies to list cards");
+            listMore.Focus();
+            await Idle();
+            Check(listMore.Opacity == 1 && listMore.IsHitTestVisible && listMore.IsTabStop,
+                "keyboard focus reveals the list-card action");
+
+            foreach (var design in new[] { Designs.Board, Designs.Command, Designs.Hub })
+            {
+                ItemsView.CommandView = ItemsView.AllView;
+                main.ChooseDesign(design);
+                main.Go(main.TasksTab);
+                await Idle();
+                view = (ItemsView)main.Page.Content;
+                view.OpenTaskList(list.Id);
+                await Idle();
+                more = Require<Button>(view, $"task-menu-{task.Id}");
+                Check(more.Opacity == 1 && Ancestors(Require<Button>(view, $"edit-task-{task.Id}")).OfType<FrameworkElement>().Any(e => e.ContextMenu != null),
+                    design + " keeps its visible actions and right-click task menu");
+                Check(ItemsView.ItemMenu(task).Tag as string != "round6-icon-panel"
+                    && ItemsView.ListMenu(list, list.Id).Tag as string != "round6-icon-panel",
+                    design + " keeps its existing text menus");
+                main.Go(main.SettingsTab);
+                await Idle();
+                Check(Find<FrameworkElement>(main, "settings-action-icons") == null, design + " Appearance remains unchanged");
+            }
+        }
+        finally
+        {
+            if (WorkspaceUi.ActiveMenu is { } menu) menu.IsOpen = false;
+            DoneFlow.CancelAll();
+            state.UpdateSettings(s => s with { ActionIcons = oldIcons, Phone = oldPhone });
+            ItemsView.ResetSortAndFilter();
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.TasksTab);
+            await Idle();
+        }
+    }
+
     private static async Task<bool> Until(Func<bool> condition, int timeoutMs)
     {
         var until = Environment.TickCount64 + timeoutMs;
@@ -505,6 +1052,18 @@ internal static class TaskWorkspaceSmoke
     private static T Require<T>(DependencyObject root, string id) where T : FrameworkElement =>
         Descendants(root).OfType<T>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id)
         ?? throw new InvalidOperationException($"R1 control not found: {id}");
+    private static T? Find<T>(DependencyObject root, string id) where T : FrameworkElement =>
+        Descendants(root).OfType<T>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
+    /// <summary>True when <paramref name="b"/> lies inside the nearest row panel around <paramref name="a"/> (rows end at the page's scroll area).</summary>
+    private static bool SameRow<TPanel>(DependencyObject a, DependencyObject b) where TPanel : Panel
+    {
+        var row = Ancestors(a).TakeWhile(x => x is not ScrollViewer).OfType<TPanel>().FirstOrDefault();
+        return row != null && Ancestors(b).Contains(row);
+    }
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject node)
+    {
+        for (var x = VisualTreeHelper.GetParent(node); x != null; x = VisualTreeHelper.GetParent(x)) yield return x;
+    }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         yield return root;

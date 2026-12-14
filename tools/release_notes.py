@@ -58,7 +58,7 @@ def release_text(version, pull_requests, platforms="Windows and Android"):
 def load_release_pulls(sha):
     """Use PR event metadata, or locate the merged PR for a main-branch release."""
     event_file = os.environ.get("GITHUB_EVENT_PATH")
-    event = json.loads(Path(event_file).read_text()) if event_file else {}
+    event = json.loads(Path(event_file).read_text(encoding="utf-8")) if event_file else {}
     pull = event.get("pull_request")
     if pull:
         return [{"number": pull.get("number") or event.get("number"), "body": pull.get("body") or ""}]
@@ -67,8 +67,11 @@ def load_release_pulls(sha):
     # The workflow may have published a version-metadata commit after the PR merge.
     shas.extend(subprocess.check_output(["git", "log", "-n", "15", "--format=%H"], text=True).splitlines())
     for commit in dict.fromkeys(shas):
+        # gh prints UTF-8. Without naming it, Python on the Windows runner decodes the answer as cp1252, stops at
+        # a character such as a closing curly quote in a PR description, and leaves stdout empty (the 2.34.0
+        # release stopped here).
         result = subprocess.run(["gh", "api", f"repos/{repo}/commits/{commit}/pulls"],
-                                text=True, capture_output=True, check=False)
+                                text=True, encoding="utf-8", capture_output=True, check=False)
         if result.returncode != 0:
             continue
         pulls = json.loads(result.stdout)

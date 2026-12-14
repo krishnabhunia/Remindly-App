@@ -89,6 +89,9 @@ public sealed class CallsView : DockPanel, IPage
         name.Margin = new Thickness(0, 0, 8, 0);
         name.VerticalAlignment = VerticalAlignment.Center;
         titleRow.Children.Add(name);
+        // Round 3 (design A): the countdown and its UNDO sit on the same row, beside the name.
+        bool undoOnRow = WorkspaceUi.ButtonsLeft;
+        if (undoOnRow && DoneFlow.Strip(key) is { } chip) titleRow.Children.Add(chip);
         // The phone's Call card details (approved S10) and Card details for Calls (S5).
         var phone = state.Phone;
         var parts = phone.Card(null);
@@ -138,7 +141,7 @@ public sealed class CallsView : DockPanel, IPage
             actions.Children.Insert(0, toggle);
         }
         var body = Ui.Stack(titleRow, metaText);
-        if (DoneFlow.Strip(key) is { } strip) body.Children.Add(strip);
+        if (!undoOnRow && DoneFlow.Strip(key) is { } strip) body.Children.Add(strip);
         return DoneFlow.Track(Ui.Card(Ui.Columns("Auto,*,Auto", check, body, actions), () => CallEditor.OpenFor(c)), key);
     }
 }
