@@ -39,7 +39,7 @@ public sealed class BinPanel : StackPanel
         var restoreAll = WorkspaceUi.Identify(Ui.Btn("Restore all", () =>
         {
             var back = state.RestoreBin(state.BinLists, state.BinItems, state.BinCalls);
-            if (!back.Empty) Main.Snack("Restored everything from the Bin", () => state.ReturnToBin(back));
+            if (!back.Empty) Main.Snack("Restored everything from the Bin", () => Undo(back));
         }), "bin-restore-all", "Restore all");
         var empty = WorkspaceUi.Identify(Ui.Btn("Empty Bin…", () =>
         {
@@ -64,20 +64,21 @@ public sealed class BinPanel : StackPanel
         Children.Add(WorkspaceUi.Identify(bar, "bin-actions", "Bin actions"));
         if (_page) Children.Add(Messages);
 
-        var rows = new List<Border>();
+        // Each row is built only when it is going to be shown: a long deletion history costs nothing beyond the limit.
+        var rows = new List<Func<Border>>();
         if (TaskBin.Shows(_filter, TaskBin.Lists))
             foreach (var list in lists)
             {
                 var l = list;
                 int inside = TaskBin.DeletedWith(l, state.Data.Items).Count;
-                rows.Add(Row("list", l.Id, Glyphs.Tasks, l.Name, TaskBin.ListKind(inside), "Task list", l.DeletedAt!.Value, now,
+                rows.Add(() => Row("list", l.Id, Glyphs.Tasks, l.Name, TaskBin.ListKind(inside), "Task list", l.DeletedAt!.Value, now,
                     () =>
                     {
                         var back = state.RestoreBin(new[] { l }, Array.Empty<Item>(), Array.Empty<CallReminder>());
                         if (back.Empty) return;
                         var name = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(x => x.Id == l.Id)?.Name ?? l.Name;
                         Main.Snack(inside == 0 ? $"Restored \"{name}\"" : $"Restored \"{name}\" with {(inside == 1 ? "1 task" : inside + " tasks")}",
-                            () => state.ReturnToBin(back));
+                            () => Undo(back));
                     },
                     () =>
                     {
@@ -90,12 +91,12 @@ public sealed class BinPanel : StackPanel
         {
             var i = item;
             if (!TaskBin.Shows(_filter, i.Tab == Tab.TASKS ? TaskBin.Tasks : TaskBin.Other)) continue;
-            rows.Add(Row("item", i.Id, i.Tab switch { Tab.LEARN => Glyphs.Learn, Tab.SHOP => Glyphs.Cart, _ => Glyphs.Check },
+            rows.Add(() => Row("item", i.Id, i.Tab switch { Tab.LEARN => Glyphs.Learn, Tab.SHOP => Glyphs.Cart, _ => Glyphs.Check },
                 i.Title, TaskBin.ItemKind(i.Tab), From(i, state), i.DeletedAt!.Value, now,
                 () =>
                 {
                     var back = state.RestoreBin(Array.Empty<TaskList>(), new[] { i }, Array.Empty<CallReminder>());
-                    if (!back.Empty) Main.Snack($"Restored \"{i.Title}\"", () => state.ReturnToBin(back));
+                    if (!back.Empty) Main.Snack($"Restored \"{i.Title}\"", () => Undo(back));
                 },
                 () => { if (Ui.Confirm($"Delete \"{i.Title}\" for good? This cannot be undone.")) state.DeleteForever(i); }));
         }
@@ -103,20 +104,28 @@ public sealed class BinPanel : StackPanel
             foreach (var call in calls)
             {
                 var c = call;
-                rows.Add(Row("call", c.Id, Glyphs.Phone, c.Display, "Call-back", "Calls", c.DeletedAt!.Value, now,
+                rows.Add(() => Row("call", c.Id, Glyphs.Phone, c.Display, "Call-back", "Calls", c.DeletedAt!.Value, now,
                     () =>
                     {
                         var back = state.RestoreBin(Array.Empty<TaskList>(), Array.Empty<Item>(), new[] { c });
-                        if (!back.Empty) Main.Snack($"Restored the call-back for {c.Display}", () => state.ReturnToBin(back));
+                        if (!back.Empty) Main.Snack($"Restored the call-back for {c.Display}", () => Undo(back));
                     },
                     () => { if (Ui.Confirm($"Delete the call-back for {c.Display} for good? This cannot be undone.")) state.DeleteCallForever(c); }));
             }
-        foreach (var row in rows.Take(MaxRows)) Children.Add(row);
+        foreach (var row in rows.Take(MaxRows)) Children.Add(row());
         if (rows.Count > MaxRows) Children.Add(Ui.Sub($"…and {rows.Count - MaxRows} more. Restore or delete some to see the rest."));
         if (rows.Count == 0)
             Children.Add(WorkspaceUi.Identify(total == 0
                 ? Ui.EmptyState("The Bin is empty", "Deleted lists and tasks appear here for 30 days.")
                 : Ui.EmptyState("Nothing of this kind in the Bin", "Choose All to see everything."), "bin-empty-state", "Bin is empty"));
+    }
+
+    /// <summary>Undo of a Restore. A record that changed again meanwhile is not touched, and the message says so.</summary>
+    private static void Undo(AppState.BinRestore back)
+    {
+        int skipped = AppState.Current.ReturnToBin(back);
+        if (skipped > 0) Main.Snack(skipped == 1 ? "One record changed again; Undo left it as it is."
+            : $"{skipped} records changed again; Undo left them as they are.");
     }
 
     private static string From(Item item, AppState state)

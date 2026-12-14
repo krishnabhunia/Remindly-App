@@ -215,6 +215,11 @@ public sealed class AppState
     public sealed record BinRestore(List<TaskList> Lists, List<Item> Items, List<CallReminder> Calls, int Rows)
     {
         public bool Empty => Lists.Count == 0 && Items.Count == 0 && Calls.Count == 0;
+
+        /// <summary>The version each record had right after the restore. Undo leaves a record alone once it changed again.</summary>
+        public Dictionary<long, long> ListStamps { get; init; } = new();
+        public Dictionary<long, long> ItemStamps { get; init; } = new();
+        public Dictionary<long, long> CallStamps { get; init; } = new();
     }
 
     /// <summary>Brings Bin records back into use: lists with the tasks deleted with them, single records and call-backs.</summary>
@@ -240,26 +245,51 @@ public sealed class AppState
             Data.Calls = (Data.Calls ?? new()).Select(c => callIds.Contains(c.Id)
                 ? c with { DeletedAt = null, UpdatedAt = CloudWire.NextStamp(now, c.UpdatedAt) } : c).ToList();
         UpsertMany(back);   // commits everything above with it
-        return new BinRestore(wasLists, wasItems, wasCalls, rows);
+        var listIds = wasLists.Select(l => l.Id).ToHashSet();
+        var itemIds = wasItems.Select(i => i.Id).ToHashSet();
+        return new BinRestore(wasLists, wasItems, wasCalls, rows)
+        {
+            ListStamps = Data.Settings.TaskLists.Where(l => listIds.Contains(l.Id)).ToDictionary(l => l.Id, l => l.UpdatedAt),
+            ItemStamps = Data.Items.Where(i => itemIds.Contains(i.Id)).ToDictionary(i => i.Id, i => i.UpdatedAt),
+            CallStamps = (Data.Calls ?? new()).Where(c => callIds.Contains(c.Id)).ToDictionary(c => c.Id, c => c.UpdatedAt),
+        };
     }
 
-    /// <summary>Undo of a Restore: the same records return to the Bin with the day they were first deleted.</summary>
-    public void ReturnToBin(BinRestore restore)
+    /// <summary>
+    /// Undo of a Restore: the same records return to the Bin with the day they were first deleted. A record that
+    /// changed again since the restore (edited or moved here or on the phone) is left as it is, so Undo never
+    /// overwrites newer work. Returns how many records were left alone.
+    /// </summary>
+    public int ReturnToBin(BinRestore restore)
     {
         var now = Now;
+        int skipped = 0;
         foreach (var was in restore.Lists)
         {
             var current = Data.Settings.TaskLists.FirstOrDefault(l => l.Id == was.Id);
-            if (current == null || current.DeletedAt != null) continue;
+            if (current == null || current.DeletedAt != null || !restore.ListStamps.TryGetValue(was.Id, out var at) || current.UpdatedAt != at)
+            { skipped++; continue; }
             var again = current with { Name = was.Name, DeletedAt = was.DeletedAt, UpdatedAt = CloudWire.NextStamp(now, current.UpdatedAt) };
             Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { again }) });
         }
         var callWas = restore.Calls.ToDictionary(c => c.Id);
         if (callWas.Count > 0)
-            Data.Calls = (Data.Calls ?? new()).Select(c => callWas.TryGetValue(c.Id, out var was) && c.DeletedAt == null
+        {
+            bool Untouched(CallReminder c) => c.DeletedAt == null && restore.CallStamps.TryGetValue(c.Id, out var at) && c.UpdatedAt == at;
+            var calls = Data.Calls ?? new();
+            skipped += callWas.Keys.Count(id => calls.FirstOrDefault(c => c.Id == id) is not { } c || !Untouched(c));
+            Data.Calls = calls.Select(c => callWas.TryGetValue(c.Id, out var was) && Untouched(c)
                 ? c with { DeletedAt = was.DeletedAt, UpdatedAt = CloudWire.NextStamp(now, c.UpdatedAt) } : c).ToList();
-        UpsertMany(restore.Items.Select(was => Item(was.Id) is { DeletedAt: null } current
-            ? current with { DeletedAt = was.DeletedAt, ListId = was.ListId, Group = was.Group } : null).Where(i => i != null).Select(i => i!).ToList());
+        }
+        var back = new List<Item>();
+        foreach (var was in restore.Items)
+        {
+            if (Item(was.Id) is { DeletedAt: null } current && restore.ItemStamps.TryGetValue(was.Id, out var at) && current.UpdatedAt == at)
+                back.Add(current with { DeletedAt = was.DeletedAt, ListId = was.ListId, Group = was.Group });
+            else skipped++;
+        }
+        UpsertMany(back);   // commits the lists and call-backs above with it
+        return skipped;
     }
 
     /// <summary>Removes a deleted list from this PC's Bin for good, with the tasks deleted with it.</summary>

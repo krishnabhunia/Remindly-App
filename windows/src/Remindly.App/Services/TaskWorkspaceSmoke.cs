@@ -505,6 +505,18 @@ internal static class TaskWorkspaceSmoke
             Click(Require<Button>(page, "message-undo"));
             await Idle();
             check(state.Item(loose.Id) is { DeletedAt: not null } && Shown($"bin-row-item-{loose.Id}"), p + "Undo puts it back in the Bin");
+            // A task edited after Restore (here or on the phone) is newer work: Undo must leave it alone.
+            Click(Require<Button>(main, $"bin-restore-item-{loose.Id}"));
+            await Idle();
+            state.Upsert(state.Item(loose.Id)! with { Title = "R5 loose task, edited" });
+            await Idle();
+            Click(Require<Button>(page, "message-undo"));
+            await Idle();
+            check(state.Item(loose.Id) is { DeletedAt: null, Title: "R5 loose task, edited" } && !Shown($"bin-row-item-{loose.Id}")
+                    && Find<TextBlock>(page, "message-text") is { IsVisible: true } left && left.Text.Contains("changed again"),
+                p + "Undo leaves a task that changed after Restore as it is, and says so");
+            state.SoftDelete(new[] { state.Item(loose.Id)! });
+            await Idle();
             Click(Require<Button>(main, $"bin-forever-item-{loose.Id}"));
             await Idle();
             check(state.BinItems.All(i => i.Id != loose.Id) && !Shown($"bin-row-item-{loose.Id}"), p + "Delete forever removes a task from the Bin");
