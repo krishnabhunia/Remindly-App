@@ -257,7 +257,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         body.Children.Add(ItemActions(item));
         var card = Ui.Card(body);
         card.CornerRadius = new CornerRadius(12); card.Padding = new Thickness(12, 10, 12, 10); card.Margin = new Thickness(0, 0, 0, 8);
-        card.ContextMenu = ItemMenu(item); card.ToolTip = "Click the name to edit · checkbox changes completion";
+        if (!WorkspaceUi.ButtonsLeft) card.ContextMenu = ItemMenu(item);
+        card.ToolTip = "Click the name to edit · checkbox changes completion";
         return DoneFlow.Track(card, DoneFlow.Key(item));
     }
 
@@ -315,7 +316,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         var row = new Border { MinHeight = 48, Background = Brushes.Transparent, BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Child = grid, ToolTip = item.Notes.Length > 0 ? item.Notes : null };
         row.MouseEnter += (_, _) => row.Background = Ui.Res("HoverBrush");
         row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-        row.ContextMenu = ItemMenu(item);
+        if (!WorkspaceUi.ButtonsLeft) row.ContextMenu = ItemMenu(item);
         return DoneFlow.Track(row, DoneFlow.Key(item));
     }
     private static Border Outline(string text) => new()
@@ -359,7 +360,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         return DoneFlow.Track(new Border
         {
             BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(4, 12, 4, 12),
-            Margin = new Thickness(0, 10, 0, 0), Child = grid, Background = Brushes.Transparent, ContextMenu = ItemMenu(item),
+            Margin = new Thickness(0, 10, 0, 0), Child = grid, Background = Brushes.Transparent,
+            ContextMenu = WorkspaceUi.ButtonsLeft ? null : ItemMenu(item),
         }, DoneFlow.Key(item));
     }
 
@@ -389,15 +391,16 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     /// <summary>Round 3 (design A): Snooze, Delete and ⋯ beside the name. None while the countdown runs — Undo is there instead.</summary>
     private static StackPanel RowActions(Item item)
     {
-        var row = Ui.Row();
+        var row = WorkspaceUi.Identify(Ui.Row(), $"task-row-actions-{item.Id}", "Task actions");
         row.Margin = new Thickness(2, 0, 8, 0);
         int minutes = AppState.Current.Phone.SnoozeMinutes;
+        bool round = item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft;
         foreach (var action in TaskWorkspaceRules.RowActions(item.Done, item.DueAt != null, DoneFlow.IsBusy(DoneFlow.Key(item))))
             row.Children.Add(action switch
             {
-                TaskWorkspaceRules.RowSnooze => WorkspaceUi.RowIcon($"task-snooze-{item.Id}", $"Snooze {minutes} min: {item.Title}", Glyphs.Snooze, () => Snooze(item)),
-                TaskWorkspaceRules.RowDelete => WorkspaceUi.RowIcon($"task-delete-{item.Id}", $"Delete (to the Bin for 30 days): {item.Title}", Glyphs.Delete, () => Delete(item)),
-                _ => WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item)),
+                TaskWorkspaceRules.RowSnooze => WorkspaceUi.RowIcon($"task-snooze-{item.Id}", $"Snooze {minutes} min: {item.Title}", Glyphs.Snooze, () => Snooze(item), "indigo", round),
+                TaskWorkspaceRules.RowDelete => WorkspaceUi.RowIcon($"task-delete-{item.Id}", $"Delete (to the Bin for 30 days): {item.Title}", Glyphs.Delete, () => Delete(item), "red", round),
+                _ => WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item), round),
             });
         return row;
     }
@@ -405,7 +408,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     {
         var edit = WorkspaceUi.Action($"task-pencil-{item.Id}", "Edit task " + item.Title, "✎", () => EditLatest(item));
         edit.MinWidth = 32;
-        var more = WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item));
+        var more = WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item),
+            round: item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft);
         return Ui.Row(edit, more);
     }
     /// <summary>
@@ -466,9 +470,50 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         AppState.Current.SoftDelete(new[] { current });
         App.Current.Main.Snack("Moved to the Bin", () => AppState.Current.Upsert(current));
     }
-    private static ContextMenu ItemMenu(Item item)
+    internal static ContextMenu ItemMenu(Item item)
     {
         var state = AppState.Current;
+        if (WorkspaceUi.ButtonsLeft && item.Tab == Tab.TASKS)
+        {
+            var panel = WorkspaceUi.RoundMenu("task-action-panel");
+            var current = state.Item(item.Id) ?? item;
+            if (current.DeletedAt != null) return panel;
+            foreach (var code in TaskWorkspaceRules.TaskMenuActions(current.Done, current.DueAt != null,
+                !string.IsNullOrWhiteSpace(current.Url), DoneFlow.IsBusy(DoneFlow.Key(current))))
+            {
+                var (name, glyph, tone) = code switch
+                {
+                    TaskWorkspaceRules.MenuDone => ("Done", Glyphs.Check, "green"),
+                    TaskWorkspaceRules.MenuActive => ("Back to Active", Glyphs.Back, "green"),
+                    TaskWorkspaceRules.RowSnooze => ($"Snooze {state.Phone.SnoozeMinutes} min", Glyphs.Snooze, "indigo"),
+                    TaskWorkspaceRules.MenuToday => ("Move to today", Glyphs.Calendar, "orange"),
+                    TaskWorkspaceRules.MenuLink => ("Open link", Glyphs.Link, "sky"),
+                    _ => ("Delete (to the Bin)…", Glyphs.Delete, "red"),
+                };
+                panel.Items.Add(WorkspaceUi.MenuIconAction("task-action-" + code.ToLowerInvariant(), name, glyph, tone,
+                    () =>
+                    {
+                        var latest = state.Item(item.Id);
+                        if (latest == null || latest.DeletedAt != null || DoneFlow.IsBusy(DoneFlow.Key(latest))) return;
+                        switch (code)
+                        {
+                            case TaskWorkspaceRules.MenuDone: Toggle(latest, true); break;
+                            case TaskWorkspaceRules.MenuActive: Toggle(latest, false); break;
+                            case TaskWorkspaceRules.RowSnooze: if (!latest.Done && latest.DueAt != null) Snooze(latest); break;
+                            case TaskWorkspaceRules.MenuToday:
+                                if (latest.Done) break;
+                                state.Upsert(DesktopViews.MoveToTodayAt(latest, state.Now, state.Phone.DueMinuteOfDay));
+                                App.Current.Main.Snack("Moved to today", () => state.Upsert(latest));
+                                break;
+                            case TaskWorkspaceRules.MenuLink:
+                                if (!string.IsNullOrWhiteSpace(latest.Url)) InstallInfo.OpenUrl(latest.Url);
+                                break;
+                            case TaskWorkspaceRules.RowDelete: Delete(latest); break;
+                        }
+                    }, separated: code == TaskWorkspaceRules.RowDelete));
+            }
+            return panel;
+        }
         var menu = new ContextMenu();
         void Add(string header, Action action) { var entry = new MenuItem { Header = header }; entry.Click += (_, e) => { e.Handled = true; action(); }; menu.Items.Add(entry); }
         // Round 3 (design A): the name is the way to edit, so the menu has no Edit line.
@@ -524,13 +569,16 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     {
         var state = AppState.Current;
         bool left = WorkspaceUi.ButtonsLeft;
+        bool round = left && item.Tab == Tab.TASKS;
+        StackPanel? rowActions = null;
         var titleRow = new WrapPanel();
         titleRow.Children.Add(TitleButton(item, 15));
         if (left)
         {
             // Round 3: Undo and the row's actions sit on the same row, beside the name.
             if (DoneFlow.Strip(DoneFlow.Key(item)) is { } chip) titleRow.Children.Add(chip);
-            titleRow.Children.Add(RowActions(item));
+            rowActions = RowActions(item);
+            titleRow.Children.Add(rowActions);
         }
         foreach (var tag in TagList(item, now)) titleRow.Children.Add(tag);
         var mid = Ui.Stack(titleRow);
@@ -553,7 +601,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             if (item.Progress > 0) meta.Add($"{item.Progress}%");
             if (item.HoursSpent > 0) meta.Add($"{item.HoursSpent:0.#} h");
         }
-        if (item.Tab == Tab.TASKS && AddedText(item, now) is { Length: > 0 } addedOn) meta.Add(addedOn);
+        if (!round && item.Tab == Tab.TASKS && AddedText(item, now) is { Length: > 0 } addedOn) meta.Add(addedOn);
         if (!string.IsNullOrWhiteSpace(item.Notes)) meta.Add(item.Notes.Trim().Replace('\n', ' '));
         if (meta.Count > 0)
         {
@@ -561,6 +609,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             if (!item.Done && item.DueAt is long d && d < now && item.Tab != Tab.SHOP) text.Foreground = Ui.Res("DangerBrush");
             mid.Children.Add(text);
         }
+        if (round && AddedText(item, now) is { Length: > 0 } added)
+            mid.Children.Add(WorkspaceUi.Identify(Ui.Text(added, 12.5, color: Ui.Res("SuccessBrush")),
+                $"task-added-{item.Id}", added));
         if (item.Tab == Tab.LEARN && item.Progress > 0) mid.Children.Add(new ProgressBar
         {
             Value = item.Progress, Maximum = 100, Height = 4, Margin = new Thickness(0, 5, 0, 0), Foreground = Ui.Res("AccentBrush"),
@@ -569,7 +620,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         if (!left && DoneFlow.Strip(DoneFlow.Key(item)) is { } strip) mid.Children.Add(strip);
         var card = left ? Ui.Card(Ui.Columns("Auto,*", CompletionCheck(item), mid))
             : Ui.Card(Ui.Columns("Auto,*,Auto", CompletionCheck(item), mid, ItemActions(item)));
-        card.ContextMenu = ItemMenu(item);
+        WorkspaceUi.Identify(card, $"task-card-{item.Id}", item.Title);
+        if (!round) card.ContextMenu = ItemMenu(item);
+        if (round && rowActions != null) WorkspaceUi.WatchActionVisibility(card, rowActions);
         if (item.Personal) card.BorderBrush = Ui.Res("AccentSoftBrush");
         return DoneFlow.Track(card, DoneFlow.Key(item));
     }

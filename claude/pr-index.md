@@ -4,7 +4,7 @@ Read this file and the current remote version before editing; append or update o
 
 | PR | Title | Branch | Issue | Status | Scope / ownership |
 |---|---|---|---|---|---|
-| Pending creation | ChatGPT-Remindly-Round-6-Colourful-Action-Icons | `chatgpt-round6-colourful-action-icons` | [#66](https://github.com/krishnabhunia/Remindly-App/issues/66) | Draft preparation | Windows Design A only; minor release after 2.34.0. Single owner of Round 6 approved 14 Dec 2026. The earlier “Remindly task list feature” queue must not implement Round 6 again. |
+| [#67](https://github.com/krishnabhunia/Remindly-App/pull/67) | ChatGPT-Remindly-Round-6-Colourful-Action-Icons | `chatgpt-round6-colourful-action-icons` | [#66](https://github.com/krishnabhunia/Remindly-App/issues/66) | See live PR; Draft first, Ready only after every check is green; never merge | Windows Design A only; target 2.35.0 minor release. Single owner of Round 6 approved 14 Dec 2026. The earlier “Remindly task list feature” queue must not implement Round 6 again. |
 
 ## Separate design review
 

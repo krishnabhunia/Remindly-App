@@ -4,6 +4,28 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.35.0 — Colourful action icons (14-Dec-2026)
+
+Round 6, approved 14 December 2026, for Windows Design A (Fluent).
+
+### Added
+- **Action icons** in Settings → Appearance: **Always shown** is the default. **When you point at a row**
+  reveals actions on pointer hover and keyboard focus, including Tab. This preference stays on this PC.
+
+### Changed
+- **List actions:** the card's ⋯ and the ⋯ beside an open list's name show left-aligned round icons:
+  blue Share, teal Copy, amber Pin/Unpin, violet Reset now for Recursive lists, then red Delete with a gap.
+  Today's Pending and Unsorted offer Share and Copy only.
+- **Task actions:** ⋯ opens green Done/Back to Active, indigo Snooze, orange Move to today, sky Open link,
+  then red Delete. Actions keep their existing availability rules; Delete still moves to the Bin with Undo.
+- **Share:** six named coloured icons in a panel. **Sort and Filter:** named icon chips with the selected
+  option filled. Tooltips, accessible names and keyboard focus identify icon-only actions.
+- **Task cards:** Added metadata is green. The name still opens the editor, and Undo takes the row while
+  Moving to Done counts down. Right-click does not open a task or task-list-card menu in Fluent.
+
+Designs B, C and D keep their existing menus. Android, stored task dates, list membership and sync are
+unchanged. Today's Pending date-only display and removal of Task Unsorted remain separate design proposals.
+
 ## 2.34.0 — Search lists and tasks, Sort and Filter (13-Dec-2026)
 
 Design A (Fluent). Designs B, C and D keep their search and their A–Z / Recent box until their own drawings are approved.
