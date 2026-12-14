@@ -18,13 +18,12 @@ internal sealed record TaskShareSource(string Name, List<Item> Items, int Hidden
         return new(name, ordered, TaskShare.Hidden(all));
     }
 
-    /// <summary>A task list by id (0 = Unsorted), for the Lists page where the list is not open.</summary>
+    /// <summary>A task list by id, for the Lists page where the list is not open.</summary>
     public static TaskShareSource ForList(long listId)
     {
         var state = AppState.Current;
         var lists = state.Settings.TaskLists;
-        var name = listId == TaskLists.UnsortedId ? "Unsorted"
-            : TaskLists.Live(lists).FirstOrDefault(l => l.Id == listId)?.Name ?? "List";
+        var name = TaskLists.Live(lists).FirstOrDefault(l => l.Id == listId)?.Name ?? "List";
         return From(name, TaskLists.Members(state.Data.Items, listId, lists), Tab.TASKS, insideTaskList: true);
     }
 

@@ -62,7 +62,9 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "inside list cannot create a list");
                 Check(Require<Button>(view, "crumb-lists").IsVisible, "Lists breadcrumb is visible");
                 Check(Require<Button>(view, "task-back").IsVisible, "Back is visible");
-                Check(Require<Button>(view, "current-list-menu").IsVisible, "list ⋯ menu is visible inside the list");
+                // 2.36: design A shows the list's actions as icons beside its name; B, C and D keep the ⋯ menu.
+                Check(Designs.ButtonsLeft(design.Code) ? Require<StackPanel>(view, "current-list-icons").IsVisible && Find<Button>(view, "current-list-menu") == null
+                    : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are visible inside the list");
                 Check(Require<RadioButton>(view, "filter-active").IsChecked == true, "Active initially selected");
                 Click(Require<Button>(view, $"edit-task-{item.Id}"));
                 await Idle();
@@ -101,8 +103,13 @@ internal static class TaskWorkspaceSmoke
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Today's Pending when no list is chosen");
-                Require<ComboBox>(view, "quick-task-list").SelectedIndex = 1; // explicit Unsorted
-                Check(Require<Button>(view, "quick-task-add").IsEnabled, "explicit Unsorted is allowed");
+                // 2.36: there is no Unsorted choice; the first entry is Today's Pending and the rest are the lists.
+                var destinations = Require<ComboBox>(view, "quick-task-list");
+                Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted")) && destinations.Items.Count >= 2,
+                    "the destination box offers Today's Pending and the lists, with no Unsorted");
+                destinations.SelectedIndex = 1; // an explicit list
+                Check(Require<Button>(view, "quick-task-add").IsEnabled, "an explicit list is allowed");
+                destinations.SelectedIndex = 0;
                 quick.Clear();
                 search.Text = "R1 Verify";
                 await Idle();
@@ -160,11 +167,12 @@ internal static class TaskWorkspaceSmoke
                 Check(!view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<TextBox>(view, "workspace-search"))
                     && view.CurrentLocation.IsInsideList,
                     "Esc in the search box stays in the list");
-                Check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<Button>(view, "current-list-menu")),
+                Check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<Button>(view, "task-back")),
                     "workspace handles Esc");
                 await Idle();
                 Check(!view.CurrentLocation.IsInsideList, "Esc goes back from a list");
-                Check(!Require<Button>(view, "current-list-menu").IsVisible, "list ⋯ menu hidden outside a list");
+                Check(Designs.ButtonsLeft(design.Code) ? !Require<StackPanel>(view, "current-list-icons").IsVisible
+                    : !Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are hidden outside a list");
 
                 view.ShowAllTasks();
                 await Idle();
@@ -482,7 +490,7 @@ internal static class TaskWorkspaceSmoke
             Choose(view.FilterMenu(), "filter-type-recursive");
             await Idle();
             check(Find<Button>(view, $"open-task-list-{list.Id}") == null && Text(filter).StartsWith("Filter · 1 on") && Find<Button>(view, "open-task-list-0") == null,
-                p + "Recursive lists only hides the normal lists and Unsorted");
+                p + "Recursive lists only hides the normal lists; there is no Unsorted card");
             Choose(view.FilterMenu(), "filter-type-normal");
             await Idle();
             check(Find<Button>(view, $"open-task-list-{list.Id}") != null, p + "Normal lists shows the normal lists");
@@ -533,7 +541,8 @@ internal static class TaskWorkspaceSmoke
             }
             if (listName != null)
             {
-                check(SameRow<WrapPanel>(listName, Require<Button>(view, $"task-list-menu-{list.Id}")), p + "⋯ sits beside the list's name");
+                check(SameRow<WrapPanel>(listName, Require<Button>(view, $"list-share-{list.Id}")) && Find<Button>(view, $"task-list-menu-{list.Id}") == null,
+                    p + "the list's action icons sit beside its name, with no ⋯");
                 Click(listName);
                 await Idle();
                 check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1 && view.CurrentLocation.IsOverview,
@@ -564,7 +573,7 @@ internal static class TaskWorkspaceSmoke
             if (left && bar != null)
             {
                 var title = Require<Button>(view, "edit-current-list-name");
-                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-menu")), p + "⋯ sits beside the open list's name");
+                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-share")), p + "the action icons sit beside the open list's name");
                 Click(title);
                 await Idle();
                 check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, p + "one click on the open list's name opens its editor");
@@ -585,8 +594,9 @@ internal static class TaskWorkspaceSmoke
             check((delete != null) == left, p + (left ? "Delete sits on the task's row" : "task rows keep their layout"));
             if (delete != null)
             {
-                check(SameRow<WrapPanel>(taskName, delete) && SameRow<WrapPanel>(taskName, Require<Button>(view, $"task-menu-{item.Id}")),
-                    p + "Delete and ⋯ sit beside the task's name");
+                check(SameRow<WrapPanel>(taskName, delete) && SameRow<WrapPanel>(taskName, Require<Button>(view, $"task-done-{item.Id}"))
+                    && Find<Button>(view, $"task-menu-{item.Id}") == null,
+                    p + "Done and Delete sit beside the task's name as icons, with no ⋯");
                 check(Find<Button>(view, $"task-pencil-{item.Id}") == null, p + "no separate pencil at the far end of the row");
                 Click(taskName);
                 await Idle();
@@ -810,8 +820,9 @@ internal static class TaskWorkspaceSmoke
         { ListId = list.Id, Group = list.Name, DueAt = null, Url = null, AlertType = "OFF" };
         var done = state.NewItem(Tab.TASKS, "R6 Done task") with
         { ListId = list.Id, Group = list.Name, Done = true, DoneAt = now, AlertType = "OFF" };
-        var loose = state.NewItem(Tab.TASKS, "R6 Unsorted task") with
-        { ListId = null, Group = null, AlertType = "OFF" };
+        // A task without a list, due two days ago: 2.36 shows it in Today's Pending, reading today's date.
+        var loose = state.NewItem(Tab.TASKS, "R6 Task without a list") with
+        { ListId = null, Group = null, DueAt = now - 2 * 86_400_000L, DueHasTime = true, AlertType = "OFF" };
         state.UpsertMany(new[] { task, undated, done, loose });
         void Check(bool ok, string message) => check(ok, "R6: " + message);
         static List<MenuItem> Actions(ContextMenu menu) => menu.Items.OfType<MenuItem>()
@@ -832,6 +843,20 @@ internal static class TaskWorkspaceSmoke
                         b.CornerRadius.TopLeft >= 12 && SameBrush(b.Background, WorkspaceUi.ActionBrush(tone)))
                     && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(entry)) && entry.ToolTip != null,
                     id + " has its coloured circle, name for accessibility and tooltip");
+            }
+        }
+        // 2.36: the same actions as round buttons on the row itself.
+        void RowIcons(StackPanel row, params (string Id, string Tone)[] expected)
+        {
+            var buttons = row.Children.OfType<Button>().ToList();
+            Check(buttons.Select(AutomationProperties.GetAutomationId).SequenceEqual(expected.Select(e => e.Id)),
+                AutomationProperties.GetAutomationId(row) + " shows its icons on the row in the approved order");
+            foreach (var (id, tone) in expected)
+            {
+                var button = buttons.FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == id);
+                Check(button != null && SameBrush(button.Background, WorkspaceUi.ActionBrush(tone))
+                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)) && button.ToolTip != null,
+                    id + " is a coloured round icon with a name for accessibility and a tooltip");
             }
         }
         async Task<ContextMenu> Open(Button trigger, string id)
@@ -865,40 +890,58 @@ internal static class TaskWorkspaceSmoke
             view.ShowTaskLists();
             Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
             await Idle();
-            var menu = await Open(Require<Button>(view, $"task-list-menu-{list.Id}"), "list-icon-panel");
-            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
-            Check(Action(menu, "list-delete").Margin.Left > Action(menu, "list-pin").Margin.Left,
+            // 2.36 (Round 6, option A as approved): no ⋯ on a list card — its actions are icons beside the name.
+            Icons(ItemsView.ListMenu(list, list.Id), ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
+            var listRow = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            RowIcons(listRow, ($"list-share-{list.Id}", "blue"), ($"list-copy-{list.Id}", "teal"), ($"list-pin-{list.Id}", "amber"), ($"list-delete-{list.Id}", "red"));
+            Check(Find<Button>(view, $"task-list-menu-{list.Id}") == null, "a Fluent list card has no ⋯ button");
+            Check(Require<Button>(view, $"list-delete-{list.Id}").Margin.Left > Require<Button>(view, $"list-pin-{list.Id}").Margin.Left,
                 "Delete is last with a separate gap");
-            Check(Ancestors(Require<Button>(view, $"task-list-menu-{list.Id}")).OfType<FrameworkElement>().All(e => e.ContextMenu == null),
+            Check(listRow.Opacity == 1 && listRow.IsHitTestVisible, "Always shown exposes the list card's icons without pointing at it");
+            Check(Ancestors(listRow).OfType<FrameworkElement>().All(e => e.ContextMenu == null),
                 "right-clicking a Fluent list card has no attached context menu");
-            await Close(menu);
+            Check(Find<Button>(view, "open-task-list-0") == null, "the Lists page has no Unsorted card");
 
             view.OpenTaskList(list.Id);
             await Idle();
-            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
-            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
-            Choose(Action(menu, "list-pin"));
-            await Close(menu);
-            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
+            Check(Find<Button>(view, "current-list-menu") == null, "an open Fluent list has no ⋯ button beside its name");
+            RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"),
+                ("current-list-pin", "amber"), ("current-list-delete", "red"));
+            Click(Require<Button>(view, "current-list-pin"));
+            await Idle();
             Check(state.Settings.TaskLists.First(l => l.Id == list.Id).Pinned
-                && (Action(menu, "list-pin").Header as string)?.StartsWith("Unpin") == true,
-                "Pin changes the next panel's action to Unpin");
-            Choose(Action(menu, "list-pin"));
-            await Close(menu);
+                && AutomationProperties.GetName(Require<Button>(view, "current-list-pin")).StartsWith("Unpin"),
+                "Pin changes the icon's action to Unpin");
+            Click(Require<Button>(view, "current-list-pin"));
+            await Idle();
+            Check(!state.Settings.TaskLists.First(l => l.Id == list.Id).Pinned, "Unpin puts the list back");
             view.OpenTaskList(recurring.Id);
             await Idle();
-            menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
-            Icons(menu, ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-reset", "violet"), ("list-delete", "red"));
-            await Close(menu);
-            foreach (long id in new[] { TaskLists.Pending(state.Settings.TaskLists)!.Id, 0L })
-            {
-                view.OpenTaskList(id);
-                await Idle();
-                menu = await Open(Require<Button>(view, "current-list-menu"), "list-icon-panel");
-                Icons(menu, ("list-share", "blue"), ("list-copy", "teal"));
-                Check(menu.Items.Count == 2, "Today's Pending and Unsorted expose only Share and Copy");
-                await Close(menu);
-            }
+            RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"),
+                ("current-list-pin", "amber"), ("current-list-reset", "violet"), ("current-list-delete", "red"));
+
+            // Today's Pending: Share and Copy only. 2.36: it also shows the task that has no list, every card reads
+            // today's date without a time, and there is no Overdue group and no Move to today in it.
+            long pendingId = TaskLists.Pending(state.Settings.TaskLists)!.Id;
+            view.OpenTaskList(pendingId);
+            await Idle();
+            Choose(Action(view.SortMenu(), "sort-task-due"));   // the day groups, whatever order the phone uses
+            await Idle();
+            RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"));
+            Check(Find<Button>(view, $"edit-task-{loose.Id}") != null && state.Item(loose.Id) is { ListId: null, Group: null },
+                "a task without a list is shown in Today's Pending and is not rewritten");
+            var looseDate = Require<TextBlock>(view, $"task-meta-{loose.Id}");
+            Check(looseDate.Text.StartsWith("Today · ") && !looseDate.Text.Contains(':') && !SameBrush(looseDate.Foreground, Ui.Res("DangerBrush")),
+                "a Today's Pending card reads today's date without a time, even when its stored due date has passed");
+            Check(state.Item(loose.Id)!.DueAt == loose.DueAt, "showing today's date does not change the stored due date");
+            Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith(TaskFind.TodayLabel(state.Now) + " · "))
+                && !Descendants(view).OfType<TextBlock>().Any(t => t.Text.StartsWith("Overdue ·")),
+                "Today's Pending has one Today group and no Overdue group");
+            Check(Find<Button>(view, $"task-done-{loose.Id}") != null && Find<Button>(view, $"task-today-{loose.Id}") == null,
+                "a Today's Pending card has no Move to today icon");
+            view.OpenTaskList(0);
+            await Idle();
+            Check(view.CurrentLocation.ListId == pendingId, "the old Unsorted place opens Today's Pending");
 
             view.OpenTaskList(list.Id);
             await Idle();
@@ -910,25 +953,26 @@ internal static class TaskWorkspaceSmoke
             Check(added.Text.StartsWith("Added ") && SameBrush(added.Foreground, Ui.Res("SuccessBrush")),
                 "the Added date is green");
             Check(row.Opacity == 1 && row.IsHitTestVisible, "Always shown exposes the row's icons without pointing at it");
-            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
-            Icons(menu, ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
+            Check(Find<Button>(view, $"task-menu-{task.Id}") == null, "a Fluent task row has no ⋯ button");
+            Icons(ItemsView.ItemMenu(task), ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
                 ("task-action-link", "sky"), ("task-action-delete", "red"));
-            await Close(menu);
-            menu = await Open(Require<Button>(view, $"task-menu-{undated.Id}"), "task-action-panel");
-            Check(Actions(menu).Select(AutomationProperties.GetAutomationId).SequenceEqual(new[] { "task-action-done", "task-action-today", "task-action-delete" }),
+            RowIcons(row, ($"task-done-{task.Id}", "green"), ($"task-snooze-{task.Id}", "indigo"), ($"task-today-{task.Id}", "orange"),
+                ($"task-link-{task.Id}", "sky"), ($"task-delete-{task.Id}", "red"));
+            Check(Require<Button>(view, $"task-delete-{task.Id}").Margin.Left > Require<Button>(view, $"task-link-{task.Id}").Margin.Left,
+                "Delete is the last task icon, with a separate gap");
+            Check(Require<StackPanel>(view, $"task-row-actions-{undated.Id}").Children.OfType<Button>().Select(AutomationProperties.GetAutomationId)
+                    .SequenceEqual(new[] { $"task-done-{undated.Id}", $"task-today-{undated.Id}", $"task-delete-{undated.Id}" }),
                 "undated tasks without links omit unavailable actions");
-            await Close(menu);
             Require<RadioButton>(view, "filter-done").IsChecked = true;
             await Idle();
-            menu = await Open(Require<Button>(view, $"task-menu-{done.Id}"), "task-action-panel");
-            Check(Actions(menu).First().Header as string == "Back to Active"
-                && Actions(menu).All(m => AutomationProperties.GetAutomationId(m) is not ("task-action-snooze" or "task-action-today")),
+            var doneIcons = Require<StackPanel>(view, $"task-row-actions-{done.Id}").Children.OfType<Button>().ToList();
+            Check(AutomationProperties.GetName(doneIcons.First()) == "Back to Active"
+                && doneIcons.All(b => AutomationProperties.GetAutomationId(b) != $"task-snooze-{done.Id}" && AutomationProperties.GetAutomationId(b) != $"task-today-{done.Id}"),
                 "Done tasks begin with Back to Active and omit scheduling actions");
-            await Close(menu);
             Require<RadioButton>(view, "filter-active").IsChecked = true;
             await Idle();
 
-            menu = await Open(Require<Button>(view, "share-current-list"), "share-icon-panel");
+            var menu = await Open(Require<Button>(view, "share-current-list"), "share-icon-panel");
             Check(Actions(menu).Count == 6 && Actions(menu).All(m => m.Tag as string == "round6-chip" && m.Header is string { Length: > 0 }),
                 "Share opens six coloured icons with names");
             await Close(menu);
@@ -950,19 +994,17 @@ internal static class TaskWorkspaceSmoke
             Choose(Action(menu, "filter-clear"));
             await Close(menu);
 
-            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
-            Choose(Action(menu, "task-action-delete"));
-            await Close(menu);
+            Click(Require<Button>(view, $"task-delete-{task.Id}"));
+            await Idle();
             Check(state.Item(task.Id)?.DeletedAt != null && Find<Button>(view, $"edit-task-{task.Id}") == null,
-                "Delete from the icon panel moves the task to the Bin");
+                "the Delete icon moves the task to the Bin");
             Click(Require<Button>(view, "message-undo"));
             await Idle();
             Check(state.Item(task.Id)?.DeletedAt == null && Find<Button>(view, $"edit-task-{task.Id}") != null,
                 "Undo restores the deleted task");
-            menu = await Open(Require<Button>(view, $"task-menu-{task.Id}"), "task-action-panel");
-            Choose(Action(menu, "task-action-done"));
-            await Close(menu);
-            Check(DoneFlow.IsPending(DoneFlow.Key(task)) && Find<Button>(view, $"task-menu-{task.Id}") == null
+            Click(Require<Button>(view, $"task-done-{task.Id}"));
+            await Idle();
+            Check(DoneFlow.IsPending(DoneFlow.Key(task)) && Find<Button>(view, $"task-done-{task.Id}") == null
                 && Find<Button>(view, $"task-delete-{task.Id}") == null,
                 "Moving to Done gives Undo the row and removes its action icons");
             Click(Require<Button>(view, $"done-undo-item-{task.Id}"));
@@ -984,7 +1026,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(row.Opacity == (card.IsMouseOver ? 1 : 0) && row.IsHitTestVisible == card.IsMouseOver,
                 "point-at-row mode hides actions when pointer and keyboard focus are away");
-            var more = Require<Button>(view, $"task-menu-{task.Id}");
+            var more = Require<Button>(view, $"task-done-{task.Id}");
             Check(more.Focusable && more.IsTabStop && more.Visibility == Visibility.Visible,
                 "hidden action icons retain their keyboard tab stops");
             more.Focus();
@@ -995,15 +1037,16 @@ internal static class TaskWorkspaceSmoke
             view.ShowTaskLists();
             Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
             await Idle();
-            var listMore = Require<Button>(view, $"task-list-menu-{list.Id}");
-            var listCard = Ancestors(listMore).OfType<Border>().First();
+            var listIcons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            var listShare = Require<Button>(view, $"list-share-{list.Id}");
+            var listCard = Ancestors(listIcons).OfType<Border>().First();
             Require<TextBox>(view, "workspace-search").Focus();
             await Idle();
-            Check(listMore.Opacity == (listCard.IsMouseOver ? 1 : 0), "point-at-row mode also applies to list cards");
-            listMore.Focus();
+            Check(listIcons.Opacity == (listCard.IsMouseOver ? 1 : 0), "point-at-row mode also applies to list cards");
+            listShare.Focus();
             await Idle();
-            Check(listMore.Opacity == 1 && listMore.IsHitTestVisible && listMore.IsTabStop,
-                "keyboard focus reveals the list-card action");
+            Check(listIcons.Opacity == 1 && listIcons.IsHitTestVisible && listShare.IsTabStop,
+                "keyboard focus reveals the list-card icons");
 
             foreach (var design in new[] { Designs.Board, Designs.Command, Designs.Hub })
             {

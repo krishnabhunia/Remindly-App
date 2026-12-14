@@ -73,7 +73,7 @@ public sealed class ItemEditor : EditorWindow
         _orig = item; _isNew = isNew; _chooseDestination = chooseDestination;
         var state = AppState.Current;
         EnableUnsavedGuard();
-        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? "Unsorted")));
+        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? TaskLists.PendingName)));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
         _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
@@ -135,13 +135,13 @@ public sealed class ItemEditor : EditorWindow
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
         // No list given: Today's Pending is preselected (approved 12 Dec 2026). It is created when the task is saved.
         var pending = TaskLists.Pending(state.Settings.TaskLists);
-        if (_chooseDestination && pending == null)
-            _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you add the task)"));
-        _taskList.Items.Add(new TaskChoice(null, "Unsorted"));
+        // 2.36: there is no Unsorted choice. A task without a list is shown in Today's Pending, so that is its choice here.
+        if (pending == null)
+            _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you save the task)"));
         foreach (var list in TaskLists.Live(state.Settings.TaskLists).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
             _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name +
                 (TaskListCycle.IsRecursive(list) ? "  ↻ repeats with the list" : "")));
-        long? selected = item.ListId ?? TaskLists.ListIdOf(item, state.Settings.TaskLists);
+        long? selected = item.ListId ?? TaskLists.ListIdOf(item, state.Settings.TaskLists) ?? pending?.Id ?? TaskLists.PendingId;
         if (selected != null && !_taskList.Items.Cast<TaskChoice>().Any(c => c.Id == selected))
             _taskList.Items.Add(new TaskChoice(selected, "List metadata not available — keep existing membership"));
         _taskList.SelectedItem = _chooseDestination
@@ -290,9 +290,13 @@ public sealed class ItemEditor : EditorWindow
         if (_orig.Tab == Tab.TASKS)
         {
             if (_taskList?.SelectedItem is not TaskChoice choice || choice.Placeholder)
-            { ShowWarning("Choose a destination list, or explicitly select Unsorted."); _taskList?.Focus(); return false; }
-            if (_isNew && choice.Id == TaskLists.PendingId && TaskLists.Pending(state.Settings.TaskLists) == null)
+            { ShowWarning("Choose a destination list."); _taskList?.Focus(); return false; }
+            if (choice.Id == TaskLists.PendingId && TaskLists.Pending(state.Settings.TaskLists) == null)
                 state.UpdateSettings(s => TaskLists.EnsurePending(s, state.Now));
+            // A task that has no list and stays in Today's Pending is left as it is: it is shown there by rule (2.36),
+            // so the edit does not rewrite its list.
+            bool staysLoose = !_isNew && TaskLists.ListIdOf(_orig, state.Settings.TaskLists) == null && _orig.ListId == null &&
+                choice.Id == TaskLists.Pending(state.Settings.TaskLists)?.Id;
             var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == choice.Id);
             if (choice.Id != null && list == null)
             {
@@ -301,6 +305,7 @@ public sealed class ItemEditor : EditorWindow
                 { ShowWarning("That list is no longer available. Select another task list."); return false; }
                 draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
             }
+            else if (staysLoose) draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
             else draft = draft with { ListId = list?.Id, Group = list?.Name };
             // In a Recursive list the list is the repeat (2.32): the task's own Repeat is switched off, after asking.
             if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
@@ -343,7 +348,7 @@ public sealed class ItemEditor : EditorWindow
         state.Upsert(draft);
         if (!_isNew && draft.ListId != _orig.ListId)
         {
-            var name = _orig.Tab == Tab.TASKS ? draft.Group ?? "Unsorted" : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
+            var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.PendingName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
             App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
         }
         else App.Current.Main.Snack(_isNew ? $"Added \"{title}\"" : "Saved");

@@ -120,12 +120,14 @@ public static class TaskWorkspaceRules
     /// Round 6 task icons in reading order. Done and Back to Active share the first position; Delete stays last.
     /// A done task has no scheduling actions. While Moving to Done counts down, Undo owns the row and its menu.
     /// </summary>
-    public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false)
+    /// <param name="shownAsToday">2.36: inside Today's Pending every card already reads today, so there is no Move to today.</param>
+    public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false,
+        bool shownAsToday = false)
     {
         if (countingDown) return Array.Empty<string>();
         var actions = new List<string> { done ? MenuActive : MenuDone };
         if (!done && hasDue) actions.Add(RowSnooze);
-        if (!done) actions.Add(MenuToday);
+        if (!done && !shownAsToday) actions.Add(MenuToday);
         if (hasLink) actions.Add(MenuLink);
         actions.Add(RowDelete);
         return actions;

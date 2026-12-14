@@ -120,6 +120,30 @@ public static class TaskFind
         return TaskSortChoices(phoneSort).First(c => c.Code == code).Label;
     }
 
+    /// <summary>"Today · Mon, 14 Dec": the date every card of Today's Pending shows (2.36). No time.</summary>
+    public static string TodayLabel(long now, TimeZoneInfo? zone = null) =>
+        "Today · " + Clock.LocalDate(now, zone).ToString("ddd, dd MMM", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Inside Today's Pending every task counts as today's (2.36, display only — the stored due date is untouched).
+    /// The day groups (Overdue, Today, Tomorrow, later days, No date) become one group "Today · Mon, 14 Dec", in the
+    /// order they had; groups of another sort (priority, name, day added…) are left as they are.
+    /// </summary>
+    public static List<DayGroup<Item>> AsToday(IEnumerable<DayGroup<Item>> groups, long now, TimeZoneInfo? zone = null)
+    {
+        static bool Day(string key) => key is "overdue" or "none" || DateTime.TryParseExact(key, "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+        var result = new List<DayGroup<Item>>();
+        DayGroup<Item>? today = null;
+        foreach (var group in groups)
+        {
+            if (!Day(group.Key)) { result.Add(group); continue; }
+            if (today == null) { today = new DayGroup<Item>("today", TodayLabel(now, zone), new List<Item>()); result.Add(today); }
+            today.Items.AddRange(group.Items);
+        }
+        return result;
+    }
+
     /// <summary>
     /// Tasks in the chosen order. Due date keeps the day groups (Overdue, Today, …); the phone's order keeps its own
     /// groups; Day added (newest first), Priority (Urgent first) and Name (A to Z) are one flat group. Reversed

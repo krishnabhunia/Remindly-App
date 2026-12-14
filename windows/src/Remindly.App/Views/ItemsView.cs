@@ -86,7 +86,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             item = item with { ListId = list.Id, Group = list.Name };
         }
         state.Upsert(item);
-        App.Current.Main.Snack(tab == Tab.TASKS ? $"Added to {item.Group ?? "Unsorted"}" : $"Added to {TabNames.Title(tab)}");
+        App.Current.Main.Snack(tab == Tab.TASKS ? $"Added to {item.Group ?? TaskLists.PendingName}" : $"Added to {TabNames.Title(tab)}");
         return true;
     }
 
@@ -144,11 +144,20 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     }
 
     /// <summary>The phone's sort for this tab (approved S7); the Day Board keeps its day columns.</summary>
-    private List<DayGroup<Item>> Groups(List<Item> shown, long now) => Finding
-        // Design A (round 3, step 4): the Sort button can choose another order on this PC; until then it is the phone's.
-        ? TaskFind.GroupTasks(shown, _taskSort, _taskReversed, _doneView, now, AppState.Current.Phone.Sort(_tab), _tab, CurrentLocation.IsInsideList)
-        : ItemRules.GroupForSort(shown, _doneView, now,
-            AppState.Current.Phone.Sort(_tab), _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
+    private List<DayGroup<Item>> Groups(List<Item> shown, long now)
+    {
+        var groups = Finding
+            // Design A (round 3, step 4): the Sort button can choose another order on this PC; until then it is the phone's.
+            ? TaskFind.GroupTasks(shown, _taskSort, _taskReversed, _doneView, now, AppState.Current.Phone.Sort(_tab), _tab, CurrentLocation.IsInsideList)
+            : ItemRules.GroupForSort(shown, _doneView, now,
+                AppState.Current.Phone.Sort(_tab), _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
+        // 2.36: inside Today's Pending the Active tasks are all today's — one group, no Overdue.
+        return InPendingList && !_doneView ? TaskFind.AsToday(groups, now) : groups;
+    }
+
+    /// <summary>True while Today's Pending is the open list: its cards read today's date, without a time (2.36).</summary>
+    private bool InPendingList => _tab == Tab.TASKS && CurrentLocation.IsInsideList &&
+        TaskLists.Pending(AppState.Current.Settings.TaskLists)?.Id == CurrentLocation.ListId;
 
     /// <summary>Which parts of a card the phone shows for this item's tab (approved S5).</summary>
     private static CardParts Parts(Item item) => AppState.Current.Phone.Card(item.Tab);
@@ -170,7 +179,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             var header = Ui.Header($"{group.Label} · {group.Items.Count}");
             if (group.Key == "overdue") header.Foreground = Ui.Res("DangerBrush");
             list.Children.Add(header);
-            foreach (var item in group.Items) list.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item)));
+            foreach (var item in group.Items) list.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item), asToday: InPendingList));
         }
         return Ui.Scroll(list);
     }
@@ -179,7 +188,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     {
         var state = AppState.Current;
         var grid = new UniformGrid4();
-        foreach (var column in DesktopViews.BoardColumns(shown, now))
+        foreach (var column in InPendingList ? DesktopViews.BoardColumnsAsToday(shown, now) : DesktopViews.BoardColumns(shown, now))
         {
             bool overdue = column.Key == DesktopViews.Overdue;
             var stack = new StackPanel();
@@ -243,8 +252,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         var body = Ui.Stack(Ui.Columns("Auto,*", CompletionCheck(item), TitleButton(item, 14.5)));
         if (TaskBadge(item) is { } badge) body.Children.Add(badge);
         var chips = new WrapPanel { Margin = new Thickness(25, 6, 0, 0) };
-        bool late = !item.Done && item.DueAt is long d && d < now;
-        if (item.DueAt is long due && (item.Done || Parts(item).DateTime)) chips.Children.Add(Chip(item.DueHasTime ? Clock.FormatTime(due) : Clock.FormatDay(due),
+        bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
+        bool late = !asToday && !item.Done && item.DueAt is long d && d < now;
+        if (asToday) chips.Children.Add(Chip(Clock.FormatDay(now), Ui.Res("InkSubtleBrush"), Ui.Res("NavSelectedBrush")));
+        else if (item.DueAt is long due && (item.Done || Parts(item).DateTime)) chips.Children.Add(Chip(item.DueHasTime ? Clock.FormatTime(due) : Clock.FormatDay(due),
             late ? Ui.Res("DangerBrush") : Ui.Res("InkSubtleBrush"), late ? Ui.Res("DangerSoftBrush") : Ui.Res("NavSelectedBrush")));
         foreach (var tag in TagList(item, now)) chips.Children.Add(tag);
         if (item.Tab == Tab.LEARN && item.Progress > 0) chips.Children.Add(Chip($"{item.Progress}%", Ui.Res("AccentInkBrush"), Ui.Res("AccentSoftBrush")));
@@ -304,8 +315,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         if (item.SnoozedUntil is long snooze && snooze > now) tags.Children.Add(Outline("snoozed " + Clock.FormatTime(snooze)));
         if (tags.Children.Count > 0) title.Children.Add(tags);
         if (DoneFlow.Strip(DoneFlow.Key(item)) is { } strip) { strip.Margin = new Thickness(0, 4, 0, 6); title.Children.Add(strip); }
-        bool late = !item.Done && item.DueAt is long d && d < now;
-        var due = Ui.Mono(item.DueAt is long dd && (item.Done || Parts(item).DateTime) ? (item.DueHasTime ? Clock.ToLocal(dd).ToString("ddd d MMM ", CultureInfo.InvariantCulture) + Clock.FormatTime(dd)
+        bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
+        bool late = !asToday && !item.Done && item.DueAt is long d && d < now;
+        var due = Ui.Mono(asToday ? Clock.ToLocal(now).ToString("ddd d MMM", CultureInfo.InvariantCulture)
+            : item.DueAt is long dd && (item.Done || Parts(item).DateTime) ? (item.DueHasTime ? Clock.ToLocal(dd).ToString("ddd d MMM ", CultureInfo.InvariantCulture) + Clock.FormatTime(dd)
             : Clock.ToLocal(dd).ToString("ddd d MMM", CultureInfo.InvariantCulture)) : "—", 12.5, late ? Ui.Res("DangerBrush") : Ui.Res("InkSubtleBrush"));
         var repeat = Ui.Text(Recurrence.Label(item) ?? "—", 13, color: Ui.Res("InkSubtleBrush"), wrap: false);
         bool showPriority = Parts(item).Priority && AppState.Current.Phone.ShowPriority(item.Priority, item.Tab);
@@ -341,7 +354,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
 
     private UIElement TimelineRow(Item item, long now)
     {
-        var time = Ui.Text(item.DueAt is long d && item.DueHasTime && (item.Done || Parts(item).DateTime) ? Clock.FormatTime(d) : "—", 15, FontWeights.ExtraBold, wrap: false);
+        // Today's Pending shows no time (2.36): the group above already says today's date.
+        bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
+        var time = Ui.Text(!asToday && item.DueAt is long d && item.DueHasTime && (item.Done || Parts(item).DateTime) ? Clock.FormatTime(d) : "—", 15, FontWeights.ExtraBold, wrap: false);
         time.Width = 64;
         var mid = Ui.Stack(TitleButton(item, 15));
         if (TaskBadge(item) is { } badge) mid.Children.Add(badge);
@@ -388,19 +403,29 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         if (!Parts(item).Checkbox) check.Visibility = Visibility.Collapsed;   // phone: Card details → checkbox off
         return check;
     }
-    /// <summary>Round 3 (design A): Snooze, Delete and ⋯ beside the name. None while the countdown runs — Undo is there instead.</summary>
-    private static StackPanel RowActions(Item item)
+    /// <summary>
+    /// The actions beside a task's name. Design A, Tasks (2.36, Round 6 option A): every action is its own coloured
+    /// icon on the row — Done · Snooze · Move to today · Open link · Delete — with no ⋯ and no popup. Elsewhere:
+    /// Snooze, Delete and ⋯ (round 3). None while the countdown runs — Undo is there instead.
+    /// </summary>
+    private static StackPanel RowActions(Item item, bool asToday = false)
     {
+        if (item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft)
+        {
+            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday),
+                action => $"task-{action["task-action-".Length..]}-{item.Id}");
+            icons.Margin = new Thickness(2, 0, 8, 0);
+            return icons;
+        }
         var row = WorkspaceUi.Identify(Ui.Row(), $"task-row-actions-{item.Id}", "Task actions");
         row.Margin = new Thickness(2, 0, 8, 0);
         int minutes = AppState.Current.Phone.SnoozeMinutes;
-        bool round = item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft;
         foreach (var action in TaskWorkspaceRules.RowActions(item.Done, item.DueAt != null, DoneFlow.IsBusy(DoneFlow.Key(item))))
             row.Children.Add(action switch
             {
-                TaskWorkspaceRules.RowSnooze => WorkspaceUi.RowIcon($"task-snooze-{item.Id}", $"Snooze {minutes} min: {item.Title}", Glyphs.Snooze, () => Snooze(item), "indigo", round),
-                TaskWorkspaceRules.RowDelete => WorkspaceUi.RowIcon($"task-delete-{item.Id}", $"Delete (to the Bin for 30 days): {item.Title}", Glyphs.Delete, () => Delete(item), "red", round),
-                _ => WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item), round),
+                TaskWorkspaceRules.RowSnooze => WorkspaceUi.RowIcon($"task-snooze-{item.Id}", $"Snooze {minutes} min: {item.Title}", Glyphs.Snooze, () => Snooze(item), "indigo", false),
+                TaskWorkspaceRules.RowDelete => WorkspaceUi.RowIcon($"task-delete-{item.Id}", $"Delete (to the Bin for 30 days): {item.Title}", Glyphs.Delete, () => Delete(item), "red", false),
+                _ => WorkspaceUi.More($"task-menu-{item.Id}", "More options for " + item.Title, () => ItemMenu(item), false),
             });
         return row;
     }
@@ -470,7 +495,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         AppState.Current.SoftDelete(new[] { current });
         App.Current.Main.Snack("Moved to the Bin", () => AppState.Current.Upsert(current));
     }
-    internal static ContextMenu ItemMenu(Item item)
+    internal static ContextMenu ItemMenu(Item item, bool asToday = false)
     {
         var state = AppState.Current;
         if (WorkspaceUi.ButtonsLeft && item.Tab == Tab.TASKS)
@@ -479,7 +504,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             var current = state.Item(item.Id) ?? item;
             if (current.DeletedAt != null) return panel;
             foreach (var code in TaskWorkspaceRules.TaskMenuActions(current.Done, current.DueAt != null,
-                !string.IsNullOrWhiteSpace(current.Url), DoneFlow.IsBusy(DoneFlow.Key(current))))
+                !string.IsNullOrWhiteSpace(current.Url), DoneFlow.IsBusy(DoneFlow.Key(current)), asToday))
             {
                 var (name, glyph, tone) = code switch
                 {
@@ -565,7 +590,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         var row = new WrapPanel(); foreach (var tag in TagList(item, now)) row.Children.Add(tag); return row;
     }
 
-    internal static Border ItemCard(Item item, long now, bool showList = false, Button? taskBadge = null)
+    /// <param name="asToday">2.36: the card is shown inside Today's Pending, so its date reads today's, without a time.</param>
+    internal static Border ItemCard(Item item, long now, bool showList = false, Button? taskBadge = null, bool asToday = false)
     {
         var state = AppState.Current;
         bool left = WorkspaceUi.ButtonsLeft;
@@ -577,15 +603,18 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         {
             // Round 3: Undo and the row's actions sit on the same row, beside the name.
             if (DoneFlow.Strip(DoneFlow.Key(item)) is { } chip) titleRow.Children.Add(chip);
-            rowActions = RowActions(item);
+            rowActions = RowActions(item, asToday);
             titleRow.Children.Add(rowActions);
         }
         foreach (var tag in TagList(item, now)) titleRow.Children.Add(tag);
         var mid = Ui.Stack(titleRow);
         if (taskBadge != null) mid.Children.Add(taskBadge);
         var meta = new List<string>();
-        var due = Ui.DueText(item.DueAt, item.DueHasTime, now);
-        if (due.Length > 0 && (item.Done || Parts(item).DateTime)) meta.Add((item.Done && item.RepeatMode != "OFF" ? "Returns " : "") + due);
+        bool returns = item.Done && item.RepeatMode != "OFF";
+        // Today's Pending: every card reads today's date, without a time. The stored due date is not changed.
+        asToday = asToday && item.Tab == Tab.TASKS && !returns;
+        var due = asToday ? TaskFind.TodayLabel(now) : Ui.DueText(item.DueAt, item.DueHasTime, now);
+        if (due.Length > 0 && (asToday || item.Done || Parts(item).DateTime)) meta.Add((returns ? "Returns " : "") + due);
         if (item.Tab == Tab.SHOP)
         {
             if (ShopLists.QtySegment(item) is string quantity) meta.Add(quantity);
@@ -606,8 +635,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         if (meta.Count > 0)
         {
             var text = Ui.Sub(string.Join("  ·  ", meta));
-            if (!item.Done && item.DueAt is long d && d < now && item.Tab != Tab.SHOP) text.Foreground = Ui.Res("DangerBrush");
-            mid.Children.Add(text);
+            if (!asToday && !item.Done && item.DueAt is long d && d < now && item.Tab != Tab.SHOP) text.Foreground = Ui.Res("DangerBrush");
+            mid.Children.Add(WorkspaceUi.Identify(text, $"task-meta-{item.Id}", text.Text));
         }
         if (round && AddedText(item, now) is { Length: > 0 } added)
             mid.Children.Add(WorkspaceUi.Identify(Ui.Text(added, 12.5, color: Ui.Res("SuccessBrush")),

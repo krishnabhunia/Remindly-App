@@ -4,6 +4,30 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.36.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
+
+Approved 15 December 2026. Windows only; your tasks, their due dates, reminders and the phone are not changed.
+
+### Changed
+- **Today's Pending shows today's date.** Inside Today's Pending every task card reads "Today · Mon, 14 Dec", without a
+  time, and the Active tasks are one group, **Today** — there is no Overdue group in this list and no red date. This
+  is how the card is shown: the task's stored due date, its reminder and what the phone shows stay as they are. The
+  green "Added …" line is still the real day the task was added. A Done task that repeats keeps its "Returns …" date.
+  All four designs.
+- **The Unsorted list is gone.** A task that has no list is shown in **Today's Pending** and counted there. The
+  Unsorted card, the "Unsorted" choice in the task popup and in the quick-add box, and the 📋 Unsorted badge are
+  removed. The task itself is not rewritten, so nothing new syncs; an old shortcut to Unsorted opens Today's Pending.
+  Deleting a list keeps its tasks and shows them in Today's Pending. All four designs. The Buy tab's own "Unsorted"
+  is a different list and is unchanged.
+- **Design A: no ⋯ — every action is an icon on the row.** A task shows Done · Snooze · Move to today · Open link ·
+  Delete as coloured round icons beside its name; a list card and an open list's name show Share · Copy · Pin ·
+  Reset now · Delete the same way. Nothing has to be opened first. Delete is still last, with a gap. Settings →
+  Appearance → Action icons (Always shown / When you point at a row) now shows or hides these icons. In 2.35.0 a ⋯
+  button opened most of them in a popup.
+- Inside Today's Pending a task has no Move to today icon, because every card there already reads today.
+
+Designs B, C and D keep their ⋯ and right-click menus. Share, Sort and Filter keep their icon panels.
+
 ## 2.35.0 — Colourful action icons (14-Dec-2026)
 
 Round 6, approved 14 December 2026, for Windows Design A (Fluent).

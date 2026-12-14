@@ -73,10 +73,10 @@ a page is rebuilt when the design changes.
 | 2 | Main button | New task everywhere; on the overview New list is the plain button beside it | `UpdateWorkspaceChrome` |
 | 3 | Message strip | Directly under the action row, top left, with Undo beside the text; 8 seconds. A page without the row shows it top left above the page. The other designs keep the bar at the bottom | `MainWindow.PlaceSnack`, `IMessageHost` |
 | 4 | Undo after a tick | The countdown is a compact chip with UNDO right after the text, on the row beside the name. With the phone's delay Off the task leaves the row at once, so its Undo is in the message strip | `DoneFlow.Strip`, `ItemsView.ItemCard`, `CallsView` |
-| 5 | Row actions | Snooze (active task with a date), Delete, ⋯ beside the name; none while the countdown runs | `TaskWorkspaceRules.RowActions` |
+| 5 | Row actions | 2.36.0: Done · Snooze · Move to today · Open link · Delete as coloured icons beside the name, no ⋯ (Learn rows keep Snooze, Delete, ⋯); none while the countdown runs | `TaskWorkspaceRules.TaskMenuActions` |
 | 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
-| 7 | Fixed names | Unsorted (no record) and Today's Pending are plain text, not buttons | same |
-| 8 | List card | The Open button fills the card under the text; only the name and ⋯ take clicks, so anywhere else opens the list | `TryShowTaskLists` |
+| 7 | Fixed names | Today's Pending is plain text, not a button (2.36.0: there is no Unsorted) | same |
+| 8 | List card | The Open button fills the card under the text; only the name and the action icons take clicks, so anywhere else opens the list | `TryShowTaskLists` |
 | 8a | List card progress (2.34.0) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
 | 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
 | 10 | Recursive banner | Tag, then Reset now, then cycle · progress · next reset (all designs) | `BuildWorkspaceChrome` |
@@ -100,7 +100,7 @@ Tasks only — `Finding`). B, C and D keep the earlier search and the A–Z / Re
 | 5 | Leaving | Opening a result navigates as usual: the search stays with the page it was typed on, so Back returns to the results | `Navigate` |
 | 6 | Sort lists | Name, Most active tasks, Progress, Newest list first, Type (Recursive first), Recently changed; Reversed flips; Today's Pending first, pinned next | `TaskFind.SortLists` |
 | 7 | Sort tasks | Due date (day groups), Day added (newest first), Priority (Urgent first), Name: the last three are one flat group. With no choice it is the phone's order (shown as its own line when the phone does not sort by date) | `TaskFind.GroupTasks`, `TaskSortChoices` |
-| 8 | Filter lists | All / Normal / Recursive; with a filter on, Unsorted is not shown | `TaskFind.ListMatches` |
+| 8 | Filter lists | All / Normal / Recursive | `TaskFind.ListMatches` |
 | 9 | Filter tasks | Priority: any / with a priority. Due date: any / has one / has none. Both must hold | `TaskFind.TaskMatches` |
 | 10 | Lifetime | Sort and Filter choices are kept for the session (all pages and designs) and start again with the app; the default sort in Settings belongs to step 6 | `ItemsView.ResetSortAndFilter` |
 
@@ -127,5 +127,20 @@ round-3 steps 5 and 6. Read `claude/pr-index.md` and preserve other chats' entri
 `AppSettings.ActionIcons` is stored locally and excluded from cloud metadata. Backup import keeps the current
 PC preference. While Moving to Done counts down, the normal actions step aside and Undo keeps the row.
 
-The new Today's Pending date-only display and removal of Task Unsorted are **design proposals only**. They are
-excluded from this implementation until separately approved. Android and Buy lists are outside Round 6.
+The Today's Pending date-only display and the removal of Task Unsorted were approved on 15 December 2026 and are
+built in 2.36.0 — see the next section.
+
+## Today's Pending shows today, no Unsorted, icons on the row (Windows 2.36.0, approved 15 December 2026)
+
+| SrNo. | Rule | Detail | Where |
+|---|---|---|---|
+| 1 | Today's date on every card | Inside Today's Pending a card reads `Today · ddd, dd MMM`, no time, never red. Display only: `DueAt`, `DueHasTime`, reminders and sync are untouched. A Done task that repeats keeps "Returns …" | `ItemsView.ItemCard(asToday)`, `TaskFind.TodayLabel` |
+| 2 | One Today group | The day groups (Overdue, Today, Tomorrow, later, No date) become one group in the same order; other sorts keep their groups. Day Board: everything in the Today column | `TaskFind.AsToday`, `DesktopViews.BoardColumnsAsToday` |
+| 3 | No Move to today there | The icon is left out inside Today's Pending | `TaskWorkspaceRules.TaskMenuActions(shownAsToday)` |
+| 4 | No Unsorted list | A task whose list is missing is shown and counted in Today's Pending. The task is not rewritten (`ListId` / `Group` stay empty), so nothing new syncs | `TaskLists.HomeIdOf`, `TaskLists.Members` |
+| 5 | Today's Pending is created when needed | If a task has no list and the list does not exist yet, it is created right after the Lists page is drawn | `TaskLists.NeedsPending`, `ItemsView.TryShowTaskLists` |
+| 6 | Places that named Unsorted | Card, badge, quick-add destination and task popup choice removed; a remembered Unsorted place opens Today's Pending; deleting a list says its tasks are in Today's Pending. An edited task that stays there is not given a list | `ItemsView`, `ItemEditor`, `TaskListEditor.Remove` |
+| 7 | Design A: icons on the row | The icon panels of 2.35.0 stay the one definition; their actions are drawn as round buttons beside the name. No ⋯ on a task row, a list card or an open list's name. Ids: `task-<action>-<id>`, `list-<action>-<id>`, `current-list-<action>` | `WorkspaceUi.InlineIcons` |
+| 8 | Not changed | Designs B, C, D menus; Share, Sort and Filter panels; Android; the Buy tab's Unsorted | — |
+
+Android has no Today's Pending list of its own: on the phone a task without a list looks as it did before.
