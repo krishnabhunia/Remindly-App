@@ -190,6 +190,7 @@ internal static class TaskWorkspaceSmoke
             await ButtonsOnTheLeft(main, check, list, item);
             await SearchSortFilter(main, check, list, item);
             await RoundSixActionIcons(main, check, capture);
+            await NavigationBinAbout(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -367,6 +368,178 @@ internal static class TaskWorkspaceSmoke
     /// 2.34 (round 3, step 4): in design A one search finds lists and tasks, and Sort and Filter sit in the row of
     /// buttons. Designs B, C and D keep their search and their A–Z / Recent box.
     /// </summary>
+    /// <summary>
+    /// Round 3, step 5 (design A): the menu with Today's Pending, Bin, Settings and About and the account card;
+    /// the Bin and About pages; a deleted list goes to the Bin with its tasks and comes back with them.
+    /// </summary>
+    private static async Task NavigationBinAbout(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        var state = AppState.Current;
+        bool Shown(string id) => Find<FrameworkElement>(main, id) is { IsVisible: true };
+        TaskList MakeList(string name, params string[] titles)
+        {
+            long now = state.Now;
+            var made = new TaskList { Id = Ids.Next(), Name = name, CreatedAt = now, UpdatedAt = now };
+            state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { made }) }));
+            state.UpsertMany(titles.Select(t => state.NewItem(Tab.TASKS, t) with { ListId = made.Id, Group = name }).ToList());
+            return made;
+        }
+        List<Item> Tasks(TaskList of) => state.Data.Items.Where(i => i.Tab == Tab.TASKS && i.ListId == of.Id).ToList();
+        foreach (var design in Designs.All)
+        {
+            bool own = Designs.OwnPages(design.Code);
+            string p = "R5 " + design.Letter + ": ";
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            check(Shown("nav-bin") == own && Shown("nav-about") == own && Shown("nav-pending") == own,
+                p + (own ? "the menu has Today's Pending, Bin and About" : "the menu is as before"));
+            if (!own)
+            {
+                main.Go(main.BinTab);
+                await Idle();
+                check(ReferenceEquals(main.SelectedTab, main.SettingsTab) && Shown("bin-actions") && Shown("updates-check"),
+                    p + "Bin, Updates and About stay inside Settings");
+                var kept = MakeList("R5 Kept " + design.Letter, "R5 kept task");
+                TaskListEditor.Remove(kept);
+                await Idle();
+                check(state.BinLists.Any(l => l.Id == kept.Id) && Shown($"bin-row-list-{kept.Id}"), p + "a deleted list shows in Settings → Bin");
+                Click(Require<Button>(main, $"bin-forever-list-{kept.Id}"));
+                await Idle();
+                check(state.BinLists.All(l => l.Id != kept.Id) && Tasks(kept).All(i => state.BinItems.All(b => b.Id != i.Id)), p + "Delete forever clears it there too");
+                continue;
+            }
+
+            // The menu.
+            var card = Require<Button>(main, "account-sync");
+            check(card.IsVisible && !Descendants(main.UpdateSlot).Contains(card) && Require<Button>(main, "profile-chip").IsVisible,
+                p + "the account card is at the foot of the menu; the profile chip stays top right");
+            Click(Require<Button>(main, "nav-pending"));
+            await Idle();
+            var view = (ItemsView)main.Page.Content;
+            var pending = TaskLists.Pending(state.Settings.TaskLists);
+            check(pending != null && view.CurrentLocation.ListId == pending.Id && main.PendingOpen, p + "Today's Pending in the menu opens that list");
+            Click(Require<Button>(main, "nav-tasks"));
+            await Idle();
+            check(view.CurrentLocation.IsOverview && !main.PendingOpen, p + "Tasks in the menu goes back to the lists");
+            view.OpenTaskList(pending!.Id);
+            await Idle();
+            check(main.PendingOpen && Require<Button>(main, "nav-pending").Background == Ui.Res("NavSelectedBrush"), p + "the menu follows when the list is opened from its card");
+            view.ShowTaskLists();
+            await Idle();
+
+            // Settings keeps its own sections only.
+            Click(Require<Button>(main, "nav-settings"));
+            await Idle();
+            check(ReferenceEquals(main.SelectedTab, main.SettingsTab) && !Shown("bin-actions") && !Shown("updates-check") && Shown("settings-phone"),
+                p + "Settings no longer holds Updates, Bin or About");
+
+            // About.
+            Click(Require<Button>(main, "nav-about"));
+            await Idle();
+            check(ReferenceEquals(main.SelectedTab, main.AboutTab) && Require<TextBlock>(main, "about-version").Text == main.VersionLabel
+                    && Shown("updates-check") && Shown("updates-choose-version") && Shown("updates-release-notes") && Shown("updates-auto") && Shown("updates-beta")
+                    && Shown("about-app-info") && Shown("about-github"),
+                p + "About shows the version, the update controls, release notes, app info and GitHub");
+            capture(main, "r5-a-about");
+
+            // A deleted list goes to the Bin with its tasks.
+            var list = MakeList("R5 Bin list", "R5 bin task one", "R5 bin task two");
+            var loose = state.NewItem(Tab.TASKS, "R5 loose task") with { ListId = pending.Id, Group = pending.Name };
+            state.Upsert(loose);
+            main.Go(main.TasksTab);
+            await Idle();
+            int before = state.BinCount;
+            TaskListEditor.Remove(list);
+            await Idle();
+            var inBin = state.BinLists.FirstOrDefault(l => l.Id == list.Id);
+            check(inBin != null && TaskLists.Live(state.Settings.TaskLists).All(l => l.Id != list.Id) && Tasks(list).Count == 2
+                    && Tasks(list).All(i => i.DeletedAt == inBin.DeletedAt) && state.BinCount == before + 1,
+                p + "deleting a list sends the list and its tasks to the Bin as one record");
+            check(Find<TextBlock>(main, "message-text") is { IsVisible: true } said && said.Text.Contains("moved to the Bin"), p + "the message says the list went to the Bin");
+            state.SoftDelete(new[] { state.Item(loose.Id)! });
+            Click(Require<Button>(main, "nav-bin"));
+            await Idle();
+            check(ReferenceEquals(main.SelectedTab, main.BinTab) && Shown($"bin-row-list-{list.Id}") && Shown($"bin-row-item-{loose.Id}")
+                    && Tasks(list).All(i => !Shown($"bin-row-item-{i.Id}")) && Require<TextBlock>(main, "bin-count").Text.StartsWith(state.BinCount + " in the Bin"),
+                p + "the Bin page lists the deleted list once, with its tasks inside, and the single task");
+            capture(main, "r5-a-bin");
+            Require<RadioButton>(main, "bin-filter-lists").IsChecked = true;
+            await Idle();
+            check(Shown($"bin-row-list-{list.Id}") && !Shown($"bin-row-item-{loose.Id}"), p + "Lists shows deleted lists only");
+            Require<RadioButton>(main, "bin-filter-tasks").IsChecked = true;
+            await Idle();
+            check(!Shown($"bin-row-list-{list.Id}") && Shown($"bin-row-item-{loose.Id}"), p + "Tasks shows single tasks only");
+            Require<RadioButton>(main, "bin-filter-all").IsChecked = true;
+            await Idle();
+
+            // Restore brings the tasks back with the list; Undo puts all of it back in the Bin.
+            Click(Require<Button>(main, $"bin-restore-list-{list.Id}"));
+            await Idle();
+            check(TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id == list.Id && l.Name == "R5 Bin list")
+                    && TaskLists.Members(state.Data.Items, list.Id, state.Settings.TaskLists).Count == 2 && !Shown($"bin-row-list-{list.Id}"),
+                p + "Restore brings the list back with both tasks");
+            var page = (BinView)main.Page.Content;
+            check(Find<Border>(page, "message-strip") is { IsVisible: true } && Find<TextBlock>(page, "message-text")!.Text.Contains("with 2 tasks"),
+                p + "the message and its Undo sit under the Bin's buttons");
+            Click(Require<Button>(page, "message-undo"));
+            await Idle();
+            var again = state.BinLists.FirstOrDefault(l => l.Id == list.Id);
+            check(again != null && again.DeletedAt == inBin!.DeletedAt && TaskBin.DeletedWith(again, state.Data.Items).Count == 2 && Shown($"bin-row-list-{list.Id}"),
+                p + "Undo returns the list and its tasks to the Bin with the same day");
+
+            // A name taken meanwhile: the restored list gets "(restored)".
+            var twin = MakeList("R5 Bin list");
+            await Idle();
+            Click(Require<Button>(main, $"bin-restore-list-{list.Id}"));
+            await Idle();
+            check(TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id == list.Id && l.Name == "R5 Bin list (restored)")
+                    && TaskLists.Members(state.Data.Items, list.Id, state.Settings.TaskLists).All(i => i.Group == "R5 Bin list (restored)"),
+                p + "a list restored beside one of the same name is called (restored)");
+
+            // Single records: Restore with Undo, then Delete forever.
+            Click(Require<Button>(main, $"bin-restore-item-{loose.Id}"));
+            await Idle();
+            check(state.Item(loose.Id) is { DeletedAt: null }, p + "Restore brings a single task back");
+            Click(Require<Button>(page, "message-undo"));
+            await Idle();
+            check(state.Item(loose.Id) is { DeletedAt: not null } && Shown($"bin-row-item-{loose.Id}"), p + "Undo puts it back in the Bin");
+            Click(Require<Button>(main, $"bin-forever-item-{loose.Id}"));
+            await Idle();
+            check(state.BinItems.All(i => i.Id != loose.Id) && !Shown($"bin-row-item-{loose.Id}"), p + "Delete forever removes a task from the Bin");
+
+            // Delete forever for a list takes its tasks with it and the list never returns to the Bin.
+            TaskListEditor.Remove(TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id));
+            TaskListEditor.Remove(twin);
+            await Idle();
+            Click(Require<Button>(main, $"bin-forever-list-{list.Id}"));
+            await Idle();
+            check(state.BinLists.All(l => l.Id != list.Id) && TaskLists.Live(state.Settings.TaskLists).All(l => l.Id != list.Id)
+                    && Tasks(list).All(i => state.BinItems.All(b => b.Id != i.Id)) && !Shown($"bin-row-list-{list.Id}"),
+                p + "Delete forever removes the list and its tasks from the Bin");
+            check(state.BinLists.Any(l => l.Id == twin.Id), p + "an empty deleted list is in the Bin too");
+            Click(Require<Button>(main, "bin-restore-all"));
+            await Idle();
+            check(state.BinCount == 0 && TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id == twin.Id) && Shown("bin-empty-state")
+                    && !Require<Button>(main, "bin-restore-all").IsEnabled,
+                p + "Restore all empties the Bin and the page says so");
+            Click(Require<Button>(page, "message-undo"));
+            await Idle();
+            check(state.BinLists.Any(l => l.Id == twin.Id), p + "Undo of Restore all returns everything to the Bin");
+            Click(Require<Button>(main, "bin-empty"));
+            await Idle();
+            check(state.BinCount == 0 && Shown("bin-empty-state"), p + "Empty Bin clears the Bin");
+
+            // Today's Pending cannot go to the Bin.
+            check(state.DeleteTaskList(pending.Id) == null && TaskLists.Pending(state.Settings.TaskLists) != null, p + "Today's Pending cannot be deleted");
+        }
+        ItemsView.CommandView = ItemsView.AllView;
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+    }
+
     private static async Task SearchSortFilter(MainWindow main, Action<bool, string> check, TaskList list, Item item)
     {
         var state = AppState.Current;

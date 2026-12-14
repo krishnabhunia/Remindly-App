@@ -332,6 +332,13 @@ public sealed partial class ItemsView
         RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
         CommandView = target.QuickView;
         Refresh();
+        SyncMenu();
+    }
+
+    /// <summary>Design A's menu marks Today's Pending while that list is open, so it follows every move between lists.</summary>
+    private void SyncMenu()
+    {
+        if (_left && Application.Current?.MainWindow is MainWindow main) main.SyncShell();
     }
 
     public void ShowTaskLists() => Navigate(TaskLocation.Lists);
@@ -345,6 +352,7 @@ public sealed partial class ItemsView
         CommandView = CurrentLocation.QuickView;
         if (CurrentLocation.IsOverview && from.IsInsideList) _focusListOnReturn = from.ListId;
         Refresh();
+        SyncMenu();
     }
 
     // Called before an ordinary refresh, including when Command Dark changes its sidebar filter.
@@ -1202,6 +1210,7 @@ public sealed class TaskListEditor : EditorWindow
         });
     }
 
+    /// <summary>Delete list… (round 3, step 5): the list and its tasks go to the Bin together for 30 days.</summary>
     public static void Remove(TaskList list)
     {
         var state = AppState.Current;
@@ -1209,23 +1218,15 @@ public sealed class TaskListEditor : EditorWindow
         if (current == null) return;
         if (TaskLists.IsPending(current, state.Settings.TaskLists))
         { Ui.Info(TaskLists.PendingName + " is the default list for tasks added without a list. It cannot be deleted."); return; }
-        if (!Ui.Confirm($"Delete list \"{current.Name}\"? Its tasks will be kept in Unsorted. This also syncs to Android.")) return;
-        var tasks = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists);
-        state.UpsertMany(tasks.Select(i => i with { ListId = null, Group = null }).ToList());
-        var moved = state.Data.Items.Where(i => tasks.Any(t => t.Id == i.Id)).ToDictionary(i => i.Id, i => i.UpdatedAt);
-        long stamp = NextStamp(current.UpdatedAt, state.Now);
-        var deleted = current with { DeletedAt = stamp, UpdatedAt = stamp };
-        state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { deleted }) }));
-        App.Current.Main.Snack("List removed; tasks kept in Unsorted", () =>
+        int count = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists).Count;
+        if (!Ui.Confirm(TaskBin.DeleteQuestion(current.Name, count))) return;
+        if (state.DeleteTaskList(current.Id) is not { } gone) return;
+        App.Current.Main.Snack(TaskBin.DeletedMessage(current.Name, gone.Tasks.Count), () =>
         {
-            var latest = state.Settings.TaskLists.FirstOrDefault(l => l.Id == current.Id);
-            if (latest?.DeletedAt == null || latest.UpdatedAt != stamp)
+            var latest = state.BinLists.FirstOrDefault(l => l.Id == current.Id);
+            if (latest == null || latest.UpdatedAt != gone.List.UpdatedAt)
             { App.Current.Main.Snack("The list changed again; Undo was not applied."); return; }
-            var restored = current with { UpdatedAt = NextStamp(latest.UpdatedAt, state.Now), DeletedAt = null };
-            state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { restored }) }));
-            state.UpsertMany(state.Data.Items.Where(i => moved.TryGetValue(i.Id, out var editedAt) && i.UpdatedAt == editedAt &&
-                    i.ListId == null && i.Group == null && i.DeletedAt == null)
-                .Select(i => i with { ListId = current.Id, Group = current.Name }).ToList());
+            state.RestoreBin(new[] { latest }, Array.Empty<Item>(), Array.Empty<CallReminder>());
         });
     }
 }

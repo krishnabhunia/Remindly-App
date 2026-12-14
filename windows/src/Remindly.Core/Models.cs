@@ -294,6 +294,8 @@ public sealed record AppSettings
     public bool CloudLinkChecked { get; init; }
     public List<long> CloudHiddenDeletedItemIds { get; init; } = new();
     public List<long> CloudHiddenDeletedCallIds { get; init; } = new();
+    /// <summary>Deleted task lists removed from this PC's Bin for good (2.36). Their records stay, so the deletion still syncs.</summary>
+    public List<long> BinHiddenTaskListIds { get; init; } = new();
     public string LastMode { get; init; } = "TASK";
     public string ListSort { get; init; } = "RECENT";
     public string ListInnerGroup { get; init; } = "DATE";

@@ -9,43 +9,26 @@ using Remindly.Core.Updates;
 
 namespace Remindly.App.Views;
 
-/// <summary>Settings: Updates (Auto update), General, Sharing a list, Backup &amp; Android import, Bin, About.</summary>
+/// <summary>Settings: Account, Profiles, Appearance, General, popups, Sharing a list, Backup. Designs B, C and D also keep Updates, Bin and About here.</summary>
 public sealed class SettingsView : ScrollViewer, IPage
 {
     private readonly StackPanel _root = new() { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _updateStatus = Ui.Sub("");
-    private readonly TextBlock _updateTimes = Ui.Sub("");
-    private readonly ProgressBar _updateProgress = new() { Height = 6, Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly Button _installBtn;
-    private readonly Button _checkBtn;
+    private readonly UpdatesPanel _updates = new();
+    private readonly BinPanel _bin = new(page: false);
     private Border? _profilesCard;
 
     public SettingsView()
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Content = _root;
-        _checkBtn = Ui.Primary("Check now", async () =>
-        {
-            if (App.Updates == null) return;
-            await App.Updates.CheckNowAsync(interactive: true);
-            RefreshUpdates();
-        });
-        // One button and one window for updating and downgrading (design UD2, 12 Dec 2026).
-        _installBtn = Ui.Btn("Update or downgrade…", async () =>
-        {
-            await OpenVersionPickerAsync();
-            RefreshUpdates();
-        });
         // Only while shown: a design switch replaces this page, and the old one must not keep listening.
         Loaded += (_, _) =>
         {
-            if (App.Updates != null) App.Updates.Changed += OnUpdatesChanged;
             if (App.Cloud != null) App.Cloud.Changed += OnCloudChanged;
             ProfileHub.Changed += OnProfilesChanged;
         };
         Unloaded += (_, _) =>
         {
-            if (App.Updates != null) App.Updates.Changed -= OnUpdatesChanged;
             if (App.Cloud != null) App.Cloud.Changed -= OnCloudChanged;
             ProfileHub.Changed -= OnProfilesChanged;
         };
@@ -147,28 +130,14 @@ public sealed class SettingsView : ScrollViewer, IPage
         }
         _root.Children.Add(Card(look));
 
-        // ── Updates ──
+        // ── Updates ── (design A, round 3 step 5: on the About page)
         var v = UpdateService.CurrentDisplayVersion;
-        var upd = Section("Updates", $"Remindly for Windows {v} · {InstallInfo.ModeLabel}");
-        upd.Children.Add(Ui.Setting("Auto update", s.UpdateAutoCheck, on =>
+        bool ownPages = Designs.OwnPages(Theme.Design);
+        if (!ownPages)
         {
-            state.UpdateSettingsQuiet(x => x with { UpdateAutoCheck = on });
-            RefreshUpdates();
-        }, "Checks GitHub at startup and daily, then notifies you. An update is never installed until you choose its exact version."));
-        upd.Children.Add(Ui.Setting("Include beta updates", s.UpdateBeta, on =>
-        {
-            state.UpdateSettingsQuiet(x => x with { UpdateBeta = on });
-            App.Updates?.ResetChannel();
-            RefreshUpdates();
-        }, "Optional previews. Stable releases remain the default."));
-        upd.Children.Add(Detach(_updateTimes));
-        upd.Children.Add(Ui.Row(Detach(_checkBtn), Detach(_installBtn),
-            Ui.Btn("ⓘ What's New / Implementations", async () => await ShowInstalledReleaseNotesAsync()),
-            Ui.Btn("Releases page", () => InstallInfo.OpenUrl(UpdateLogic.ReleasesUrl))));
-        upd.Children.Add(Detach(_updateProgress));
-        upd.Children.Add(Detach(_updateStatus));
-        _root.Children.Add(Card(upd));
-        RefreshUpdates();
+            _updates.Rebuild(heading: true);
+            _root.Children.Add(Card(Detach(_updates)));
+        }
 
         // ── General ──
         var gen = Section("General", null);
@@ -227,40 +196,19 @@ public sealed class SettingsView : ScrollViewer, IPage
         }
         _root.Children.Add(Card(bk));
 
-        // ── Bin ──
-        var binItems = state.Data.Items.Where(i => i.DeletedAt != null &&
-            !s.CloudHiddenDeletedItemIds.Contains(i.Id)).OrderByDescending(i => i.DeletedAt).ToList();
-        var binCalls = (state.Data.Calls ?? new()).Where(c => c.DeletedAt != null &&
-            !s.CloudHiddenDeletedCallIds.Contains(c.Id)).OrderByDescending(c => c.DeletedAt).ToList();
-        var bin = Section("Bin", $"{binItems.Count + binCalls.Count} deleted record(s) · kept for 30 days");
-        foreach (var i in binItems.Take(40))
-        {
-            bin.Children.Add(Ui.Columns("*,Auto",
-                Ui.Text($"{i.Title}  ·  {TabNames.Title(i.Tab)}  ·  deleted {Clock.FormatDate(i.DeletedAt!.Value)}", 13.5),
-                Ui.Row(Ui.Btn("Restore", () => { state.RestoreFromBin(i); App.Current.Main.Snack($"Restored \"{i.Title}\""); }),
-                       Ui.Btn("Delete forever", () => { if (Ui.Confirm($"Delete \"{i.Title}\" for good?")) state.DeleteForever(i); }, style: "Danger"))));
-        }
-        foreach (var c in binCalls.Take(20))
-        {
-            bin.Children.Add(Ui.Columns("*,Auto",
-                Ui.Text($"{c.Display}  ·  Calls  ·  deleted {Clock.FormatDate(c.DeletedAt!.Value)}", 13.5),
-                Ui.Row(Ui.Btn("Restore", () => state.UpsertCall(c with { DeletedAt = null })),
-                       Ui.Btn("Delete forever", () => { if (Ui.Confirm($"Delete the call-back for {c.Display} for good?")) state.DeleteCallForever(c); }, style: "Danger"))));
-        }
-        if (binItems.Count + binCalls.Count > 0)
-            bin.Children.Add(Ui.Btn("Empty the Bin", () =>
-            {
-                if (!Ui.Confirm("Delete everything in the Bin for good?")) return;
-                state.EmptyBin();
-            }, style: "Danger"));
+        if (ownPages) return;   // design A: Bin and About are pages in the navigation
+
+        // ── Bin ── (the same rows as the Bin page of design A)
+        var bin = Section("Bin", TaskBin.Subtitle(state.BinCount));
+        _bin.Rebuild();
+        bin.Children.Add(Detach(_bin));
         _root.Children.Add(Card(bin));
 
         // ── About ──
         var about = Section("About", null);
         about.Children.Add(Ui.Text($"Remindly {v} for Windows", 15, FontWeights.SemiBold));
         about.Children.Add(Ui.Sub($"{InstallInfo.ModeLabel} copy · {InstallInfo.ExePath}"));
-        about.Children.Add(Ui.Sub("The Windows companion of the Remindly Android app: Tasks · Learn · Calls ⇄ Buy (lists) · Shops · Products. " +
-            "Geofenced arrivals, call-log detection and maps stay on the phone; Account & Sync is now available on Windows."));
+        about.Children.Add(Ui.Sub(AboutView.Description));
         var info = Ui.Primary("Info", () => App.Current.Main.OpenInfo(), "This build, what's implemented, what's new and what's under the hood (F1)");
         about.Children.Add(Ui.Row(info, Ui.Btn("Source on GitHub", () => InstallInfo.OpenUrl(UpdateLogic.RepoUrl)), Ui.Btn("Log file", () => InstallInfo.OpenUrl(AppPaths.LogFile))));
         _root.Children.Add(Card(about));
@@ -495,7 +443,11 @@ public sealed class SettingsView : ScrollViewer, IPage
 
     private static T Detach<T>(T e) where T : FrameworkElement
     {
-        (e.Parent as Panel)?.Children.Remove(e);
+        switch (e.Parent)
+        {
+            case Panel panel: panel.Children.Remove(e); break;
+            case Decorator holder: holder.Child = null; break;   // a card (Border) of the previous refresh
+        }
         return e;
     }
 
@@ -661,23 +613,8 @@ public sealed class SettingsView : ScrollViewer, IPage
         return c;
     }
 
-    private void OnUpdatesChanged() => Dispatcher.BeginInvoke(RefreshUpdates);
-
-    private void RefreshUpdates()
-    {
-        var u = App.Updates;
-        var s = AppState.Current.Settings;
-        var last = s.UpdateLastCheck > 0 ? Clock.ToLocal(s.UpdateLastCheck).ToString("ddd dd MMM, HH:mm", CultureInfo.InvariantCulture) : "never";
-        var next = u != null && s.UpdateAutoCheck ? u.NextAutoCheck.ToString("ddd dd MMM", CultureInfo.InvariantCulture) : "—";
-        _updateTimes.Text = s.UpdateAutoCheck ? $"Last check: {last} · next automatic check: {next}" : $"Last check: {last} · automatic checks are off";
-        _updateStatus.Text = u?.Status ?? "";
-        _checkBtn.IsEnabled = u is { Busy: false };
-        _installBtn.Visibility = Visibility.Visible;
-        _installBtn.Content = "Update or downgrade…";
-        _installBtn.IsEnabled = u is { Busy: false };
-        _updateProgress.Visibility = u is { Progress: >= 0 } ? Visibility.Visible : Visibility.Collapsed;
-        _updateProgress.Value = Math.Max(0, u?.Progress ?? 0);
-    }
+    /// <summary>The Update or downgrade window. In design A the same controls live on the About page.</summary>
+    public Task OpenVersionPickerAsync() => ShowVersionPickerAsync(Window.GetWindow(this));
 
     /// <summary>The height of one version line in the Update or downgrade window. It was 48 in the list of design UD1.</summary>
     public const double VersionLineHeight = 36;
@@ -688,7 +625,7 @@ public sealed class SettingsView : ScrollViewer, IPage
     /// Release, Beta) work on both parts, and every line has a "What's changed" link to its release notes. Nothing
     /// installs until the action button is pressed; a beta and every downgrade ask first.
     /// </summary>
-    public async Task OpenVersionPickerAsync()
+    public static async Task ShowVersionPickerAsync(Window? owner)
     {
         if (App.Updates is not { Busy: false } coordinator) return;
         IReadOnlyList<ReleaseInfo> catalog;
@@ -698,7 +635,6 @@ public sealed class SettingsView : ScrollViewer, IPage
         var current = UpdateService.CurrentDisplayVersion;
         var newer = VersionWindows.Side(catalog, current, older: false);
         var olderSide = VersionWindows.Side(catalog, current, older: true);
-        var owner = Window.GetWindow(this);
         var window = new Window
         {
             Title = VersionWindows.Title,
@@ -910,20 +846,6 @@ public sealed class SettingsView : ScrollViewer, IPage
         };
         Populate();
         window.ShowDialog();
-    }
-
-    private async Task ShowInstalledReleaseNotesAsync()
-    {
-        var version = UpdateService.CurrentDisplayVersion;
-        IReadOnlyList<ReleaseInfo> releases = [];
-        try { if (App.Updates is { } updater) releases = await updater.ListVersionsAsync(CancellationToken.None); }
-        catch { /* The 2.16.0 implementation catalog also works offline. */ }
-        var installed = releases.FirstOrDefault(r =>
-            string.Equals(r.DisplayVersion, version, StringComparison.OrdinalIgnoreCase));
-        installed ??= new ReleaseInfo(UpdateLogic.ParseVersion(version) ?? new Version(0, 0, 0),
-            "v" + version, "Remindly " + version, UpdateLogic.ReleasesUrl, null,
-            version.Contains("-beta", StringComparison.OrdinalIgnoreCase), []);
-        ReleaseNotesWindow.Show(Window.GetWindow(this), installed);
     }
 
     private void Import()

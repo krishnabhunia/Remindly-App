@@ -154,7 +154,9 @@ internal sealed class FluentShell : IShell
 
         DockPanel.SetDock(_bottom, Dock.Bottom);
         left.Children.Add(_bottom);
-        left.Children.Add(_nav);
+        // The menu is longer since round 3 (Today's Pending, Bin, About, the account card): in a short window the
+        // top part scrolls, so the entries at the foot always stay in view.
+        left.Children.Add(new ScrollViewer { Content = _nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         Grid.SetColumn(left, 0);
         _root.Children.Add(left);
 
@@ -191,29 +193,70 @@ internal sealed class FluentShell : IShell
         return Shells.Labelled(b, label + " mode");
     }
 
-    private Button Item(string glyph, string label, int? count, bool selected, Action go)
+    /// <summary>One menu entry. <paramref name="sub"/> draws it one step in, under the entry it belongs to.</summary>
+    private Button Item(string id, string glyph, string label, int? count, bool selected, Action go, bool sub = false)
     {
         var pill = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = selected ? Ui.Res("AccentBrush") : Brushes.Transparent, Margin = new Thickness(-10, 0, 9, 0) };
-        var text = Ui.Text(label, 14, selected ? FontWeights.SemiBold : FontWeights.Normal, wrap: false);
-        text.Margin = new Thickness(12, 0, 0, 0);
-        var g = Ui.Columns("Auto,Auto,*,Auto", pill, Ui.Glyph(glyph, 16, selected ? Ui.Res("AccentBrush") : Ui.Res("InkSubtleBrush")), text,
-            count is int n ? Ui.Text(n.ToString(CultureInfo.InvariantCulture), 12, color: Ui.Res("InkSubtleBrush"), wrap: false) : new TextBlock());
-        var b = Ui.Plain(g, go, height: 42);
+        var text = Ui.Text(label, sub ? 13.5 : 14, selected ? FontWeights.SemiBold : FontWeights.Normal, wrap: false);
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.Margin = new Thickness(12, 0, 8, 0);
+        // The count sits in a small pill (round 3), so it reads as a number of things and not as part of the name.
+        UIElement number = count is int n
+            ? Ui.Pill(n.ToString(CultureInfo.InvariantCulture), selected ? Ui.Res("AccentInkBrush") : Ui.Res("InkSubtleBrush"),
+                selected ? Ui.Res("AccentSoftBrush") : Ui.Res("BorderBrush"), 11.5)
+            : new TextBlock();
+        var icon = Ui.Glyph(glyph, sub ? 14 : 16, selected ? Ui.Res("AccentBrush") : Ui.Res("InkSubtleBrush"));
+        if (sub) icon.Margin = new Thickness(20, 0, 0, 0);
+        var g = Ui.Columns("Auto,Auto,*,Auto", pill, icon, text, number);
+        var b = Ui.Plain(g, go, height: sub ? 36 : 42);
         b.Margin = new Thickness(0, 0, 0, 2);
         if (selected) b.Background = Ui.Res("NavSelectedBrush");
+        AutomationProperties.SetAutomationId(b, id);
         return Shells.Labelled(b, label);
     }
 
+    private static TextBlock Caption(string text)
+    {
+        var t = Ui.Text(text, 11.5, FontWeights.SemiBold, Ui.Res("InkSubtleBrush"), wrap: false);
+        t.Margin = new Thickness(14, 6, 0, 6);
+        return t;
+    }
+
+    /// <summary>
+    /// Round 3, step 5: the work of the current mode on top (Today's Pending right under Tasks), then Bin, Settings
+    /// and About together, and the account card at the foot.
+    /// </summary>
     public void Sync()
     {
         _nav.Children.Clear();
+        _nav.Children.Add(Caption(_m.IsShop ? "Shopping" : "Work"));
+        bool pending = _m.PendingOpen;
         foreach (var e in _m.NavEntries())
         {
             var tab = e.Tab;
-            _nav.Children.Add(Item(e.Glyph, e.Label, e.Count, _m.SelectedTab == tab, () => _m.Go(tab)));
+            string id = "nav-" + ((string)tab.Header).ToLowerInvariant();
+            if (tab == _m.TasksTab)
+            {
+                _nav.Children.Add(Item(id, e.Glyph, e.Label, e.Count, _m.SelectedTab == tab && !pending, _m.OpenTasks));
+                _nav.Children.Add(Item("nav-pending", Glyphs.Calendar, TaskLists.PendingName, _m.PendingCount, pending, _m.OpenPending, sub: true));
+            }
+            else _nav.Children.Add(Item(id, e.Glyph, e.Label, e.Count, _m.SelectedTab == tab, () => _m.Go(tab)));
         }
         _bottom.Children.Clear();
-        _bottom.Children.Add(Item(Glyphs.Settings, "Settings", null, _m.SelectedTab == _m.SettingsTab, () => _m.Go(_m.SettingsTab)));
+        _bottom.Children.Add(Caption("App"));
+        _bottom.Children.Add(Item("nav-bin", Glyphs.Delete, "Bin", _m.BinCount is > 0 ? _m.BinCount : null, _m.SelectedTab == _m.BinTab, () => _m.Go(_m.BinTab)));
+        _bottom.Children.Add(Item("nav-settings", Glyphs.Settings, "Settings", null, _m.SelectedTab == _m.SettingsTab, () => _m.Go(_m.SettingsTab)));
+        _bottom.Children.Add(Item("nav-about", Glyphs.Info, "About", null, _m.SelectedTab == _m.AboutTab, () => _m.Go(_m.AboutTab)));
+        if (_m.AccountCard is { } card)
+        {
+            // The same button as the chip of the other designs, drawn as a card: who is signed in and the sync state.
+            if (card.Parent is Panel old) old.Children.Remove(card);
+            card.Margin = new Thickness(2, 12, 2, 0);
+            card.Padding = new Thickness(10, 8, 10, 8);
+            card.HorizontalAlignment = HorizontalAlignment.Stretch;
+            card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            _bottom.Children.Add(card);
+        }
     }
 
     public bool FocusCommand() => false;

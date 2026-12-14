@@ -4,7 +4,7 @@ Approved by Krishna on 8 October 2026 after reviewing the interactive HTML desig
 
 Tasks opens on a list overview. Create a named list, choose its icon and optional pin, then add tasks inside it. Cards show active/done counts and progress. Lists can be searched and sorted by recent activity or name. List detail keeps the existing task editor, reminders, priority, notes, search and Active/Done views.
 
-Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list keeps its tasks, reminders and completion status in Unsorted. Task and Buy list records are separate even if they share a name.
+Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list on the phone keeps its tasks, reminders and completion status in Unsorted; on Windows 2.36.0 and later the list and its tasks go to the Bin together (see the last section). Task and Buy list records are separate even if they share a name.
 
 Global Settings → Lists → Lists before tasks defaults to On. Tasks settings → Tasks opening view offers Inherit / On / Off. Off retains the classic Tasks view without removing list data. No release/version bump is included.
 
@@ -129,3 +129,25 @@ PC preference. While Moving to Done counts down, the normal actions step aside a
 
 The new Today's Pending date-only display and removal of Task Unsorted are **design proposals only**. They are
 excluded from this implementation until separately approved. Android and Buy lists are outside Round 6.
+
+## New menu, Bin and About pages; deleted lists go to the Bin (Windows 2.36.0, design A, approved 12 December 2026)
+
+Round 3, step 5. `Designs.OwnPages` is true for design A only; B, C and D keep Updates, Bin and About in Settings.
+
+| SrNo. | Point | Rule |
+|---|---|---|
+| 1 | Menu (design A) | Caption "Work" (or "Shopping"), the mode's entries with counts in pills, **Today's Pending** one step in under Tasks; caption "App" with **Bin**, **Settings**, **About**; the account card at the foot |
+| 2 | Tasks in the menu | Opens Tasks as it was left; a click while Tasks is already open goes back to the lists. Today's Pending is marked while that list is open, however it was opened |
+| 3 | Account card | The same control as the chip of the other designs (`account-sync`): Google ID on the first line, sync state below. The profile chip and "Update to vx.y.z" stay at the top right |
+| 4 | Deleting a task list | The list record gets `DeletedAt` and every task in it gets the **same** `DeletedAt` (`TaskBin.Delete`). Nothing is moved to Unsorted. Same rule in all four designs |
+| 5 | A deleted list in the Bin | One row for the list; the tasks deleted with it (same list id, same `DeletedAt`) stay inside that row and are not listed again |
+| 6 | Restore a list | The list is live again with a newer `UpdatedAt`, and the tasks deleted with it return to it. A name taken meanwhile gives "Name (restored)" |
+| 7 | Delete forever (list) | The list leaves this PC's Bin (`AppSettings.BinHiddenTaskListIds`, kept on this PC) with its tasks. The list record itself stays deleted so the deletion keeps syncing |
+| 8 | 30 days | A deleted list shows in the Bin for 30 days from `DeletedAt`, like a deleted task. Days left are shown on each row, in red for the last 14 |
+| 9 | Undo | Restore and Restore all have Undo: the same records go back to the Bin with the day they were first deleted. Delete forever and Empty Bin ask first and have no Undo |
+| 10 | Today's Pending | Cannot be deleted, so it never appears in the Bin |
+| 11 | About | Version, update controls (`UpdatesPanel`, shared with Settings → Updates of B, C and D), release notes, app info, GitHub page, log file |
+
+A list deleted on the phone, or deleted on this PC before 2.36.0, has no tasks with its `DeletedAt` (they
+were moved to Unsorted), so its row reads "List · no tasks" and Restore brings back the empty list.
+

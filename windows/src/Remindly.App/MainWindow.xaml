@@ -15,7 +15,10 @@
             <TabItem x:Name="BuyTab" Header="Buy" />
             <TabItem x:Name="ShopsTab" Header="Shops" />
             <TabItem x:Name="ProductsTab" Header="Products" />
+            <!-- Bin and About are pages of their own where the design gives them a place in the menu (design A). -->
+            <TabItem x:Name="BinTab" Header="Bin" />
             <TabItem x:Name="SettingsTab" Header="Settings" />
+            <TabItem x:Name="AboutTab" Header="About" />
         </TabControl>
 
         <!-- The current design's shell: menu, mode switch, version, the top-right update button and the page. -->
