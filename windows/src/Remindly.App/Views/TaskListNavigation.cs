@@ -98,9 +98,10 @@ public sealed partial class ItemsView
         _breadcrumbs.Margin = new Thickness(0, 0, 0, 12);
         _primaryButton = WorkspaceUi.Identify(Ui.Primary("+ New task", CreateInScope), "workspace-new", "New task");
         _editListButton = WorkspaceUi.Identify(Ui.Btn("Edit list…", () => { if (CurrentList is { } list) TaskListEditor.Edit(list); }), "edit-current-list", "Edit current list");
-        // Inside a list: a ⋯ menu with Pin / Unpin and Delete (approved design A6); design A puts it beside the name.
+        // Round 6: every open list has its icon menu beside the name in Fluent, including the two protected lists.
         _listMoreButton = WorkspaceUi.More("current-list-menu", "More options for this list",
-            () => CurrentList is { } list ? ListMenu(list, list.Id) : new ContextMenu());
+            () => CurrentList is { } list ? ListMenu(list, list.Id)
+                : _left && CurrentLocation.ListId == 0 ? ListMenu(null, 0) : new ContextMenu());
         _listMoreButton.Margin = new Thickness(4, 0, 8, 0);
         // Share ▾ (2.25, design remindly-2.22.0.D1): one-click Copy lines, Choose items… and Share….
         _shareButton = WorkspaceUi.Identify(Ui.Btn("📤 Share ▾", () => { }, "Share or copy this list (Ctrl+Shift+C copies the full list)"),
@@ -110,9 +111,13 @@ public sealed partial class ItemsView
             try
             {
                 var menu = ShareMenu();
-                menu.PlacementTarget = _shareButton;
-                menu.Placement = PlacementMode.Bottom;
-                menu.IsOpen = true;
+                if (Finding) WorkspaceUi.ShowMenu(_shareButton, menu);
+                else
+                {
+                    menu.PlacementTarget = _shareButton;
+                    menu.Placement = PlacementMode.Bottom;
+                    menu.IsOpen = true;
+                }
             }
             catch (Exception ex)
             {
@@ -228,6 +233,7 @@ public sealed partial class ItemsView
         SizeChanged += (_, _) => _titleButton.MaxWidth = Math.Max(160, ActualWidth - 70);
         var heading = Ui.Stack(nameRow, _count);
         heading.Margin = new Thickness(0, 0, 0, 12);
+        WorkspaceUi.WatchActionVisibility(heading, _listMoreButton);
         Top(heading);
 
         // Step 4: Sort and Filter in the same row (they replace the small A–Z / Recent box of the other designs).
@@ -374,9 +380,9 @@ public sealed partial class ItemsView
             _primaryButton.Content = tasks && location.IsOverview ? "+ New list" : _tab == Tab.LEARN ? "+ New learning item" : "+ New task";
             System.Windows.Automation.AutomationProperties.SetName(_primaryButton, _primaryButton.Content.ToString());
             _overviewTaskButton.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
-            // Today's Pending keeps its name and cannot be deleted, so it has no Edit list… or ⋯ menu.
+            // Round 6: protected lists keep Share and Copy in Fluent; their names still cannot be edited.
             bool editable = tasks && location.IsInsideList && TaskWorkspaceRules.ListNameEditable(CurrentList, AppState.Current.Settings.TaskLists);
-            _listMoreButton.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+            _listMoreButton.Visibility = (_left ? tasks && location.IsInsideList : editable) ? Visibility.Visible : Visibility.Collapsed;
             // Design A (round 3): the name itself opens the editor, so there is no separate Edit list… button.
             _editListButton.Visibility = editable && !_left ? Visibility.Visible : Visibility.Collapsed;
             if (_left)
@@ -491,25 +497,44 @@ public sealed partial class ItemsView
         return TaskShareSource.From(name, scoped, _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
     }
 
-    /// <summary>The Share ▾ menu. Lines with nothing to copy are greyed.</summary>
+    /// <summary>Fluent's Share panel has six named icons. Actions with nothing to copy remain disabled.</summary>
     internal ContextMenu ShareMenu()
     {
         var source = ShareSource();
-        var menu = new ContextMenu();
-        void Add(string id, string title, string? right, bool enabled, Action action)
+        // The approved panel belongs to Tasks. Learn keeps its existing Share menu.
+        bool icons = Finding;
+        var menu = icons ? WorkspaceUi.RoundMenu("share-icon-panel", 420) : new ContextMenu();
+        void Add(string id, string title, string? right, bool enabled, Action action, string glyph, string tone)
         {
-            var entry = WorkspaceUi.Identify(new MenuItem { Header = title, InputGestureText = right ?? "", IsEnabled = enabled }, id, title);
-            entry.Click += (_, e) => { e.Handled = true; action(); };
+            MenuItem entry;
+            if (icons)
+            {
+                entry = WorkspaceUi.MenuIconAction(id, title, glyph, tone, action, enabled, showName: true);
+                entry.Width = 196;
+                entry.InputGestureText = right ?? "";
+                if (!string.IsNullOrEmpty(right)) entry.ToolTip = title + " · " + right;
+            }
+            else
+            {
+                entry = WorkspaceUi.Identify(new MenuItem { Header = title, InputGestureText = right ?? "", IsEnabled = enabled }, id, title);
+                entry.Click += (_, e) => { e.Handled = true; action(); };
+            }
             menu.Items.Add(entry);
         }
         int total = source.Items.Count, active = source.Count(done: false), done = source.Count(done: true);
-        Add("share-copy-all", "Copy full list", "Ctrl+Shift+C", total > 0, () => TaskShareActions.QuickCopy(source, TaskShareScope.All));
-        Add("share-copy-active", "Copy Active only", active.ToString(), active > 0, () => TaskShareActions.QuickCopy(source, TaskShareScope.Active));
-        Add("share-copy-done", "Copy Done only", done.ToString(), done > 0, () => TaskShareActions.QuickCopy(source, TaskShareScope.Done));
-        Add("share-copy-names", "Copy item names only", null, total > 0, () => TaskShareActions.QuickCopy(source, TaskShareScope.All, namesOnly: true));
-        menu.Items.Add(new Separator());
-        Add("share-choose", "Choose items…", null, total > 0, () => TaskShareWindow.OpenFor(source, TaskShareScope.Custom));
-        Add("share-open", "Share…", "WhatsApp, e-mail", total > 0, () => TaskShareWindow.OpenFor(source, TaskShareScope.All));
+        Add("share-copy-all", "Copy full list", "Ctrl+Shift+C", total > 0,
+            () => TaskShareActions.QuickCopy(source, TaskShareScope.All), Glyphs.Copy, "teal");
+        Add("share-copy-active", "Copy Active only", active.ToString(), active > 0,
+            () => TaskShareActions.QuickCopy(source, TaskShareScope.Active), Glyphs.Tasks, "blue");
+        Add("share-copy-done", "Copy Done only", done.ToString(), done > 0,
+            () => TaskShareActions.QuickCopy(source, TaskShareScope.Done), Glyphs.Check, "green");
+        Add("share-copy-names", "Copy item names only", null, total > 0,
+            () => TaskShareActions.QuickCopy(source, TaskShareScope.All, namesOnly: true), Glyphs.Edit, "violet");
+        if (!icons) menu.Items.Add(new Separator());
+        Add("share-choose", "Choose items…", null, total > 0,
+            () => TaskShareWindow.OpenFor(source, TaskShareScope.Custom), Glyphs.Tasks, "amber");
+        Add("share-open", "Share…", "WhatsApp, e-mail", total > 0,
+            () => TaskShareWindow.OpenFor(source, TaskShareScope.All), Glyphs.Share, "blue");
         return menu;
     }
 
@@ -653,12 +678,12 @@ public sealed partial class ItemsView
         ReplaceBody(Ui.Scroll(cards));
     }
 
-    // ───────────── Sort and Filter (round 3, step 4, design A) ─────────────
+    // ───────────── Sort and Filter (round 6 icon chips, design A) ─────────────
 
     /// <summary>The Sort button's menu: list sorts on the overview, task sorts inside a list and in All tasks.</summary>
     internal ContextMenu SortMenu()
     {
-        var menu = new ContextMenu();
+        var menu = _left ? WorkspaceUi.RoundMenu("sort-icon-panel", 380) : new ContextMenu();
         bool forLists = CurrentLocation.IsOverview;
         menu.Items.Add(MenuCaption("Sort by"));
         if (forLists)
@@ -671,7 +696,7 @@ public sealed partial class ItemsView
                 menu.Items.Add(MenuChoice("sort-task-" + code.ToLowerInvariant(), label, current == code,
                     () => { _taskSort = code == TaskFind.TaskPhone ? null : code; Refresh(); }));
         }
-        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuDivider());
         menu.Items.Add(MenuCaption("Order"));
         bool reversed = forLists ? _listReversed : _taskReversed;
         void Order(bool value) { if (forLists) _listReversed = value; else _taskReversed = value; Refresh(); }
@@ -683,7 +708,7 @@ public sealed partial class ItemsView
     /// <summary>The Filter button's menu: list type on the overview; priority and due date for tasks.</summary>
     internal ContextMenu FilterMenu()
     {
-        var menu = new ContextMenu();
+        var menu = _left ? WorkspaceUi.RoundMenu("filter-icon-panel", 380) : new ContextMenu();
         bool forLists = CurrentLocation.IsOverview;
         if (forLists)
         {
@@ -700,7 +725,7 @@ public sealed partial class ItemsView
             foreach (var (code, label) in TaskFind.DueFilters)
                 menu.Items.Add(MenuChoice("filter-due-" + code.ToLowerInvariant(), label, _taskDue == code, () => { _taskDue = code; Refresh(); }));
         }
-        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuDivider());
         var clear = MenuChoice("filter-clear", "Clear filters", false, ClearFilters);
         clear.IsEnabled = (forLists ? TaskFind.ListFilterCount(_listType) : TaskFind.TaskFilterCount(_taskPriority, _taskDue)) > 0;
         menu.Items.Add(clear);
@@ -720,11 +745,46 @@ public sealed partial class ItemsView
         _listType = TaskFind.TypeAll; _taskPriority = TaskFind.PriorityAny; _taskDue = TaskFind.DueAny;
     }
 
-    private static MenuItem MenuCaption(string text) => new()
-    { Header = text.ToUpperInvariant(), IsEnabled = false, FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+    private static MenuItem MenuCaption(string text) => WorkspaceUi.ButtonsLeft
+        ? WorkspaceUi.MenuHeading(text)
+        : new MenuItem { Header = text.ToUpperInvariant(), IsEnabled = false, FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+
+    private static Separator MenuDivider() => WorkspaceUi.ButtonsLeft
+        ? new Separator { Width = 340, Height = 1, Margin = new Thickness(0, 6, 0, 6) }
+        : new Separator();
+
+    private static (string Glyph, string Tone) ChoiceIcon(string id) => id switch
+    {
+        "sort-list-name" or "sort-task-name" => (Glyphs.Edit, "sky"),
+        "sort-list-active" => (Glyphs.Tasks, "teal"),
+        "sort-list-progress" => (Glyphs.Check, "green"),
+        "sort-list-newest" => (Glyphs.Calendar, "sky"),
+        "sort-list-type" => (Glyphs.Repeat, "violet"),
+        "sort-list-recent" or "sort-task-added" => (Glyphs.Clock, "teal"),
+        "sort-task-phone" => (Glyphs.Phone, "blue"),
+        "sort-task-due" => (Glyphs.Calendar, "blue"),
+        "sort-task-priority" => (Glyphs.Pin, "amber"),
+        "sort-order-normal" => (Glyphs.ChevronRight, "blue"),
+        "sort-order-reversed" => (Glyphs.Back, "violet"),
+        "filter-type-recursive" => (Glyphs.Repeat, "violet"),
+        "filter-type-normal" => (Glyphs.Tasks, "teal"),
+        "filter-priority-any" or "filter-priority-with" => (Glyphs.Pin, "amber"),
+        "filter-due-any" or "filter-due-dated" => (Glyphs.Calendar, "sky"),
+        "filter-due-undated" => (Glyphs.Clock, "neutral"),
+        "filter-clear" => (Glyphs.Back, "neutral"),
+        _ => (Glyphs.Tasks, "blue"),
+    };
 
     private static MenuItem MenuChoice(string id, string title, bool chosen, Action action)
     {
+        if (WorkspaceUi.ButtonsLeft)
+        {
+            var (glyph, tone) = ChoiceIcon(id);
+            var chip = WorkspaceUi.MenuIconAction(id, title, glyph, tone, action, showName: true, selected: chosen);
+            // Expose the filled choice as checked to screen readers. Clear filters remains an ordinary action.
+            chip.IsCheckable = id != "filter-clear";
+            return chip;
+        }
         var entry = WorkspaceUi.Identify(new MenuItem { Header = title, IsChecked = chosen }, id, title);
         entry.Click += (_, e) => { e.Handled = true; action(); };
         return entry;
@@ -735,9 +795,13 @@ public sealed partial class ItemsView
         try
         {
             var menu = build();
-            menu.PlacementTarget = owner;
-            menu.Placement = PlacementMode.Bottom;
-            menu.IsOpen = true;
+            if (Finding) WorkspaceUi.ShowMenu(owner, menu);
+            else
+            {
+                menu.PlacementTarget = owner;
+                menu.Placement = PlacementMode.Bottom;
+                menu.IsOpen = true;
+            }
         }
         catch (Exception ex)
         {
@@ -861,11 +925,31 @@ public sealed partial class ItemsView
         card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
         // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
         if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
+        else WorkspaceUi.WatchActionVisibility(card, more);
         return card;
     }
 
     internal static ContextMenu ListMenu(TaskList? record, long id)
     {
+        if (WorkspaceUi.ButtonsLeft)
+        {
+            var icons = WorkspaceUi.RoundMenu("list-icon-panel");
+            bool hasTasks = TaskShareSource.ForList(id).Items.Count > 0;
+            icons.Items.Add(WorkspaceUi.MenuIconAction("list-share", "Share…", Glyphs.Share, "blue",
+                () => TaskShareWindow.OpenFor(() => TaskShareSource.ForList(id), TaskShareScope.All), hasTasks));
+            icons.Items.Add(WorkspaceUi.MenuIconAction("list-copy", "Copy full list", Glyphs.Copy, "teal",
+                () => TaskShareActions.QuickCopy(() => TaskShareSource.ForList(id), TaskShareScope.All), hasTasks));
+            // Protected lists expose no pin, reset or delete action, whether opened from a card or their heading.
+            if (record == null || TaskLists.IsPending(record, AppState.Current.Settings.TaskLists)) return icons;
+            icons.Items.Add(WorkspaceUi.MenuIconAction("list-pin", record.Pinned ? "Unpin list" : "Pin list", Glyphs.Pin, "amber",
+                () => TaskListEditor.TogglePin(record)));
+            if (TaskListCycle.IsRecursive(record))
+                icons.Items.Add(WorkspaceUi.MenuIconAction("list-reset", "Reset now — all back to Active", Glyphs.Repeat, "violet",
+                    () => TaskListEditor.ResetNow(record)));
+            icons.Items.Add(WorkspaceUi.MenuIconAction("list-delete", "Delete list…", Glyphs.Delete, "red",
+                () => TaskListEditor.Remove(record), separated: true));
+            return icons;
+        }
         var menu = new ContextMenu();
         void Add(string title, Action action, bool enabled = true)
         {

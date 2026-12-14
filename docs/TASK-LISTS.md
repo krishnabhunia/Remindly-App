@@ -106,3 +106,26 @@ Tasks only — `Finding`). B, C and D keep the earlier search and the A–Z / Re
 
 Still to come from round 3: the new navigation with Bin and About pages (step 5), Settings tabs, text styles, the
 Buttons side choice and the default sort (step 6), then B, C, D and Android (step 7).
+
+## Colourful action icons (Windows 2.35.0, Round 6, approved 14 December 2026)
+
+Round 6 has moved out of the earlier “Remindly task list feature” queue into issue #66 and PR #67,
+`ChatGPT-Remindly-Round-6-Colourful-Action-Icons`. That queue must not implement Round 6 a second time after
+round-3 steps 5 and 6. Read `claude/pr-index.md` and preserve other chats' entries before changing it.
+
+| Control | Fluent behaviour | Existing behaviour retained |
+|---|---|---|
+| List card and open-list ⋯ | Left-aligned round Share (blue), Copy (teal), Pin/Unpin (amber), Reset now (violet, Recursive only), Delete (red, last with a gap) | Name click edits; other card clicks open the list; reset and removal keep their existing handlers and Undo |
+| Today's Pending / Unsorted ⋯ | Share and Copy only, on both the card and open-list heading | Protected names and membership rules |
+| Task ⋯ | Done/Back to Active (green), Snooze (indigo), Move to today (orange), Open link (sky), Delete (red, last) | Snooze only for an active dated task; Move to today only for active tasks; Open link only when a link exists; Delete goes to the Bin with Undo |
+| Share ▾ | Six named icon actions in a panel, with counts and shortcut hints | Copy scopes, Personal-item exclusion, choose-items and Share window |
+| Sort / Filter | Named icon chips; the selected choice is filled and exposes its checked state | Sort/filter semantics and session lifetime |
+| Row visibility | Settings → Appearance → Action icons: Always shown (default) or When you point at a row | The latter also reveals actions on Tab/keyboard focus; layout space and tab stops are retained; a menu remains usable while open |
+| Task metadata | Added date/time has its own green text | The stored CreatedAt and due/reminder values are unchanged |
+| Right-click | Does nothing on a Fluent task or Task list card | Designs B, C and D retain their menus |
+
+`AppSettings.ActionIcons` is stored locally and excluded from cloud metadata. Backup import keeps the current
+PC preference. While Moving to Done counts down, the normal actions step aside and Undo keeps the row.
+
+The new Today's Pending date-only display and removal of Task Unsorted are **design proposals only**. They are
+excluded from this implementation until separately approved. Android and Buy lists are outside Round 6.

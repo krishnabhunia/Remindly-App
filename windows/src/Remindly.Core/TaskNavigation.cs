@@ -16,6 +16,22 @@ public readonly record struct TaskLocation(long? ListId, string QuickView = "ALL
 public sealed record TaskPageMemory(string Search = "", bool Done = false,
     double Vertical = 0, double Horizontal = 0, string Draft = "", long? Destination = null);
 
+/// <summary>Round 6 appearance preference, stored on this PC only. Keyboard access always reveals the actions.</summary>
+public static class ActionIconModes
+{
+    public const string Always = "ALWAYS", OnHover = "ON_HOVER", Default = Always;
+
+    public static string Normalize(string? code) =>
+        string.Equals(code?.Trim(), OnHover, StringComparison.OrdinalIgnoreCase) ? OnHover : Always;
+
+    /// <summary>
+    /// Hidden icons retain their place and keyboard access in the view. Designs B, C and D keep their existing
+    /// visibility regardless of the preference selected for Fluent.
+    /// </summary>
+    public static bool Show(string? design, string? preference, bool pointerOver, bool keyboardFocusWithin) =>
+        !Designs.ButtonsLeft(design) || Normalize(preference) == Always || pointerOver || keyboardFocusWithin;
+}
+
 /// <summary>Back restores the originating view, including a filtered All tasks view.</summary>
 public sealed class TaskNavigationState
 {
@@ -97,6 +113,23 @@ public static class TaskWorkspaceRules
         countingDown ? Array.Empty<string>()
         : !done && hasDue ? new[] { RowSnooze, RowDelete, RowMore }
         : new[] { RowDelete, RowMore };
+
+    public const string MenuDone = "DONE", MenuActive = "ACTIVE", MenuToday = "TODAY", MenuLink = "LINK";
+
+    /// <summary>
+    /// Round 6 task icons in reading order. Done and Back to Active share the first position; Delete stays last.
+    /// A done task has no scheduling actions. While Moving to Done counts down, Undo owns the row and its menu.
+    /// </summary>
+    public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false)
+    {
+        if (countingDown) return Array.Empty<string>();
+        var actions = new List<string> { done ? MenuActive : MenuDone };
+        if (!done && hasDue) actions.Add(RowSnooze);
+        if (!done) actions.Add(MenuToday);
+        if (hasLink) actions.Add(MenuLink);
+        actions.Add(RowDelete);
+        return actions;
+    }
 
     public const string PopupSave = "SAVE", PopupCancel = "CANCEL", PopupExtra = "EXTRA";
 
