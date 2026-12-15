@@ -1,9 +1,9 @@
 {
-  "versionCode": 239009999,
-  "versionName": "2.39.0",
-  "apk": "Remindly_2.39.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.39.0/Remindly_2.39.0.apk",
-  "sha256": "44b3dedc36b5173bc756bc03f71e7c23e63d4d51a9192aaf6d47cbd0b03b1af8",
-  "sizeBytes": 16728149,
-  "notes": "Approved 15 December 2026 (option A: tabs on top). Windows only; no setting changes its meaning and nothing new syncs to the phone.\nChanged\n\u2022 Settings is in tabs. The one long page is now five tabs across the top. Only the open tab's settings are shown, so each one is a short page. The \"Settings\" title and the tabs stay in place while a tab scrolls.\n\u2022 General: General, Follows your phone.\n\u2022 Appearance: the four designs, Action icons.\n\u2022 Tasks & lists: Sharing a list, with Task lists.\n\u2022 Alerts: Reminder popups (Popup layout, At Windows startup).\n\u2026"
+  "versionCode": 240009999,
+  "versionName": "2.40.0",
+  "apk": "Remindly_2.40.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.40.0/Remindly_2.40.0.apk",
+  "sha256": "e45b8883087df2eb0c2ae9edffec9ac15b41a7a195f24eba276307c39c9498b4",
+  "sizeBytes": 16728153,
+  "notes": "Round 3, step 6, approved 12 December 2026. Design A (Fluent), Windows only. Every choice here is kept on this PC; nothing is sent to the phone, and your tasks are not changed. It sits on the Settings tabs of 2.39.0. Designs B, C and D keep their Settings as 2.39.0 made it.\nAdded\n\u2026"
 }
