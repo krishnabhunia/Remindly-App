@@ -42,11 +42,36 @@ public static class TextLook
     public static FontWeight BaseWeight =>
         Active && TextStyleRules.BoldOf(Whole, S.TextStyles) == true ? FontWeights.SemiBold : FontWeights.Normal;
 
-    /// <summary>Plain text inside an editor or the reminder card: that part's own font and colour, when chosen.</summary>
-    public static void Plain(TextBlock text, bool ownColour)
+    /// <summary>The part a window was dressed as (<see cref="Window"/>), so text built in it later can find it.</summary>
+    private static readonly DependencyProperty PartProperty =
+        DependencyProperty.RegisterAttached("TextPart", typeof(string), typeof(TextLook), new PropertyMetadata(null));
+
+    /// <summary>True when "Popups and forms" or "Reminder popup" has a style of its own; only then can a window's text differ from the page's.</summary>
+    private static bool WindowStyled =>
+        !TextStyleRules.Of(S.TextStyles, TextStyleRules.Dialog).IsDefault || !TextStyleRules.Of(S.TextStyles, TextStyleRules.Alert).IsDefault;
+
+    /// <summary>
+    /// Plain text (<see cref="Ui.Text"/>) inside an editor or the reminder card takes that part's size, font, colour
+    /// and weight. While the window builds its first content the part is known at once. Text built later — a row
+    /// redrawn after a button, the next step of a wizard — finds its window when it is shown, and is styled then.
+    /// </summary>
+    public static void Plain(TextBlock text, double drawn, bool ownColour, bool ownWeight)
     {
-        if (!Active || _window is not { } part) return;
+        if (!Active) return;
+        if (_window is { } part) { Dress(text, part, drawn, ownColour, ownWeight, sized: true); return; }
+        if (!WindowStyled) return;
+        text.Loaded += (_, _) =>
+        {
+            if (!Active || System.Windows.Window.GetWindow(text)?.GetValue(PartProperty) is not string shown || shown == TextStyleRules.Base) return;
+            Dress(text, shown, drawn, ownColour, ownWeight, sized: false);
+        };
+    }
+
+    private static void Dress(TextBlock text, string part, double drawn, bool ownColour, bool ownWeight, bool sized)
+    {
         var style = TextStyleRules.Of(S.TextStyles, part);
+        if (!sized) text.FontSize = drawn * TextStyleRules.WindowFactor(part, S.TextStyles, S.TextScale);
+        if (!sized && !ownWeight && TextStyleRules.BoldOf(part, S.TextStyles) == true) text.FontWeight = FontWeights.SemiBold;
         if (!string.IsNullOrWhiteSpace(style.Font) && Font(part) is { } font) text.FontFamily = font;
         if (!ownColour && style.Colour is { Length: > 0 } && Colour(part) is { } colour) text.Foreground = colour;
     }
@@ -103,6 +128,7 @@ public static class TextLook
     {
         if (!Active) return;
         window.FontSize = drawn * TextStyleRules.WindowFactor(part, S.TextStyles, S.TextScale);
+        window.SetValue(PartProperty, part);
         if (part == TextStyleRules.Base) return;   // the design's font and ink already carry "Everything"
         _window = part;
         window.Dispatcher.BeginInvoke(() => { if (_window == part) _window = null; });

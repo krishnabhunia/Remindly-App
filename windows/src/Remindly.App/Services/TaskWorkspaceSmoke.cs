@@ -653,6 +653,18 @@ internal static class TaskWorkspaceSmoke
                 p + "Text styles has font, size, colour, bold and a preview for all ten parts");
             check(Require<RadioButton>(main, "settings-buttons-side-left").IsChecked == true && !Require<Button>(main, "text-styles-reset").IsEnabled,
                 p + "a new PC starts with buttons on the left and all text at default");
+            // The smallest window cannot hold the table's six columns: it must scroll sideways instead of cutting them off.
+            var sideways = Require<ScrollViewer>(main, "text-styles-scroll");
+            var (stateWas, widthWas) = (main.WindowState, main.Width);
+            main.WindowState = WindowState.Normal;
+            main.Width = main.MinWidth;
+            await Idle(); await Idle();
+            check(sideways.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto && sideways.ExtentWidth >= 880
+                && sideways.ViewportWidth < sideways.ExtentWidth && sideways.ScrollableWidth > 0,
+                p + $"in the smallest window ({main.ActualWidth:0} px) the Text styles table scrolls sideways, so every column can be reached");
+            main.Width = widthWas;
+            main.WindowState = stateWas;
+            await Idle();
             capture(main, "s6-a-settings-appearance");
             await OpenTab(SettingsTabs.Tasks);
             check(Shown("settings-pending-list") && Shown("settings-show-added") && Shown("settings-default-list-sort-box")
@@ -708,6 +720,9 @@ internal static class TaskWorkspaceSmoke
             var actions = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
             check(bar.HorizontalAlignment == HorizontalAlignment.Left && SameRow<WrapPanel>(NameOf(view), actions),
                 p + "Left: the buttons are on the left and a task's actions sit beside its name");
+            // An unfinished draft and the open list must survive the rebuild of every page.
+            Require<TextBox>(view, "quick-task-title").Text = "S6 unfinished draft";
+            var pageBefore = view;
             await OpenSettings(main, SettingsTabs.Appearance);
             Require<RadioButton>(main, "settings-buttons-side-right").IsChecked = true;
             await Idle(); await Idle();
@@ -715,6 +730,16 @@ internal static class TaskWorkspaceSmoke
                 && Require<RadioButton>(main, "settings-tab-appearance").IsChecked == true
                 && Require<RadioButton>(main, "settings-buttons-side-right").IsChecked == true,
                 p + "Right is saved, and Settings stays on Appearance while every page is rebuilt");
+            main.Go(main.TasksTab);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            check(!ReferenceEquals(view, pageBefore) && view.CurrentLocation.ListId == list.Id
+                && Require<TextBox>(view, "quick-task-title").Text == "S6 unfinished draft",
+                p + "the rebuilt Tasks page is still inside the same list, with the unfinished draft");
+            Require<TextBox>(view, "quick-task-title").Text = "";
+            Click(Require<Button>(view, "task-back"));
+            await Idle();
+            check(view.CurrentLocation.IsOverview, p + "Back on the rebuilt page returns to the lists it came from");
             view = await OpenList();
             bar = Require<WrapPanel>(view, "workspace-actions");
             card = Require<Border>(view, $"task-card-{task.Id}");
@@ -774,6 +799,24 @@ internal static class TaskWorkspaceSmoke
             check(state.Settings.TextStyles.Count == 0 && state.Settings.TextScale == 100 && NameOf(view).FontSize == drawn && main.FontSize == 14
                 && ((FontFamily)Application.Current.Resources["AppFont"]).Source == designFont,
                 p + "Reset all text to default restores the design's own look");
+
+            // ── text built later inside a reminder popup keeps the popup's style ──
+            state.UpdateSettingsQuiet(s => s with { TextStyles = TextStyleRules.With(null, TextStyleRules.Alert, new TextStyle { Size = 24, Colour = "TEAL" }) });
+            var probe = new Window { Width = 220, Height = 120, ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.ToolWindow };
+            Theme.Dress(probe, ground: false, part: TextStyleRules.Alert);
+            var first = Ui.Text("built with the window", 12);
+            await Idle();
+            var later = Ui.Text("built later", 12);          // the window's first turn is over, as after a button in the popup
+            var onPage = Ui.Text("on a page", 12);
+            probe.Content = Ui.Stack(first, later);
+            probe.Show();
+            await Idle();
+            bool Teal(TextBlock t) => t.Foreground is SolidColorBrush { Color: var k } && k == (Color)ColorConverter.ConvertFromString("#0F766E");
+            check(Math.Abs(first.FontSize - 18) < 0.01 && Math.Abs(later.FontSize - 18) < 0.01 && Teal(first) && Teal(later)
+                && onPage.FontSize == 12 && !Teal(onPage) && Math.Abs(Ui.Text("page again", 12).FontSize - 12) < 0.01,
+                p + "text added to a reminder popup after it opened takes the popup's size and colour; page text does not");
+            probe.Close();
+            state.UpdateSettingsQuiet(s => s with { TextStyles = new() });
 
             // ── coloured text and the day added ──
             check(ItemsView.ListBrush(list) != null && Shown($"task-added-{task.Id}"), p + "by default list names are coloured and the added day is shown");

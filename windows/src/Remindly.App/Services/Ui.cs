@@ -29,7 +29,7 @@ public static class Ui
             TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        TextLook.Plain(block, ownColour: color != null);
+        TextLook.Plain(block, size, ownColour: color != null, ownWeight: weight != null);
         return block;
     }
 

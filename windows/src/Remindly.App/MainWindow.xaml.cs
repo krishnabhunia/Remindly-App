@@ -17,6 +17,16 @@ public interface IPage
     void Refresh();
 }
 
+/// <summary>
+/// A page that hands its place to the page that replaces it when the look changes (round 3, step 6): the list that
+/// is open, the way back, the search words and an unfinished draft. See <see cref="MainWindow.Restyle"/>.
+/// </summary>
+public interface IKeepsPlace
+{
+    object Place();
+    void TakePlace(object place);
+}
+
 /// <summary>A page with its own place for the message strip: directly under its buttons (round 3, design A).</summary>
 public interface IMessageHost
 {
@@ -163,6 +173,8 @@ public partial class MainWindow : Window
             : tab == BinTab ? new BinView()
             : tab == AboutTab ? new AboutView()
             : new SettingsView();
+        // Step 6: after a change of text style or buttons side the new page continues where the old one was.
+        if (_places.Remove(tab, out var place) && page is IKeepsPlace keeper) keeper.TakePlace(place);
         _pages[tab] = page;
         return page;
     }
@@ -177,9 +189,25 @@ public partial class MainWindow : Window
         ApplyDesign(code);
     }
 
+    private readonly Dictionary<TabItem, object> _places = new();
+
+    /// <summary>
+    /// Step 6: Settings → Appearance changed how every page is drawn (text styles, the size for the whole app, the
+    /// buttons side, coloured text). All pages are rebuilt in the same design, and each page that has a place —
+    /// the open list and the way back, the search, an unfinished draft — continues from it.
+    /// </summary>
+    public void Restyle()
+    {
+        _places.Clear();
+        foreach (var (tab, page) in _pages)
+            if (page is IKeepsPlace keeper) _places[tab] = keeper.Place();
+        ApplyDesign(Theme.Design);
+    }
+
     /// <summary>Switches the whole window to another design; the current mode and screen are kept.</summary>
     public void ApplyDesign(string design)
     {
+        if (Designs.Normalize(design) != Theme.Design) _places.Clear();   // another design starts its pages afresh, as before
         var keep = SelectedTab;
         Theme.Apply(design, _shop ? "SHOP" : "TASK");
         FontSize = TextLook.Size(14);   // step 6: the window's own text follows the size chosen for everything

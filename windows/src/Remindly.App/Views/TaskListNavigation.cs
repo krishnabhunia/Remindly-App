@@ -10,7 +10,25 @@ namespace Remindly.App.Views;
 
 public sealed partial class ItemsView
 {
-    private readonly TaskNavigationState _navigation = new();
+    private TaskNavigationState _navigation = new();
+
+    // Step 6 (IKeepsPlace): when the look changes, the rebuilt page continues from this page's place.
+    private sealed record Kept(TaskNavigationState Navigation, TaskPageMemory Memory, string Scope);
+
+    public object Place()
+    {
+        var memory = ReadMemory();
+        _navigation.Remember(memory);
+        return new Kept(_navigation, memory, _searchScope);
+    }
+
+    public void TakePlace(object place)
+    {
+        if (place is not Kept kept) return;
+        _navigation = kept.Navigation;
+        _searchScope = kept.Scope;
+        RestoreMemory(kept.Memory);
+    }
     private readonly StackPanel _breadcrumbs = Ui.Row();
     private readonly StackPanel _rootTabs = Ui.Row();
     private readonly StackPanel _statusTabs = Ui.Row();

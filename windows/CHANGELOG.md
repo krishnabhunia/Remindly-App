@@ -29,6 +29,9 @@ nothing is sent to the phone, and your tasks are not changed. Designs B, C and D
   Slate. **Reset all text to default** puts everything back, with Undo.
 - **Default sort for lists** and **Default sort for tasks** (Tasks & lists). The Tasks page starts with them; the
   Sort button on the page still changes the order until Remindly is closed.
+- A change of text size, text style, buttons side or coloured text redraws every page at once. The Tasks, Learn and
+  Buy pages keep their place: the open list, the way back, the search words and a task you were still typing.
+- In a narrow window the Text styles table scrolls sideways, so every column stays reachable.
 - **Coloured text** (Appearance). Off draws list names, the day added and overdue dates in the plain text colour.
 - **Show the day a task was added** (Tasks & lists). Off hides the "Added …" line on task cards.
 

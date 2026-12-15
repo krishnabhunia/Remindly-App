@@ -14,8 +14,18 @@ namespace Remindly.App.Views;
 /// ("Groceries:-" + numbered lines) by copy or one click to WhatsApp. Buy Now shows every open item
 /// from every list, grouped by list, optionally for one shop.
 /// </summary>
-public sealed class BuyView : DockPanel, IPage
+public sealed class BuyView : DockPanel, IPage, IKeepsPlace
 {
+    // Step 6: when the look changes, the rebuilt page opens the same list in the same view.
+    private sealed record Kept(long? Open, bool Done, string? Shop);
+
+    public object Place() => new Kept(_open, _doneView, _buyNowShop);
+
+    public void TakePlace(object place)
+    {
+        if (place is Kept kept) { _open = kept.Open; _doneView = kept.Done; _buyNowShop = kept.Shop; }
+    }
+
     private long? _open;            // null = Lists screen
     private bool _doneView;
     private string? _buyNowShop;

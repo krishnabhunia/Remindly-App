@@ -296,7 +296,7 @@ public sealed class SettingsView : ScrollViewer, IPage
     private void Relook()
     {
         _restoreScroll = VerticalOffset;
-        Application.Current.Dispatcher.BeginInvoke(() => App.Current.Main.ApplyDesign(Theme.Design));
+        Application.Current.Dispatcher.BeginInvoke(() => App.Current.Main.Restyle());
     }
 
     /// <summary>One setting as a row: its name and a line about it on the left, its control on the right.</summary>
@@ -532,7 +532,23 @@ public sealed class SettingsView : ScrollViewer, IPage
             Cell(WorkspaceUi.Identify(preview, $"text-style-{key}-preview", "Preview of " + part.Label), line, 5);
             line++;
         }
-        text.Children.Add(WorkspaceUi.Identify(grid, "text-styles-table", "Text styles"));
+        // A narrow window (the smallest leaves about 500 px here) cannot hold six columns: the table then scrolls
+        // sideways, so Colour, Bold and the preview stay reachable. The wheel keeps scrolling the page, and never
+        // changes a choice box by accident; an open choice list keeps the wheel for itself.
+        grid.MinWidth = 880;
+        var across = new ScrollViewer
+        {
+            Content = WorkspaceUi.Identify(grid, "text-styles-table", "Text styles"),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false, Padding = new Thickness(0, 0, 0, 6),
+        };
+        across.PreviewMouseWheel += (_, e) =>
+        {
+            if (e.Handled || grid.Children.OfType<ComboBox>().Any(box => box.IsDropDownOpen)) return;
+            e.Handled = true;
+            RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = this });
+        };
+        text.Children.Add(WorkspaceUi.Identify(across, "text-styles-scroll", "Text styles table"));
 
         var reset = WorkspaceUi.Identify(Ui.Btn("Reset all text to default", () =>
         {

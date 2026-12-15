@@ -10,7 +10,7 @@ using Remindly.Core;
 namespace Remindly.App.Views;
 
 /// <summary>Tasks and Learn; navigation, membership and the desktop design are independent.</summary>
-public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
+public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPlace
 {
     public const string AllView = "ALL";
     public sealed record QuickView(string Code, string Label, string Dot);
