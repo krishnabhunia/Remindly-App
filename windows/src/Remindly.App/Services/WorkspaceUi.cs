@@ -18,6 +18,15 @@ internal static class WorkspaceUi
     /// </summary>
     public static bool ButtonsLeft => Designs.ButtonsLeft(Theme.Design);
 
+    /// <summary>
+    /// Step 6 (design A): Settings → Appearance → Buttons side is Right. The round-3 layout stays as it is; its
+    /// buttons, Undo and row actions line up at the right edge instead of the left.
+    /// </summary>
+    public static bool ButtonsRight => ButtonSides.IsRight(Theme.Design, AppState.Current.Settings.ButtonsSide);
+
+    /// <summary>The side the buttons line up on in design A.</summary>
+    public static HorizontalAlignment Side => ButtonsRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+
     public static T Identify<T>(T element, string id, string name) where T : FrameworkElement
     {
         AutomationProperties.SetAutomationId(element, id);
@@ -50,11 +59,13 @@ internal static class WorkspaceUi
     }
 
     /// <summary>A name that opens its editor when clicked. <paramref name="pencil"/> adds the small edit icon after it.</summary>
+    /// <param name="part">Step 6: the part of Text styles this name belongs to (list names, task names).</param>
     public static Button Link(string id, string name, string text, Action action, double size = 14, bool done = false,
-        bool pencil = false, Brush? color = null)
+        bool pencil = false, Brush? color = null, string? part = null, string? listHex = null)
     {
         var label = Ui.Text(text, size, FontWeights.SemiBold, color, wrap: true);
         if (done) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = Ui.Res("InkSubtleBrush"); }
+        if (part != null) TextLook.Apply(label, part, size, listHex, keepColour: done);
         object content = label;
         if (pencil)
         {

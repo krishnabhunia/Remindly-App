@@ -13,6 +13,8 @@ namespace Remindly.App.Views;
 /// Settings, in tabs on top (2.39, option A): General · Appearance · Tasks &amp; lists · Alerts · Account &amp; sync.
 /// Designs B, C and D also keep the Bin and About &amp; updates here, as two more tabs. The title and the tabs stay in
 /// place while the open tab scrolls, and the page opens on the tab used last.
+/// Design A (2.40, round 3 step 6): a search above the tabs finds a setting by its name or a related word, and the
+/// tabs hold Buttons side, Coloured text, Text styles, the default sorts and Show the day a task was added.
 /// </summary>
 public sealed class SettingsView : Grid, IPage
 {
@@ -27,15 +29,48 @@ public sealed class SettingsView : Grid, IPage
     private string _tabsFor = "";   // the tab codes the buttons were built for
     private bool _applying;
 
+    // Design A (round 3, step 6). The search words are kept while Remindly runs: a change of text style or of the
+    // buttons side rebuilds every page, and Settings must come back as it was (the open tab is in AppSettings).
+    private static string _query = "";
+    private static double? _restoreScroll;
+    private static List<string>? _fonts;
+    private readonly WorkspaceSearchBox _search = new() { Hint = SettingsSearch.Hint, Width = 380 };
+    private readonly StackPanel _searchArea = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 4) };
+    private readonly StackPanel _results = new() { Visibility = Visibility.Collapsed };
+    private readonly StackPanel _head = new() { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border _tabsLine = new();
+    private Button _clear = null!;
+    private bool _syncing;
+
+    private bool Searching => Designs.TextStyles(Theme.Design) && SettingsSearch.HasWords(_query);
+
+    /// <summary>Where a search result leads: the control's id on the page, by the id of its catalogue entry.</summary>
+    private static readonly Dictionary<string, string> Anchors = new()
+    {
+        ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
+        ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
+        ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
+        ["pending"] = "settings-pending-list", ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
+        ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
+        ["popstart"] = "settings-startup-popups", ["google"] = "settings-account", ["cloud"] = "settings-cloud-sync",
+        ["browser"] = "settings-signin-browser", ["profiles"] = "settings-profiles", ["backup"] = "settings-backup",
+    };
+
     public SettingsView()
     {
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var head = new StackPanel { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
+        var head = _head;
         head.Children.Add(Ui.H1("Settings"));
+        BuildSearch();
+        head.Children.Add(_searchArea);
         WorkspaceUi.Identify(_tabs, "settings-tabs", "Settings tabs");
         // The line under the tabs runs the width of the page, so the open tab's accent line sits on it.
-        head.Children.Add(new Border { BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 4, 0, 0), Child = _tabs });
+        _tabsLine.BorderBrush = Ui.Res("BorderBrush");
+        _tabsLine.BorderThickness = new Thickness(0, 0, 0, 1);
+        _tabsLine.Margin = new Thickness(0, 4, 0, 0);
+        _tabsLine.Child = _tabs;
+        head.Children.Add(_tabsLine);
         Children.Add(head);
         _scroll.Content = _root;
         SetRow(_scroll, 1);
@@ -62,6 +97,7 @@ public sealed class SettingsView : Grid, IPage
         code = SettingsTabs.Normalize(code, Theme.Design);
         bool moved = code != _tab;
         _tab = code;
+        if (_query.Length > 0) SetQuery("");   // opening a tab ends a search
         var state = AppState.Current;
         if (state.Settings.SettingsTab != code) state.UpdateSettingsQuiet(x => x with { SettingsTab = code });
         ApplyTab();
@@ -92,8 +128,13 @@ public sealed class SettingsView : Grid, IPage
         _applying = true;
         try
         {
-            foreach (var (code, panel) in _panels) panel.Visibility = code == _tab ? Visibility.Visible : Visibility.Collapsed;
+            // While words are typed in the search (design A), the results take the place of the tabs and their sections.
+            bool searching = Searching;
+            foreach (var (code, panel) in _panels) panel.Visibility = !searching && code == _tab ? Visibility.Visible : Visibility.Collapsed;
             foreach (var button in _tabs.Children.OfType<RadioButton>()) button.IsChecked = (string)button.Tag == _tab;
+            _tabsLine.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+            _results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+            _clear.Visibility = _query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _applying = false; }
     }
@@ -106,7 +147,12 @@ public sealed class SettingsView : Grid, IPage
         var tabs = SettingsTabs.For(design);
         _tab = SettingsTabs.Normalize(_tab.Length > 0 ? _tab : s.SettingsTab, design);
         BuildTabs(tabs);
+        // Design A: the search, and room for the Text styles table. The other designs keep the narrower page.
+        bool stepSix = Designs.TextStyles(design);
+        _searchArea.Visibility = stepSix ? Visibility.Visible : Visibility.Collapsed;
+        _head.MaxWidth = _root.MaxWidth = stepSix ? 1000 : 860;
         _root.Children.Clear();
+        _root.Children.Add(_results);
         _panels.Clear();
         foreach (var t in tabs)
         {
@@ -119,8 +165,9 @@ public sealed class SettingsView : Grid, IPage
 
         // ── General ──
         var gen = Section("General", null);
-        gen.Children.Add(Ui.Setting("Keep running in the notification area when the window is closed", s.CloseToTray,
-            on => state.UpdateSettingsQuiet(x => x with { CloseToTray = on }), "Off: closing the window exits Remindly and no reminders fire until you start it again."));
+        gen.Children.Add(WorkspaceUi.Identify(Ui.Setting("Keep running in the notification area when the window is closed", s.CloseToTray,
+            on => state.UpdateSettingsQuiet(x => x with { CloseToTray = on }), "Off: closing the window exits Remindly and no reminders fire until you start it again."),
+            "settings-close-to-tray", "Keep running in the notification area when the window is closed"));
         gen.Children.Add(Ui.Sub("Start with Windows is set for each profile — see Profiles on the Account & sync tab."));
         gen.Children.Add(Ui.Sub("Snooze length and the time date-only items ring now come from your phone — see Follows your phone below."));
         Add(SettingsTabs.SecGeneral, Card(gen));
@@ -129,32 +176,20 @@ public sealed class SettingsView : Grid, IPage
         Add(SettingsTabs.SecPhone, Card(PhoneSection(state)));
 
         // ── Appearance (Windows; macOS when its app exists — never on Android) ──
-        var look = Section("Appearance", "Pick how Remindly looks on this PC. Only this PC changes: your phone keeps its own look and your data stays the same.");
-        var designs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-        foreach (var d in Designs.All) designs.Children.Add(DesignCard(d, s.Design == d.Code));
-        look.Children.Add(designs);
-        if (Designs.ButtonsLeft(s.Design))
+        Add(SettingsTabs.SecAppearance, Card(LookSection(state)));
+        // Design A (step 6): the text size for the whole app, and font, size, colour and bold for each part.
+        if (stepSix) Add(SettingsTabs.SecAppearance, Card(TextSection(state)));
+
+        // ── Tasks & lists (design A, step 6): Today's Pending, the added day, the default sorts ──
+        if (stepSix)
         {
-            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
-            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-            foreach (var (code, label) in new[]
-            {
-                (ActionIconModes.Always, "Always shown (default)"),
-                (ActionIconModes.OnHover, "When you point at a row"),
-            })
-            {
-                var choice = code;
-                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
-                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
-                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
-            }
-            look.Children.Add(icons);
-            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
+            Add(SettingsTabs.SecSharing, Card(TaskListsSection(state)));
+            Add(SettingsTabs.SecSharing, Card(SortSection(state)));
         }
-        Add(SettingsTabs.SecAppearance, Card(look));
 
         // ── Tasks & lists: Sharing a list ──
         var share = Section("Sharing a list", "The text is \"Groceries:-\", a blank line, then \"1. Milk - 2 / L - Urgent - Bought\".");
+        WorkspaceUi.Identify(share, "settings-share", "Sharing a list");
         share.Children.Add(Ui.Setting("Include bought items", s.ShareIncludeDone, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeDone = on })));
         share.Children.Add(Ui.Setting("Quantity / type (\"2 / L\")", s.ShareIncludeQty, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeQty = on })));
         share.Children.Add(Ui.Setting("\" - Urgent\" on urgent items", s.ShareUrgentTag, on => state.UpdateSettingsQuiet(x => x with { ShareUrgentTag = on })));
@@ -179,6 +214,7 @@ public sealed class SettingsView : Grid, IPage
         // ── Account & sync — approved A+B+C: account entry, sync health and guided first-time setup ──
         var cloud = App.Cloud;
         var sync = Section("Account & Sync", "Keep Android and Windows on the same Google account, with safe two-way Firestore synchronization.");
+        WorkspaceUi.Identify(sync, "settings-account", "Account & Sync");
         if (cloud?.ConfigurationError != null)
             sync.Children.Add(Ui.Sub(cloud.ConfigurationError));
         else if (cloud == null)
@@ -217,8 +253,10 @@ public sealed class SettingsView : Grid, IPage
                     if (Ui.Confirm("Sign out of Google on this PC? Your local Remindly data and backups will be kept."))
                         cloud.SignOut();
                 })));
-            sync.Children.Add(SignInBrowserRow(s));
-            sync.Children.Add(Ui.Setting("Automatic two-way sync on this PC", s.CloudSyncEnabled, enabled =>
+            var browser = SignInBrowserRow(s);
+            if (browser is FrameworkElement browserRow) WorkspaceUi.Identify(browserRow, "settings-signin-browser", "Sign-in browser");
+            sync.Children.Add(browser);
+            sync.Children.Add(WorkspaceUi.Identify(Ui.Setting("Automatic two-way sync on this PC", s.CloudSyncEnabled, enabled =>
             {
                 try
                 {
@@ -228,7 +266,7 @@ public sealed class SettingsView : Grid, IPage
                 }
                 catch (Exception ex) { Ui.Info(ex.Message); }
                 Refresh();
-            }, "Android also needs Google Account → Cloud sync (beta) enabled."));
+            }, "Android also needs Google Account → Cloud sync (beta) enabled."), "settings-cloud-sync", "Automatic two-way sync on this PC"));
             sync.Children.Add(Ui.Sub("Syncs: Tasks, Learn, Calls, Buy items/lists, Shops and saved places. " +
                 "Cities, chains and product catalogue are currently local on Android; they remain available through manual backup until Android cloud support is added."));
             sync.Children.Add(Ui.Sub("Conflict policy: newer updatedAt wins per record; deletedAt tombstones are retained. " +
@@ -241,7 +279,7 @@ public sealed class SettingsView : Grid, IPage
         Add(SettingsTabs.SecProfiles, _profilesCard);
 
         // ── Backup ──
-        var bk = Section("Backup and your phone", "Import an Android backup (Settings → Backup on the phone, a remindly-data-*.json file) to bring your tasks, lists, calls and Buy items to this PC. Importing twice changes nothing; the newer copy of each record wins.");
+        var bk = WorkspaceUi.Identify(Section("Backup and your phone", "Import an Android backup (Settings → Backup on the phone, a remindly-data-*.json file) to bring your tasks, lists, calls and Buy items to this PC. Importing twice changes nothing; the newer copy of each record wins."), "settings-backup", "Backup and your phone");
         bk.Children.Add(Ui.Row(
             Ui.Primary("Import a backup…", Import),
             Ui.Btn("Export a backup…", Export),
@@ -285,7 +323,362 @@ public sealed class SettingsView : Grid, IPage
             Add(SettingsTabs.SecAbout, Card(about));
         }
 
+        if (stepSix) BuildResults(); else _results.Children.Clear();
         ApplyTab();
+        if (_restoreScroll is double offset)
+        {
+            _restoreScroll = null;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => _scroll.ScrollToVerticalOffset(offset));
+        }
+    }
+
+    // ───────────── design A (round 3, step 6): the search, and the new settings ─────────────
+
+    private void BuildSearch()
+    {
+        WorkspaceUi.Identify(_search, "settings-search", "Search settings");
+        _search.Margin = new Thickness(0, 0, 8, 0);
+        _search.Text = _query;
+        _search.TextChanged += (_, _) =>
+        {
+            if (_syncing || _query == _search.Text) return;
+            _query = _search.Text;
+            BuildResults();
+            ApplyTab();
+            _scroll.ScrollToTop();
+        };
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || _query.Length == 0) return;
+            SetQuery(""); ApplyTab(); e.Handled = true;
+        };
+        _clear = WorkspaceUi.Identify(Ui.Btn("Clear", () => { SetQuery(""); ApplyTab(); _search.Focus(); }), "settings-search-clear", "Clear the search");
+        _clear.Visibility = Visibility.Collapsed;
+        _searchArea.Children.Add(Ui.Row(_search, _clear));
+        var help = Ui.Sub(SettingsSearch.Help);
+        help.Margin = new Thickness(0, 6, 0, 4);
+        _searchArea.Children.Add(WorkspaceUi.Identify(help, "settings-search-help", "How the search works"));
+    }
+
+    private void SetQuery(string query)
+    {
+        _query = query;
+        if (_search.Text != query)
+        {
+            _syncing = true;
+            try { _search.Text = query; _search.CaretIndex = query.Length; }
+            finally { _syncing = false; }
+        }
+        BuildResults();
+    }
+
+    private void BuildResults()
+    {
+        _results.Children.Clear();
+        if (!Searching) return;
+        var hits = SettingsSearch.Find(_query);
+        var count = Ui.Header(SettingsSearch.CountLabel(hits.Count, _query));
+        count.Margin = new Thickness(0, 6, 0, 8);
+        _results.Children.Add(WorkspaceUi.Identify(count, "settings-search-count", count.Text));
+        if (hits.Count == 0)
+        {
+            _results.Children.Add(WorkspaceUi.Identify(Ui.EmptyState(SettingsSearch.CountLabel(0, _query), SettingsSearch.NoResultHelp),
+                "settings-search-empty", "No setting matches"));
+            return;
+        }
+        var rows = new StackPanel();
+        foreach (var hit in hits)
+        {
+            var entry = hit.Entry;
+            var open = WorkspaceUi.Link("settings-result-" + entry.Id, "Open " + entry.Name, entry.Name, () => Open(entry), 14.5,
+                color: Ui.Res("AccentInkBrush"));
+            open.HorizontalAlignment = HorizontalAlignment.Left;
+            var where = Ui.Sub(SettingsSearch.Where(entry) + "  ·  " + entry.Description);
+            var why = Ui.Pill(hit.Why, Ui.Res("InkSubtleBrush"), Ui.Res("NavSelectedBrush"), 11.5);
+            why.Margin = new Thickness(12, 0, 0, 0);
+            var row = Ui.Columns("*,Auto", Ui.Stack(open, where), WorkspaceUi.Identify(why, "settings-result-why-" + entry.Id, hit.Why));
+            row.Margin = new Thickness(0, 6, 0, 6);
+            rows.Children.Add(row);
+        }
+        _results.Children.Add(Card(WorkspaceUi.Identify(rows, "settings-search-results", "Search results")));
+    }
+
+    /// <summary>A search result: the Bin and About open their own page; a setting opens its tab, in view and marked.</summary>
+    private void Open(SettingEntry entry)
+    {
+        SetQuery("");
+        ApplyTab();
+        var main = App.Current.Main;
+        if (entry.Tab == SettingsTabs.Bin) { main.Go(main.BinTab); return; }
+        if (entry.Tab == SettingsTabs.About) { main.Go(main.AboutTab); return; }
+        ShowTab(entry.Tab);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => Mark(entry.Id));
+    }
+
+    /// <summary>Brings a found setting into view and gives it a soft accent ground until the page is next redrawn.</summary>
+    private void Mark(string id)
+    {
+        if (!Anchors.TryGetValue(id, out var automationId) || ById(_root, automationId) is not { } target) return;
+        target.BringIntoView();
+        var soft = Ui.Res("AccentSoftBrush");
+        switch (target)
+        {
+            case Panel panel: panel.Background = soft; break;
+            case Control control: control.Background = soft; break;
+            case TextBlock text: text.Background = soft; break;
+            case Border border: border.Background = soft; break;
+        }
+        System.Windows.Automation.AutomationProperties.SetHelpText(target, "Found by the search");
+    }
+
+    private static FrameworkElement? ById(DependencyObject root, string automationId)
+    {
+        if (root is FrameworkElement element && System.Windows.Automation.AutomationProperties.GetAutomationId(element) == automationId) return element;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (ById(child, automationId) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>A change that every page shows (text styles, buttons side, coloured text): all pages are rebuilt, and Settings returns to the same place.</summary>
+    private void Relook()
+    {
+        _restoreScroll = _scroll.VerticalOffset;
+        Application.Current.Dispatcher.BeginInvoke(() => App.Current.Main.Restyle());
+    }
+
+    /// <summary>One setting as a row: its name and a line about it on the left, its control on the right.</summary>
+    private static Grid SettingRow(string id, string name, string? hint, FrameworkElement control)
+    {
+        var words = hint == null ? Ui.Stack(Ui.Text(name, 14, FontWeights.SemiBold)) : Ui.Stack(Ui.Text(name, 14, FontWeights.SemiBold), Ui.Sub(hint));
+        control.VerticalAlignment = VerticalAlignment.Center;
+        control.Margin = new Thickness(16, 0, 0, 0);
+        var row = Ui.Columns("*,Auto", words, control);
+        row.Margin = new Thickness(0, 6, 0, 6);
+        return WorkspaceUi.Identify(row, id, name);
+    }
+
+    private static ComboBox Choice<T>(string id, string name, IEnumerable<(T Value, string Label)> choices, T current, Action<T> pick, double width = 220)
+    {
+        var box = new ComboBox { Width = width, HorizontalAlignment = HorizontalAlignment.Left };
+        int index = 0, selected = 0;
+        foreach (var (value, label) in choices)
+        {
+            box.Items.Add(new ComboBoxItem { Content = label, Tag = value });
+            if (EqualityComparer<T>.Default.Equals(value, current)) selected = index;
+            index++;
+        }
+        box.SelectedIndex = selected;
+        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem item) pick(item.Tag is T value ? value : default!); };
+        return WorkspaceUi.Identify(box, id, name);
+    }
+
+    // ── Appearance (Windows; macOS when its app exists — never on Android) ──
+    private StackPanel LookSection(AppState state)
+    {
+        var s = state.Settings;
+        bool tabbed = Designs.TextStyles(Theme.Design);
+        var look = Section(tabbed ? "Look" : "Appearance", "Pick how Remindly looks on this PC. Only this PC changes: your phone keeps its own look and your data stays the same.");
+        if (tabbed) look.Children.Add(WorkspaceUi.Identify(Ui.Header("Design"), "settings-design", "Design"));
+        var designs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        foreach (var d in Designs.All) designs.Children.Add(DesignCard(d, s.Design == d.Code));
+        look.Children.Add(designs);
+        if (tabbed)
+        {
+            // Step 6: where buttons, Undo and row actions line up.
+            var sides = new WrapPanel();
+            foreach (var (code, label) in ButtonSides.All)
+            {
+                var choice = code;
+                var chip = Ui.Chip(label, "buttonsside", ButtonSides.Normalize(s.ButtonsSide) == choice, () =>
+                {
+                    if (ButtonSides.Normalize(state.Settings.ButtonsSide) == choice) return;
+                    state.UpdateSettingsQuiet(x => x with { ButtonsSide = choice });
+                    Relook();
+                });
+                sides.Children.Add(WorkspaceUi.Identify(chip, "settings-buttons-side-" + choice.ToLowerInvariant(), "Buttons on the " + label.ToLowerInvariant()));
+            }
+            look.Children.Add(SettingRow("settings-buttons-side", "Buttons side", "Where buttons, Undo and row actions line up. Names and text stay on the left.", sides));
+        }
+        if (Designs.ButtonsLeft(s.Design))
+        {
+            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
+            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var (code, label) in new[]
+            {
+                (ActionIconModes.Always, "Always shown (default)"),
+                (ActionIconModes.OnHover, "When you point at a row"),
+            })
+            {
+                var choice = code;
+                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
+                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
+                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
+            }
+            look.Children.Add(icons);
+            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
+        }
+        if (tabbed)
+            look.Children.Add(WorkspaceUi.Identify(Ui.Setting("Coloured text", s.ColouredText, on =>
+            {
+                state.UpdateSettingsQuiet(x => x with { ColouredText = on });
+                Relook();
+            }, "List names in their own colour, the day added in green and overdue dates in red. Off: all in the plain text colour."),
+                "settings-coloured-text", "Coloured text"));
+        return look;
+    }
+
+    // ── Text (step 6): one size for the whole app, and font, size, colour and bold for each part ──
+    private StackPanel TextSection(AppState state)
+    {
+        var s = state.Settings;
+        var text = Section("Text", "Font type, size and colour for every part of the app. Only this PC changes.");
+        text.Children.Add(SettingRow("settings-text-scale", "Text size for the whole app", "Makes every text bigger or smaller together.",
+            Choice("settings-text-scale-box", "Text size for the whole app", TextStyleRules.Scales.Select(v => (v, TextStyleRules.ScaleLabel(v))),
+                TextStyleRules.NormalizeScale(s.TextScale), v =>
+                {
+                    if (TextStyleRules.NormalizeScale(state.Settings.TextScale) == v) return;
+                    state.UpdateSettingsQuiet(x => x with { TextScale = v });
+                    Relook();
+                }, 170)));
+
+        var heading = WorkspaceUi.Identify(Ui.Header("Text styles"), "settings-text-styles", "Text styles");
+        heading.Margin = new Thickness(0, 10, 0, 2);
+        text.Children.Add(heading);
+        text.Children.Add(WorkspaceUi.Identify(Ui.Sub(TextStyleRules.Summary(s.TextStyles) +
+            ". A part left on Default follows “Everything (base text)”."), "text-styles-summary", "Text styles summary"));
+
+        _fonts ??= TextLook.InstalledFonts();
+        var fontChoices = new List<string> { "Design font (default)" };
+        fontChoices.AddRange(_fonts);
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var width in new[] { "180", "170", "140", "170", "56", "*" })
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width == "*" ? new GridLength(1, GridUnitType.Star) : new GridLength(double.Parse(width, CultureInfo.InvariantCulture)) });
+        void Cell(FrameworkElement element, int row, int column)
+        {
+            element.Margin = new Thickness(0, 4, 10, 4);
+            element.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(element, row); Grid.SetColumn(element, column);
+            grid.Children.Add(element);
+        }
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        string[] heads = { "Part of the app", "Font", "Size", "Colour", "Bold", "Preview" };
+        for (int c = 0; c < heads.Length; c++) Cell(Ui.Text(heads[c], 11.5, FontWeights.Bold, Ui.Res("InkSubtleBrush"), wrap: false), 0, c);
+
+        int line = 1;
+        foreach (var part in TextStyleRules.Parts)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            string code = part.Code, key = code.ToLowerInvariant();
+            var style = TextStyleRules.Of(s.TextStyles, code);
+            void Change(Func<TextStyle, TextStyle> edit)
+            {
+                var now = TextStyleRules.Of(state.Settings.TextStyles, code);
+                var next = edit(now);
+                if (next == now) return;
+                state.UpdateSettingsQuiet(x => x with { TextStyles = TextStyleRules.With(x.TextStyles, code, next) });
+                Relook();
+            }
+            Cell(Ui.Text(part.Label, 13.5, FontWeights.SemiBold), line, 0);
+
+            var font = new ComboBox { ItemsSource = fontChoices, Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
+            int fontIndex = string.IsNullOrWhiteSpace(style.Font) ? 0 : fontChoices.FindIndex(1, f => string.Equals(f, style.Font, StringComparison.OrdinalIgnoreCase));
+            if (fontIndex < 0) { fontChoices.Add(style.Font!); fontIndex = fontChoices.Count - 1; }   // a font this PC no longer has stays listed
+            font.SelectedIndex = fontIndex;
+            font.SelectionChanged += (_, _) => Change(t => t with { Font = font.SelectedIndex <= 0 ? null : font.SelectedItem as string });
+            Cell(WorkspaceUi.Identify(font, $"text-style-{key}-font", "Font for " + part.Label), line, 1);
+
+            var sizes = new List<(int? Value, string Label)> { (null, TextStyleRules.SizeLabel(null, code)) };
+            sizes.AddRange(TextStyleRules.Sizes.Select(v => ((int?)v, TextStyleRules.SizeLabel(v, code))));
+            Cell(Choice($"text-style-{key}-size", "Size for " + part.Label, sizes, style.Size, v => Change(t => t with { Size = v }), 130), line, 2);
+
+            string colourNow = TextStyleRules.NormalizeColour(style.Colour);
+            Cell(Choice($"text-style-{key}-colour", "Colour for " + part.Label,
+                TextStyleRules.Colours.Select(c => (c.Code, c.Label)), colourNow,
+                v => Change(t => t with { Colour = v.Length == 0 ? null : v }), 160), line, 3);
+
+            var bold = new CheckBox { IsChecked = TextStyleRules.BoldShown(code, s.TextStyles) };
+            bold.Click += (_, _) => Change(t => t with { Bold = bold.IsChecked == true });
+            Cell(WorkspaceUi.Identify(bold, $"text-style-{key}-bold", "Bold for " + part.Label), line, 4);
+
+            // The preview is drawn as the part is: its own size or the size of everything, its font, colour and weight.
+            var preview = new TextBlock
+            {
+                Text = part.Sample, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontSize = TextStyleRules.SizeOf(part.Size, code, s.TextStyles, s.TextScale),
+                FontWeight = TextStyleRules.BoldShown(code, s.TextStyles) || TextStyleRules.BoldOf(code, s.TextStyles) == true ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = TextLook.Colour(code, SampleListColour) ?? Ui.Res(code == TextStyleRules.TaskMeta ? "InkSubtleBrush" : "InkBrush"),
+            };
+            if (TextLook.Font(code) is { } family) preview.FontFamily = family;
+            Cell(WorkspaceUi.Identify(preview, $"text-style-{key}-preview", "Preview of " + part.Label), line, 5);
+            line++;
+        }
+        // A narrow window (the smallest leaves about 500 px here) cannot hold six columns: the table then scrolls
+        // sideways, so Colour, Bold and the preview stay reachable. The wheel keeps scrolling the page, and never
+        // changes a choice box by accident; an open choice list keeps the wheel for itself.
+        grid.MinWidth = 880;
+        var across = new ScrollViewer
+        {
+            Content = WorkspaceUi.Identify(grid, "text-styles-table", "Text styles"),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false, Padding = new Thickness(0, 0, 0, 6),
+        };
+        across.PreviewMouseWheel += (_, e) =>
+        {
+            if (e.Handled || grid.Children.OfType<ComboBox>().Any(box => box.IsDropDownOpen)) return;
+            e.Handled = true;
+            _scroll.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = _scroll });
+        };
+        text.Children.Add(WorkspaceUi.Identify(across, "text-styles-scroll", "Text styles table"));
+
+        var reset = WorkspaceUi.Identify(Ui.Btn("Reset all text to default", () =>
+        {
+            var before = state.Settings;
+            if (before.TextStyles.Count == 0 && TextStyleRules.NormalizeScale(before.TextScale) == TextStyleRules.DefaultScale) return;
+            state.UpdateSettingsQuiet(x => x with { TextStyles = new(), TextScale = TextStyleRules.DefaultScale });
+            App.Current.Main.Snack("All text is back to the design's own look", () =>
+            {
+                state.UpdateSettingsQuiet(x => x with { TextStyles = TextStyleRules.Normalize(before.TextStyles), TextScale = before.TextScale });
+                Relook();
+            });
+            Relook();
+        }), "text-styles-reset", "Reset all text to default");
+        reset.IsEnabled = s.TextStyles.Count > 0 || TextStyleRules.NormalizeScale(s.TextScale) != TextStyleRules.DefaultScale;
+        var foot = Ui.Row(reset, Ui.Sub("  The font list shows the fonts installed on this PC."));
+        foot.Margin = new Thickness(0, 10, 0, 0);
+        foot.HorizontalAlignment = WorkspaceUi.Side;
+        text.Children.Add(foot);
+        return text;
+    }
+
+    /// <summary>The colour the previews use for "The list's colour": an orange, as a list could have.</summary>
+    private const string SampleListColour = "#C2410C";
+
+    // ── Tasks & lists (step 6) ──
+    private static StackPanel TaskListsSection(AppState state)
+    {
+        var s = state.Settings;
+        var lists = Section("Task lists", null);
+        var pending = Ui.Text(TaskLists.PendingName, 14, FontWeights.SemiBold, Ui.Res("AccentInkBrush"));
+        lists.Children.Add(SettingRow("settings-pending-list", "Task added without a list",
+            "Always goes to this list. Its card keeps the day it was added.", pending));
+        lists.Children.Add(WorkspaceUi.Identify(Ui.Setting("Show the day a task was added", s.ShowAddedDay,
+            on => state.UpdateSettingsQuiet(x => x with { ShowAddedDay = on }),
+            "On each task card. The added day never changes when you edit the task."), "settings-show-added", "Show the day a task was added"));
+        return lists;
+    }
+
+    private static StackPanel SortSection(AppState state)
+    {
+        var s = state.Settings;
+        var sort = Section("Sort and filter", "The order the Tasks page starts with. The Sort button on the page still changes it until Remindly is closed.");
+        sort.Children.Add(SettingRow("settings-default-list-sort", "Default sort for lists", "Used until you pick another sort.",
+            Choice("settings-default-list-sort-box", "Default sort for lists", TaskFind.ListSorts.Select(c => (c.Code, c.Label)),
+                TaskFind.StartListSort(s.DefaultListSort), v => state.UpdateSettingsQuiet(x => x with { DefaultListSort = v }))));
+        string phone = state.Phone.Sort(Tab.TASKS);
+        sort.Children.Add(SettingRow("settings-default-task-sort", "Default sort for tasks", "Used until you pick another sort.",
+            Choice("settings-default-task-sort-box", "Default sort for tasks", TaskFind.StartTaskSortChoices(phone),
+                TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "", v => state.UpdateSettingsQuiet(x => x with { DefaultTaskSort = v }))));
+        return sort;
     }
 
     private void OnCloudChanged() => Dispatcher.BeginInvoke(Refresh);

@@ -67,8 +67,8 @@ public sealed class InfoWindow : Window
         ResizeMode = ResizeMode.CanResizeWithGrip;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        Theme.Dress(this);
         FontSize = 14;
+        Theme.Dress(this);
         if (Application.Current.MainWindow is { IsVisible: true } owner && owner != this) Owner = owner;
 
         var root = new DockPanel();

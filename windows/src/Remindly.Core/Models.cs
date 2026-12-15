@@ -321,6 +321,22 @@ public sealed record AppSettings
     /// <summary>Which reminder popup layout this PC uses: <see cref="PopupLayouts"/> A (row) or B (split footer).</summary>
     public string PopupLayout { get; init; } = PopupLayouts.Default;
 
+    // Round 3, step 6 (design A, approved 12 Dec 2026): this PC's own choices. Never published to the phone.
+    /// <summary>Where buttons, Undo and row actions line up: <see cref="ButtonSides"/> Left or Right.</summary>
+    public string ButtonsSide { get; init; } = ButtonSides.Default;
+    /// <summary>Off: list names, the day added and overdue dates are drawn in the plain text colour.</summary>
+    public bool ColouredText { get; init; } = true;
+    /// <summary>Off: task cards do not show the day the task was added.</summary>
+    public bool ShowAddedDay { get; init; } = true;
+    /// <summary>Text size for the whole app in percent, one of <see cref="TextStyleRules.Scales"/>.</summary>
+    public int TextScale { get; init; } = TextStyleRules.DefaultScale;
+    /// <summary>Font, size, colour and bold for each part (<see cref="TextStyleRules.Parts"/>); only changed parts are stored.</summary>
+    public Dictionary<string, TextStyle> TextStyles { get; init; } = new();
+    /// <summary>The list order the Tasks page starts with, one of <see cref="TaskFind.ListSorts"/>.</summary>
+    public string DefaultListSort { get; init; } = TaskFind.ListName;
+    /// <summary>The task order the Tasks page starts with; empty = as on the phone.</summary>
+    public string DefaultTaskSort { get; init; } = "";
+
     /// <summary>
     /// A read-only copy of the phone's own settings that Windows follows (approved S1–S16). It comes from the synced
     /// settings document or an Android backup; Windows never publishes it, so it cannot overwrite the phone.

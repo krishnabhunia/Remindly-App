@@ -285,6 +285,11 @@ public static class DataStore
             StartupDelayMinutes = StartupAlerts.NormalizeDelay(s.StartupDelayMinutes),
             StartupMaxPopups = StartupAlerts.NormalizeMax(s.StartupMaxPopups),
             PopupLayout = PopupLayouts.Normalize(s.PopupLayout),
+            ButtonsSide = ButtonSides.Normalize(s.ButtonsSide),
+            TextScale = TextStyleRules.NormalizeScale(s.TextScale),
+            TextStyles = TextStyleRules.Normalize(s.TextStyles),
+            DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),
+            DefaultTaskSort = TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "",
             Phone = s.Phone ?? new PhonePrefs(),
         };
         Ids.InitTag(s.DeviceTag);

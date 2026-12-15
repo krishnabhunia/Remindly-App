@@ -35,6 +35,7 @@ public sealed class BinPanel : StackPanel
         long now = state.Now;
         (Messages.Parent as Panel)?.Children.Remove(Messages);
         Children.Clear();
+        Messages.HorizontalAlignment = _page ? WorkspaceUi.Side : HorizontalAlignment.Left;   // step 6: Buttons side
 
         var restoreAll = WorkspaceUi.Identify(Ui.Btn("Restore all", () =>
         {
@@ -48,7 +49,7 @@ public sealed class BinPanel : StackPanel
             Main.Snack("Bin emptied");
         }, style: "Danger"), "bin-empty", "Empty Bin");
         restoreAll.IsEnabled = empty.IsEnabled = total > 0;
-        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = _page ? WorkspaceUi.Side : HorizontalAlignment.Left };
         foreach (var b in new FrameworkElement[] { restoreAll, empty }) { b.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(b); }
         bool other = items.Any(i => i.Tab != Tab.TASKS) || calls.Count > 0;
         if (_filter == TaskBin.Other && !other) _filter = TaskBin.All;

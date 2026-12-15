@@ -30,7 +30,7 @@ public abstract class EditorWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 40;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false; Theme.Dress(this); FontSize = 14;
+        ShowInTaskbar = false; FontSize = 14; Theme.Dress(this);
         Warning.SetResourceReference(TextBlock.ForegroundProperty, "AmberBrush");
         if (Application.Current.MainWindow is { IsVisible: true } owner && owner != this) Owner = owner;
         var root = new DockPanel();
@@ -96,7 +96,8 @@ public abstract class EditorWindow : Window
     {
         save.IsDefault = false;
         bool left = WorkspaceUi.ButtonsLeft;
-        var row = left ? _leftButtons : _buttons;
+        // Step 6: Buttons side Right keeps design A's order (Save · Cancel · Delete) and moves the row to the right edge.
+        var row = left && !WorkspaceUi.ButtonsRight ? _leftButtons : _buttons;
         foreach (var part in TaskWorkspaceRules.PopupOrder(left))
         {
             switch (part)
@@ -110,6 +111,7 @@ public abstract class EditorWindow : Window
             }
         }
         if (!left) save.Margin = new Thickness(0);   // the last button on the right edge
+        else if (WorkspaceUi.ButtonsRight && row.Children.Count > 0 && row.Children[^1] is FrameworkElement last) last.Margin = new Thickness(0);
     }
     /// <summary>
     /// Cancel on the left edge, the extra actions and the primary action on the right (the task Share window,

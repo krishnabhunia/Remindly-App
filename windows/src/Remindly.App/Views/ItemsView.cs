@@ -10,7 +10,7 @@ using Remindly.Core;
 namespace Remindly.App.Views;
 
 /// <summary>Tasks and Learn; navigation, membership and the desktop design are independent.</summary>
-public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
+public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPlace
 {
     public const string AllView = "ALL";
     public sealed record QuickView(string Code, string Label, string Dot);
@@ -392,10 +392,15 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
     private static Button TitleButton(Item item, double size = 14)
     {
         var button = WorkspaceUi.Link($"edit-task-{item.Id}", "Edit task " + item.Title, item.Title, () => EditLatest(item), size,
-            item.Done || DoneFlow.IsBusy(DoneFlow.Key(item)), pencil: WorkspaceUi.ButtonsLeft);
+            item.Done || DoneFlow.IsBusy(DoneFlow.Key(item)), pencil: WorkspaceUi.ButtonsLeft,
+            part: item.Tab == Tab.TASKS ? TextStyleRules.TaskName : null, listHex: ListHex(item));
         if (WorkspaceUi.ButtonsLeft) button.ToolTip = "Click the name to edit";
         return button;
     }
+    /// <summary>The colour of the list a task is in, for "The list's colour" in Text styles (step 6).</summary>
+    private static string? ListHex(Item item) => item.Tab == Tab.TASKS && item.ListId is long id && TextLook.Active
+        ? AppState.Current.Settings.TaskLists.FirstOrDefault(l => l.Id == id)?.Color
+        : null;
     private static CheckBox CompletionCheck(Item item)
     {
         // Ticked while counting down; unticking then is the Undo (approved M1).
@@ -601,12 +606,15 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         StackPanel? rowActions = null;
         var titleRow = new WrapPanel();
         titleRow.Children.Add(TitleButton(item, 15));
+        // Step 6: Buttons side Right puts Undo and the row's actions at the right edge of the card.
+        StackPanel? rightSide = left && WorkspaceUi.ButtonsRight ? Ui.Row() : null;
         if (left)
         {
             // Round 3: Undo and the row's actions sit on the same row, beside the name.
-            if (DoneFlow.Strip(DoneFlow.Key(item)) is { } chip) titleRow.Children.Add(chip);
+            var actionHost = (Panel?)rightSide ?? titleRow;
+            if (DoneFlow.Strip(DoneFlow.Key(item)) is { } chip) actionHost.Children.Add(chip);
             rowActions = RowActions(item, asToday);
-            titleRow.Children.Add(rowActions);
+            actionHost.Children.Add(rowActions);
         }
         foreach (var tag in TagList(item, now)) titleRow.Children.Add(tag);
         var mid = Ui.Stack(titleRow);
@@ -637,19 +645,24 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         if (meta.Count > 0)
         {
             var text = Ui.Sub(string.Join("  ·  ", meta));
-            if (!asToday && !item.Done && item.DueAt is long d && d < now && item.Tab != Tab.SHOP) text.Foreground = Ui.Res("DangerBrush");
+            // Red when overdue; Coloured text off (step 6) keeps it plain. Text styles → Task details can set its own colour.
+            if (!asToday && !item.Done && item.DueAt is long d && d < now && item.Tab != Tab.SHOP && TextLook.Meaning(Ui.Res("DangerBrush")) is { } late)
+                text.Foreground = late;
+            if (item.Tab == Tab.TASKS) TextLook.Apply(text, TextStyleRules.TaskMeta, 12.5, ListHex(item));
             mid.Children.Add(WorkspaceUi.Identify(text, $"task-meta-{item.Id}", text.Text));
         }
         if (round && AddedText(item, now) is { Length: > 0 } added)
-            mid.Children.Add(WorkspaceUi.Identify(Ui.Text(added, 12.5, color: Ui.Res("SuccessBrush")),
-                $"task-added-{item.Id}", added));
+            mid.Children.Add(WorkspaceUi.Identify(TextLook.Apply(Ui.Text(added, 12.5, color: TextLook.Meaning(Ui.Res("SuccessBrush"), Ui.Res("InkSubtleBrush"))),
+                TextStyleRules.TaskMeta, 12.5, ListHex(item)), $"task-added-{item.Id}", added));
         if (item.Tab == Tab.LEARN && item.Progress > 0) mid.Children.Add(new ProgressBar
         {
             Value = item.Progress, Maximum = 100, Height = 4, Margin = new Thickness(0, 5, 0, 0), Foreground = Ui.Res("AccentBrush"),
             Background = Ui.Res("NavSelectedBrush"), BorderThickness = new Thickness(0),
         });
         if (!left && DoneFlow.Strip(DoneFlow.Key(item)) is { } strip) mid.Children.Add(strip);
-        var card = left ? Ui.Card(Ui.Columns("Auto,*", CompletionCheck(item), mid))
+        if (rightSide != null) rightSide.VerticalAlignment = VerticalAlignment.Top;
+        var card = rightSide != null ? Ui.Card(Ui.Columns("Auto,*,Auto", CompletionCheck(item), mid, rightSide))
+            : left ? Ui.Card(Ui.Columns("Auto,*", CompletionCheck(item), mid))
             : Ui.Card(Ui.Columns("Auto,*,Auto", CompletionCheck(item), mid, ItemActions(item)));
         WorkspaceUi.Identify(card, $"task-card-{item.Id}", item.Title);
         if (!round) card.ContextMenu = ItemMenu(item);

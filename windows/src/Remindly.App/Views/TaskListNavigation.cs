@@ -10,7 +10,25 @@ namespace Remindly.App.Views;
 
 public sealed partial class ItemsView
 {
-    private readonly TaskNavigationState _navigation = new();
+    private TaskNavigationState _navigation = new();
+
+    // Step 6 (IKeepsPlace): when the look changes, the rebuilt page continues from this page's place.
+    private sealed record Kept(TaskNavigationState Navigation, TaskPageMemory Memory, string Scope);
+
+    public object Place()
+    {
+        var memory = ReadMemory();
+        _navigation.Remember(memory);
+        return new Kept(_navigation, memory, _searchScope);
+    }
+
+    public void TakePlace(object place)
+    {
+        if (place is not Kept kept) return;
+        _navigation = kept.Navigation;
+        _searchScope = kept.Scope;
+        RestoreMemory(kept.Memory);
+    }
     private readonly StackPanel _breadcrumbs = Ui.Row();
     private readonly StackPanel _rootTabs = Ui.Row();
     private readonly StackPanel _statusTabs = Ui.Row();
@@ -40,8 +58,12 @@ public sealed partial class ItemsView
     private Button _titleButton = null!;
     // Round 3, step 4 (design A): one search for lists and tasks, Sort and Filter. The Sort and Filter choices
     // are kept for the session, across pages and designs; they start again when Remindly starts.
-    private static string _listSort = TaskFind.ListName, _listType = TaskFind.TypeAll;
-    private static string? _taskSort;
+    // Step 6: until a sort is picked, the page uses the defaults from Settings → Tasks & lists.
+    private static string _listType = TaskFind.TypeAll;
+    private static string? _listSortPick, _taskSortPick;
+    private static bool _taskSortPicked;
+    private static string _listSort => TaskFind.EffectiveListSort(_listSortPick, AppState.Current.Settings.DefaultListSort);
+    private static string? _taskSort => TaskFind.ChosenTaskSort(_taskSortPick, _taskSortPicked, AppState.Current.Settings.DefaultTaskSort);
     private static bool _listReversed, _taskReversed;
     private static string _taskPriority = TaskFind.PriorityAny, _taskDue = TaskFind.DueAny;
     private string _searchScope = TaskFind.ScopeAll;
@@ -71,7 +93,9 @@ public sealed partial class ItemsView
     }
 
     /// <summary>"Added Tue, 08 Dec, 19:05" — the day the task was created; editing never changes it.</summary>
-    internal static string AddedText(Item item, long now) => item.CreatedAt <= 0 ? "" : "Added " +
+    internal static string AddedText(Item item, long now) =>
+        // Step 6 (design A): Settings → Tasks & lists → Show the day a task was added.
+        item.CreatedAt <= 0 || (TextLook.Active && !AppState.Current.Settings.ShowAddedDay) ? "" : "Added " +
         (Clock.ToLocal(item.CreatedAt).Year == Clock.ToLocal(now).Year ? Clock.FormatDay(item.CreatedAt) : Clock.FormatDate(item.CreatedAt)) +
         ", " + Clock.FormatTime(item.CreatedAt);
 
@@ -83,6 +107,8 @@ public sealed partial class ItemsView
     /// <summary>The colour chosen for a list's name, or null for the theme's ink.</summary>
     internal static Brush? ListBrush(TaskList? list)
     {
+        // Step 6: Settings → Appearance → Coloured text off draws every list name in the plain text colour.
+        if (TextLook.Meaning(Brushes.Black) == null) return null;
         if (TaskListCycle.CleanColor(list?.Color) is not string hex) return null;
         try { var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); brush.Freeze(); return brush; }
         catch (FormatException) { return null; }
@@ -215,7 +241,14 @@ public sealed partial class ItemsView
     private void LayoutLeft(Button clear)
     {
         void Top(FrameworkElement element) { SetDock(element, Dock.Top); Children.Add(element); }
+        // Step 6: Settings → Appearance → Buttons side. Right moves every row of buttons, the message with its
+        // Undo, and the icons beside a name to the right edge; names and text stay where they are.
+        var side = WorkspaceUi.Side;
+        bool right = WorkspaceUi.ButtonsRight;
+        _messageHost.HorizontalAlignment = side;
+        _scopeRow.HorizontalAlignment = side;
         var searchRow = Ui.Row(_search, clear);
+        searchRow.HorizontalAlignment = side;
         _search.Width = 380;
         _search.Margin = new Thickness(0, 0, 8, 0);
         searchRow.Margin = new Thickness(0, 0, 0, 10);
@@ -230,7 +263,7 @@ public sealed partial class ItemsView
         SetDock(_titleButton, Dock.Left); nameRow.Children.Add(_titleButton);
         // 2.38: no ⋯ here — Share, Copy, Pin, Reset now and Delete are icons beside the name.
         _listIcons.Margin = new Thickness(8, 0, 0, 0);
-        SetDock(_listIcons, Dock.Left); nameRow.Children.Add(_listIcons);
+        SetDock(_listIcons, right ? Dock.Right : Dock.Left); nameRow.Children.Add(_listIcons);
         // A long list name is cut with "…" so the icons beside it stay in view.
         SizeChanged += (_, _) => _titleButton.MaxWidth = Math.Max(160, ActualWidth - 260);
         var heading = Ui.Stack(nameRow, _count);
@@ -243,14 +276,14 @@ public sealed partial class ItemsView
         _sortButton.Click += (_, _) => OpenMenu(_sortButton, SortMenu, "Sort");
         _filterButton = WorkspaceUi.Identify(Ui.Btn("Filter ▾", () => { }, "Show only some lists or tasks"), "workspace-filter", "Filter");
         _filterButton.Click += (_, _) => OpenMenu(_filterButton, FilterMenu, "Filter");
-        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = side };
         foreach (var child in new FrameworkElement[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sortButton, _filterButton, _shareButton })
         { child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
         Top(WorkspaceUi.Identify(bar, "workspace-actions", "Actions"));
         Top(_messageHost);
 
         _quick.Width = 340;
-        var add = new WrapPanel();
+        var add = new WrapPanel { HorizontalAlignment = side };
         foreach (var child in new FrameworkElement[] { _quick, _destination, _addButton, _addTo })
         { child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
         _composer.Child = add;
@@ -410,7 +443,9 @@ public sealed partial class ItemsView
                 _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = editable;
                 _titleButton.ToolTip = editable ? "Click the name to edit this list" : null;
                 _titlePencil.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
-                if (tasks && location.IsInsideList && ListBrush(CurrentList) is { } nameColour) _title.Foreground = nameColour;
+                // The name's colour: the one chosen for Page titles in Text styles (step 6), else the list's own.
+                var inList = tasks && location.IsInsideList ? CurrentList : null;
+                if ((TextLook.OwnColour(TextStyleRules.Title, inList?.Color) ?? ListBrush(inList)) is { } nameColour) _title.Foreground = nameColour;
                 else _title.ClearValue(TextBlock.ForegroundProperty);
                 // New task is the main button; on the overview the scope button is "New list" and steps back.
                 if (tasks && location.IsOverview) _primaryButton.ClearValue(StyleProperty);
@@ -703,13 +738,13 @@ public sealed partial class ItemsView
         menu.Items.Add(MenuCaption("Sort by"));
         if (forLists)
             foreach (var (code, label) in TaskFind.ListSorts)
-                menu.Items.Add(MenuChoice("sort-list-" + code.ToLowerInvariant(), label, _listSort == code, () => { _listSort = code; Refresh(); }));
+                menu.Items.Add(MenuChoice("sort-list-" + code.ToLowerInvariant(), label, _listSort == code, () => { _listSortPick = code; Refresh(); }));
         else
         {
             string phone = AppState.Current.Phone.Sort(_tab), current = TaskFind.EffectiveTaskSort(_taskSort, phone);
             foreach (var (code, label) in TaskFind.TaskSortChoices(phone))
                 menu.Items.Add(MenuChoice("sort-task-" + code.ToLowerInvariant(), label, current == code,
-                    () => { _taskSort = code == TaskFind.TaskPhone ? null : code; Refresh(); }));
+                    () => { _taskSortPick = code == TaskFind.TaskPhone ? null : code; _taskSortPicked = true; Refresh(); }));
         }
         menu.Items.Add(MenuDivider());
         menu.Items.Add(MenuCaption("Order"));
@@ -756,7 +791,7 @@ public sealed partial class ItemsView
     /// <summary>Back to the first-run choices (Name, the phone's task order, no filters). The choices last for the session.</summary>
     internal static void ResetSortAndFilter()
     {
-        _listSort = TaskFind.ListName; _listReversed = false; _taskSort = null; _taskReversed = false;
+        _listSortPick = null; _listReversed = false; _taskSortPick = null; _taskSortPicked = false; _taskReversed = false;
         _listType = TaskFind.TypeAll; _taskPriority = TaskFind.PriorityAny; _taskDue = TaskFind.DueAny;
     }
 
@@ -845,14 +880,15 @@ public sealed partial class ItemsView
             if (TaskWorkspaceRules.ListNameEditable(record, lists))
             {
                 var edit = WorkspaceUi.Link($"edit-task-list-{id}", "Edit list " + name, name, () => TaskListEditor.Edit(record!), 16,
-                    pencil: true, color: ListBrush(record));
+                    pencil: true, color: ListBrush(record), part: TextStyleRules.ListName, listHex: record?.Color);
                 edit.ToolTip = "Click the name to edit this list";
                 nameRow.Children.Add(edit);
             }
-            else nameRow.Children.Add(Ui.Text(name, 16, FontWeights.SemiBold, ListBrush(record)));
+            else nameRow.Children.Add(TextLook.Apply(Ui.Text(name, 16, FontWeights.SemiBold, ListBrush(record)), TextStyleRules.ListName, 16, record?.Color));
             icons = WorkspaceUi.InlineIcons($"task-list-icons-{id}", "Actions for " + name, ListMenu(record, id), action => $"{action}-{id}");
             icons.Margin = new Thickness(6, 0, 4, 0);
-            nameRow.Children.Add(icons);
+            // Buttons side Right (step 6): the icons go to the right edge of the card, before ›.
+            if (!WorkspaceUi.ButtonsRight) nameRow.Children.Add(icons);
         }
         else nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
         if (TaskListCycle.IsRecursive(record))
@@ -887,7 +923,7 @@ public sealed partial class ItemsView
         {
             // 2.34.0: the progress bar sits under the list's name, on the left, with the counts right after it
             // (it was in its own column at the far right of the card). Only › stays at the right edge.
-            counts = Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active");
+            counts = TextLook.Apply(Ui.Sub(members.Count == 0 ? "No tasks yet" : $"{done} of {members.Count} done · {active} active"), TextStyleRules.Tag, 12.5);
             var line = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) };
             if (members.Count > 0)
             {
@@ -898,7 +934,9 @@ public sealed partial class ItemsView
             line.Children.Add(counts);
             progress = WorkspaceUi.Identify(line, $"task-list-progress-{id}", "Progress of " + name);
             chevron = Ui.Sub("›");
-            row = Ui.Columns("*,Auto", Ui.Stack(nameRow, progress), chevron);
+            row = WorkspaceUi.ButtonsRight && icons != null
+                ? Ui.Columns("*,Auto,Auto", Ui.Stack(nameRow, progress), icons, chevron)
+                : Ui.Columns("*,Auto", Ui.Stack(nameRow, progress), chevron);
         }
         else
         {
