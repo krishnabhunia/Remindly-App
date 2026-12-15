@@ -346,21 +346,23 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         {
             var body = new StackPanel();
             body.Children.Add(Ui.Text(group.Label, 18, FontWeights.ExtraBold, group.Key == "overdue" ? Ui.Res("DangerBrush") : Ui.Res("InkBrush")));
-            foreach (var item in group.Items) body.Children.Add(TimelineRow(item, now));
+            foreach (var item in group.Items) body.Children.Add(TimelineRow(item, now, TaskFind.HeadingIsToday(group.Key)));
             var tile = Ui.Tile(body, padding: 20); tile.Margin = new Thickness(0, 0, 0, 14); stack.Children.Add(tile);
         }
         return Ui.Scroll(stack);
     }
 
-    private UIElement TimelineRow(Item item, long now)
+    private UIElement TimelineRow(Item item, long now, bool headingIsToday = false)
     {
-        // Today's Pending shows no time (2.38): the group above already says today's date.
+        // Today's Pending shows no time (2.38). The heading says today's date when the rows are grouped by day; under
+        // another sort (priority, name, day added…) the heading is not a date, so the row says it itself.
         bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
         var time = Ui.Text(!asToday && item.DueAt is long d && item.DueHasTime && (item.Done || Parts(item).DateTime) ? Clock.FormatTime(d) : "—", 15, FontWeights.ExtraBold, wrap: false);
         time.Width = 64;
         var mid = Ui.Stack(TitleButton(item, 15));
         if (TaskBadge(item) is { } badge) mid.Children.Add(badge);
         var meta = new List<string>();
+        if (asToday && !headingIsToday) meta.Add(TaskFind.TodayLabel(now));
         if (Parts(item).Repeat && Recurrence.Label(item) is string repeat) meta.Add("repeats " + repeat.ToLowerInvariant());
         if (item.Tab == Tab.LEARN && !string.IsNullOrWhiteSpace(item.Platform)) meta.Add(item.Platform!);
         if (item.Progress > 0) meta.Add($"{item.Progress}%");

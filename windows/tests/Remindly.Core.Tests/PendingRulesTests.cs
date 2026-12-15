@@ -73,6 +73,7 @@ public class PendingRulesTests
 
         var today = Assert.Single(TaskFind.AsToday(groups, now, zone));
         Assert.Equal("today", today.Key);
+        Assert.True(TaskFind.HeadingIsToday(today.Key));   // the heading shows the date, so the rows need not
         Assert.Equal("Today · Mon, 14 Dec", today.Label);
         Assert.Equal(new long[] { 1, 2, 3, 4 }, today.Items.Select(i => i.Id));   // the order they had
         Assert.Equal("Today · Mon, 14 Dec", TaskFind.TodayLabel(now, zone));
@@ -89,6 +90,7 @@ public class PendingRulesTests
         var byName = TaskFind.GroupTasks(items, TaskFind.TaskName, false, false, now, "DATE", Tab.TASKS, true, TimeZoneInfo.Utc);
         var kept = Assert.Single(TaskFind.AsToday(byName, now, TimeZoneInfo.Utc));
         Assert.Equal("sorted:" + TaskFind.TaskName, kept.Key);
+        Assert.False(TaskFind.HeadingIsToday(kept.Key));   // not a date heading: each timeline row shows today's date itself
         Assert.Empty(TaskFind.AsToday(Array.Empty<DayGroup<Item>>(), now));
     }
 

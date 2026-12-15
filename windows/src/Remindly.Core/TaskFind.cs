@@ -145,6 +145,12 @@ public static class TaskFind
     }
 
     /// <summary>
+    /// True when a group made by <see cref="AsToday"/> is the one Today group, so its heading already shows today's
+    /// date. Under another sort the heading is a priority or "All", and each row shows the date itself.
+    /// </summary>
+    public static bool HeadingIsToday(string groupKey) => groupKey == "today";
+
+    /// <summary>
     /// Tasks in the chosen order. Due date keeps the day groups (Overdue, Today, …); the phone's order keeps its own
     /// groups; Day added (newest first), Priority (Urgent first) and Name (A to Z) are one flat group. Reversed
     /// flips the groups and the rows inside them.
