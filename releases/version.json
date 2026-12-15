@@ -1,9 +1,9 @@
 {
-  "versionCode": 235009999,
-  "versionName": "2.35.0",
-  "apk": "Remindly_2.35.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.35.0/Remindly_2.35.0.apk",
-  "sha256": "98669787ee9ba4d74e311c9e8ba91d1b013d718e9314f0739ef5c76b5326bea8",
+  "versionCode": 236009999,
+  "versionName": "2.36.0",
+  "apk": "Remindly_2.36.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.36.0/Remindly_2.36.0.apk",
+  "sha256": "127f163cb429fc77fd410773a25b75e0bd302cff76365d3c9690c4b9a3487a67",
   "sizeBytes": 16728149,
-  "notes": "Round 6, approved 14 December 2026, for Windows Design A (Fluent).\nAdded\n\u2022 Action icons in Settings \u2192 Appearance: Always shown is the default. When you point at a row reveals actions on pointer hover and keyboard focus, including Tab. This preference stays on this PC.\nChanged\n\u2022 List actions: the card's \u22ef and the \u22ef beside an open list's name show left-aligned round icons: blue Share, teal Copy, amber Pin/Unpin, violet Reset now for Recursive lists, then red Delete with a gap. Today's Pending and Unsorted offer Share and Copy only.\n\u2026"
+  "notes": "Changed\n\u2022 Update or downgrade: one list, newest first. The new versions are on top, your current version is in its place, and the old versions are below. Nothing folds any more, and the separate Current version card on top is gone.\n\u2022 Two tags on every line: New, Current or Old, then Release or Beta. The newest release also says Latest.\n\u2022 Your current version's line is light yellow.\n\u2022 \"What's changed\" is one button at the bottom left. It opens the release notes of the line you selected; the version is shown beside it. The link on every line is gone.\n\u2026"
 }
