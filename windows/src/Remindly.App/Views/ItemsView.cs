@@ -151,11 +151,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
             ? TaskFind.GroupTasks(shown, _taskSort, _taskReversed, _doneView, now, AppState.Current.Phone.Sort(_tab), _tab, CurrentLocation.IsInsideList)
             : ItemRules.GroupForSort(shown, _doneView, now,
                 AppState.Current.Phone.Sort(_tab), _tab, _tab == Tab.TASKS && CurrentLocation.IsInsideList);
-        // 2.37: inside Today's Pending the Active tasks are all today's — one group, no Overdue.
+        // 2.38: inside Today's Pending the Active tasks are all today's — one group, no Overdue.
         return InPendingList && !_doneView ? TaskFind.AsToday(groups, now) : groups;
     }
 
-    /// <summary>True while Today's Pending is the open list: its cards read today's date, without a time (2.37).</summary>
+    /// <summary>True while Today's Pending is the open list: its cards read today's date, without a time (2.38).</summary>
     private bool InPendingList => _tab == Tab.TASKS && CurrentLocation.IsInsideList &&
         TaskLists.Pending(AppState.Current.Settings.TaskLists)?.Id == CurrentLocation.ListId;
 
@@ -354,7 +354,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
 
     private UIElement TimelineRow(Item item, long now)
     {
-        // Today's Pending shows no time (2.37): the group above already says today's date.
+        // Today's Pending shows no time (2.38): the group above already says today's date.
         bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
         var time = Ui.Text(!asToday && item.DueAt is long d && item.DueHasTime && (item.Done || Parts(item).DateTime) ? Clock.FormatTime(d) : "—", 15, FontWeights.ExtraBold, wrap: false);
         time.Width = 64;
@@ -404,7 +404,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         return check;
     }
     /// <summary>
-    /// The actions beside a task's name. Design A, Tasks (2.37, Round 6 option A): every action is its own coloured
+    /// The actions beside a task's name. Design A, Tasks (2.38, Round 6 option A): every action is its own coloured
     /// icon on the row — Done · Snooze · Move to today · Open link · Delete — with no ⋯ and no popup. Elsewhere:
     /// Snooze, Delete and ⋯ (round 3). None while the countdown runs — Undo is there instead.
     /// </summary>
@@ -590,7 +590,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost
         var row = new WrapPanel(); foreach (var tag in TagList(item, now)) row.Children.Add(tag); return row;
     }
 
-    /// <param name="asToday">2.37: the card is shown inside Today's Pending, so its date reads today's, without a time.</param>
+    /// <param name="asToday">2.38: the card is shown inside Today's Pending, so its date reads today's, without a time.</param>
     internal static Border ItemCard(Item item, long now, bool showList = false, Button? taskBadge = null, bool asToday = false)
     {
         var state = AppState.Current;

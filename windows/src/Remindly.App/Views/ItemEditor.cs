@@ -135,7 +135,7 @@ public sealed class ItemEditor : EditorWindow
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
         // No list given: Today's Pending is preselected (approved 12 Dec 2026). It is created when the task is saved.
         var pending = TaskLists.Pending(state.Settings.TaskLists);
-        // 2.37: there is no Unsorted choice. A task without a list is shown in Today's Pending, so that is its choice here.
+        // 2.38: there is no Unsorted choice. A task without a list is shown in Today's Pending, so that is its choice here.
         if (pending == null)
             _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you save the task)"));
         foreach (var list in TaskLists.Live(state.Settings.TaskLists).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
@@ -293,7 +293,7 @@ public sealed class ItemEditor : EditorWindow
             { ShowWarning("Choose a destination list."); _taskList?.Focus(); return false; }
             if (choice.Id == TaskLists.PendingId && TaskLists.Pending(state.Settings.TaskLists) == null)
                 state.UpdateSettings(s => TaskLists.EnsurePending(s, state.Now));
-            // A task that has no list and stays in Today's Pending is left as it is: it is shown there by rule (2.37),
+            // A task that has no list and stays in Today's Pending is left as it is: it is shown there by rule (2.38),
             // so the edit does not rewrite its list.
             bool staysLoose = !_isNew && TaskLists.ListIdOf(_orig, state.Settings.TaskLists) == null && _orig.ListId == null &&
                 choice.Id == TaskLists.Pending(state.Settings.TaskLists)?.Id;

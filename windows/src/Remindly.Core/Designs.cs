@@ -37,6 +37,12 @@ public static class Designs
     /// </summary>
     public static bool ButtonsLeft(string? code) => Normalize(code) == Fluent;
 
+    /// <summary>
+    /// Round 3, step 5: the new navigation, with the Bin and About as their own pages beside Settings and the
+    /// account card at the bottom of the menu. Drawn for design A first; B, C and D keep both inside Settings.
+    /// </summary>
+    public static bool OwnPages(string? code) => Normalize(code) == Fluent;
+
     public static DesignInfo Info(string? code)
     {
         var c = Normalize(code);

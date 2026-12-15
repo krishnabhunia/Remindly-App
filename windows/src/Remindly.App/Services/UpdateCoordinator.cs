@@ -18,6 +18,9 @@ namespace Remindly.App.Services;
 public sealed class UpdateCoordinator
 {
     private readonly UpdateService _service = new();
+
+    /// <summary>Where the update controls are: the About page in design A, Settings → Updates in the other designs.</summary>
+    private static string UpdatesPlace => Designs.OwnPages(Theme.Design) ? "About" : "Settings → Updates";
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(30) };
     private readonly DispatcherTimer _pendingTimer = new() { Interval = TimeSpan.FromMinutes(2) };
     private string? _pendingFile;
@@ -239,7 +242,7 @@ public sealed class UpdateCoordinator
             {
                 if (AppState.Current.Settings.UpdatePinnedVersion is { Length: > 0 } pin)
                     SetStatus($"Pinned to Remindly {pin}. Open version history to choose another release.");
-                else App.Tray?.Balloon("Remindly update", r.Message + " Open Settings → Updates to choose a version.");
+                else App.Tray?.Balloon("Remindly update", r.Message + $" Open {UpdatesPlace} to choose a version.");
             }
             return r;
         }
@@ -453,7 +456,7 @@ public sealed class UpdateCoordinator
             }
             Log.Error("Applying the update failed", ex);
             SetStatus("Could not install the selected version: " + ex.Message + "." + recovery);
-            App.Tray?.Balloon("Remindly update", "The selected version could not be started. Open Settings → Updates.", warning: true);
+            App.Tray?.Balloon("Remindly update", $"The selected version could not be started. Open {UpdatesPlace}.", warning: true);
         }
     }
 

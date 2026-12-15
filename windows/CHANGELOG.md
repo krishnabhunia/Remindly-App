@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.37.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
+## 2.38.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
 
 Approved 15 December 2026. Windows only; your tasks, their due dates, reminders and the phone are not changed.
 
@@ -17,16 +17,46 @@ Approved 15 December 2026. Windows only; your tasks, their due dates, reminders 
 - **The Unsorted list is gone.** A task that has no list is shown in **Today's Pending** and counted there. The
   Unsorted card, the "Unsorted" choice in the task popup and in the quick-add box, and the 📋 Unsorted badge are
   removed. The task itself is not rewritten, so nothing new syncs; an old shortcut to Unsorted opens Today's Pending.
-  Deleting a list keeps its tasks and shows them in Today's Pending. All four designs. The Buy tab's own "Unsorted"
-  is a different list and is unchanged.
+  All four designs. A list deleted before 2.37.0 left its tasks without a list; those tasks are shown in Today's
+  Pending too (since 2.37.0 a deleted list goes to the Bin with its tasks). The Buy tab's own "Unsorted" is a
+  different list and is unchanged.
 - **Design A: no ⋯ — every action is an icon on the row.** A task shows Done · Snooze · Move to today · Open link ·
   Delete as coloured round icons beside its name; a list card and an open list's name show Share · Copy · Pin ·
   Reset now · Delete the same way. Nothing has to be opened first. Delete is still last, with a gap. Settings →
-  Appearance → Action icons (Always shown / When you point at a row) now shows or hides these icons. In 2.35.0 a ⋯
+  Appearance → Action icons (Always shown / When you point at a row) now shows or hides these icons. Since 2.35.0 a ⋯
   button opened most of them in a popup.
 - Inside Today's Pending a task has no Move to today icon, because every card there already reads today.
 
 Designs B, C and D keep their ⋯ and right-click menus. Share, Sort and Filter keep their icon panels.
+
+## 2.37.0 — New menu, Bin and About pages (15-Dec-2026)
+
+Round 3, step 5, approved 12 December 2026, for Windows Design A (Fluent).
+
+### Added
+- **Bin page.** Bin is an entry in the menu with its own page: Restore all, Empty Bin…, the filters
+  All · Tasks · Lists, and one row per record with **Restore** and **Delete forever** right beside its
+  name, where it came from, the day it was deleted and how many days it has left. Restore has Undo.
+- **About page.** About is an entry in the menu: the installed version, the update controls that were in
+  Settings → Updates (Check for updates, Update or downgrade…, Release notes, Releases page, Auto update,
+  Include beta updates), app info, the GitHub page and the log file.
+- **Today's Pending in the menu**, right under Tasks, with its count. It opens that list in one click.
+
+### Changed
+- **Deleting a task list sends the list and its tasks to the Bin together**, for 30 days. Before, the list
+  was removed and its tasks were moved to Unsorted. Restoring the list from the Bin brings its tasks back
+  with it. If another list took its name meanwhile, the restored one is called "(restored)". Delete
+  forever removes the list and those tasks for good. This rule is the same in all four designs.
+- **The menu** has two parts: the work of the current mode on top, then Bin, Settings and About together.
+  Counts are in small pills. A click on Tasks while Tasks is open goes back to the lists.
+- **Account and sync** is a card at the foot of the menu (your Google ID and the sync state) instead of
+  the chip at the top right. The profile chip and the "Update to vx.y.z" button stay at the top right;
+  that button now opens the Update or downgrade window from the About page.
+- **Settings** no longer holds Updates, Bin and About in design A. Its other sections are unchanged.
+
+Designs B, C and D keep Updates, Bin and About inside Settings; their Bin shows deleted lists too.
+Android is unchanged: it keeps its own way of deleting a list, and a list deleted on the phone shows in
+the Windows Bin without tasks.
 
 ## 2.36.0 — Update or downgrade as one list with tags (14-Dec-2026)
 
@@ -44,6 +74,7 @@ Designs B, C and D keep their ⋯ and right-click menus. Share, Sort and Filter 
 - **Unchanged:** a line is 36 high, the main button reads **Update to v…** or **Downgrade to v…**, a release installs
   without a question, a beta asks once, and a downgrade always asks and saves a backup of your data first. Android
   keeps its own updater.
+
 ## 2.35.0 — Colourful action icons (14-Dec-2026)
 
 Round 6, approved 14 December 2026, for Windows Design A (Fluent).

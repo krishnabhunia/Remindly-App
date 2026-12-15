@@ -22,7 +22,7 @@ Task/list editors protect unsaved drafts on Cancel, Escape and window close. Sav
 
 The editor retains notes, dates, priority, personal flags, reminders and all recurrence options. Task status uses the existing completion/revival rules rather than directly setting done. Reminder and repeat controls are grouped in an expander.
 
-List removal is behind an overflow menu with confirmation. Tasks are kept in Unsorted and a tombstone is retained. Undo restores only the deleted list and memberships unchanged since that removal; it does not roll back the entire application snapshot. If synchronized settings remove the currently open list, navigation returns to the overview without deleting any task.
+List removal is behind an overflow menu with confirmation. Tasks are kept in Unsorted and a tombstone is retained (changed in 2.37.0: the list and its tasks go to the Bin together — docs/TASK-LISTS.md). Undo restores only the deleted list and memberships unchanged since that removal; it does not roll back the entire application snapshot. If synchronized settings remove the currently open list, navigation returns to the overview without deleting any task.
 
 ## Implementation
 

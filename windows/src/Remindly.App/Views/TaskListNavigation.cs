@@ -21,7 +21,7 @@ public sealed partial class ItemsView
     private readonly ComboBox _sort = new() { Width = 110 };
     private readonly Border _composer = new();
     private readonly Dictionary<long, Button> _listButtons = new();
-    // 2.37 (Round 6, option A): the open list's actions as coloured icons beside its name, instead of ⋯.
+    // 2.38 (Round 6, option A): the open list's actions as coloured icons beside its name, instead of ⋯.
     private readonly StackPanel _listIcons = WorkspaceUi.Identify(Ui.Row(), "current-list-icons", "Actions for this list");
     private Button _primaryButton = null!, _editListButton = null!, _listMoreButton = null!, _addButton = null!, _shareButton = null!;
     private RadioButton _listsTab = null!, _allTab = null!, _activeTab = null!, _doneTab = null!;
@@ -100,7 +100,7 @@ public sealed partial class ItemsView
         _breadcrumbs.Margin = new Thickness(0, 0, 0, 12);
         _primaryButton = WorkspaceUi.Identify(Ui.Primary("+ New task", CreateInScope), "workspace-new", "New task");
         _editListButton = WorkspaceUi.Identify(Ui.Btn("Edit list…", () => { if (CurrentList is { } list) TaskListEditor.Edit(list); }), "edit-current-list", "Edit current list");
-        // Designs B, C and D: a ⋯ menu inside a list. Design A shows the same actions as icons beside the name (2.37).
+        // Designs B, C and D: a ⋯ menu inside a list. Design A shows the same actions as icons beside the name (2.38).
         _listMoreButton = WorkspaceUi.More("current-list-menu", "More options for this list",
             () => CurrentList is { } list ? ListMenu(list, list.Id) : new ContextMenu());
         _listMoreButton.Margin = new Thickness(4, 0, 8, 0);
@@ -228,7 +228,7 @@ public sealed partial class ItemsView
         _titleButton.Padding = new Thickness(0);
         var nameRow = new DockPanel { LastChildFill = false };
         SetDock(_titleButton, Dock.Left); nameRow.Children.Add(_titleButton);
-        // 2.37: no ⋯ here — Share, Copy, Pin, Reset now and Delete are icons beside the name.
+        // 2.38: no ⋯ here — Share, Copy, Pin, Reset now and Delete are icons beside the name.
         _listIcons.Margin = new Thickness(8, 0, 0, 0);
         SetDock(_listIcons, Dock.Left); nameRow.Children.Add(_listIcons);
         // A long list name is cut with "…" so the icons beside it stay in view.
@@ -334,6 +334,13 @@ public sealed partial class ItemsView
         RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
         CommandView = target.QuickView;
         Refresh();
+        SyncMenu();
+    }
+
+    /// <summary>Design A's menu marks Today's Pending while that list is open, so it follows every move between lists.</summary>
+    private void SyncMenu()
+    {
+        if (_left && Application.Current?.MainWindow is MainWindow main) main.SyncShell();
     }
 
     public void ShowTaskLists() => Navigate(TaskLocation.Lists);
@@ -347,6 +354,7 @@ public sealed partial class ItemsView
         CommandView = CurrentLocation.QuickView;
         if (CurrentLocation.IsOverview && from.IsInsideList) _focusListOnReturn = from.ListId;
         Refresh();
+        SyncMenu();
     }
 
     // Called before an ordinary refresh, including when Command Dark changes its sidebar filter.
@@ -355,7 +363,7 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return;
         if (_design == Designs.Command && CurrentLocation.QuickView != CommandView)
             RestoreMemory(_navigation.Go(CommandView == AllView ? TaskLocation.Lists : new TaskLocation(-1, CommandView), ReadMemory()));
-        // 2.37: there is no Unsorted list. A place remembered from an earlier version opens Today's Pending, where
+        // 2.38: there is no Unsorted list. A place remembered from an earlier version opens Today's Pending, where
         // tasks without a list are now shown, or the Lists page when it does not exist yet.
         if (CurrentLocation.IsInsideList && CurrentLocation.ListId == 0)
             RestoreMemory(_navigation.Go(TaskLists.Pending(AppState.Current.Settings.TaskLists) is { } home
@@ -389,7 +397,7 @@ public sealed partial class ItemsView
             _overviewTaskButton.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             // Round 6: protected lists keep Share and Copy in Fluent; their names still cannot be edited.
             bool editable = tasks && location.IsInsideList && TaskWorkspaceRules.ListNameEditable(CurrentList, AppState.Current.Settings.TaskLists);
-            // 2.37: design A has no ⋯ beside the open list's name; its actions are the icons of _listIcons.
+            // 2.38: design A has no ⋯ beside the open list's name; its actions are the icons of _listIcons.
             _listMoreButton.Visibility = !_left && editable ? Visibility.Visible : Visibility.Collapsed;
             bool listIcons = _left && tasks && location.IsInsideList && CurrentList != null;
             _listIcons.Visibility = listIcons ? Visibility.Visible : Visibility.Collapsed;
@@ -579,7 +587,7 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS || !CurrentLocation.IsOverview) return false;
         var state = AppState.Current;
         var lists = TaskLists.Live(state.Settings.TaskLists);
-        // 2.37: a task without a list is shown in Today's Pending. If that list does not exist yet, it is created
+        // 2.38: a task without a list is shown in Today's Pending. If that list does not exist yet, it is created
         // right after this refresh (never inside it), and the refresh that follows shows the task there.
         if (TaskLists.NeedsPending(state.Data.Items, lists))
             Dispatcher.BeginInvoke(() => { if (TaskLists.NeedsPending(AppState.Current.Data.Items, AppState.Current.Settings.TaskLists)) PendingListId(); });
@@ -631,7 +639,7 @@ public sealed partial class ItemsView
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }
 
-    /// <summary>Pinned lists under their own heading above "All lists" (approved F7). There is no Unsorted card (2.37).</summary>
+    /// <summary>Pinned lists under their own heading above "All lists" (approved F7). There is no Unsorted card (2.38).</summary>
     private void AddListCards(StackPanel cards, List<TaskList> ordered, List<TaskList> lists, TaskList? pending)
     {
         bool sections = ordered.Any(l => l.Pinned), othersHeading = false;
@@ -823,7 +831,7 @@ public sealed partial class ItemsView
         var state = AppState.Current;
         var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
         int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
-        // Designs B, C and D: ⋯ opens the list's menu. Design A (2.37, Round 6 option A): no ⋯ — the same actions are
+        // Designs B, C and D: ⋯ opens the list's menu. Design A (2.38, Round 6 option A): no ⋯ — the same actions are
         // coloured icons beside the name: Share · Copy · Pin · Reset now · Delete.
         var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
         StackPanel? icons = null;
@@ -986,7 +994,7 @@ public sealed partial class ItemsView
     {
         // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
         if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
-        // 2.37: a task without a list is shown in Today's Pending, so that is the list its badge names and opens.
+        // 2.38: a task without a list is shown in Today's Pending, so that is the list its badge names and opens.
         long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
         var name = record?.Name ?? TaskLists.PendingName;
@@ -1213,6 +1221,7 @@ public sealed class TaskListEditor : EditorWindow
         });
     }
 
+    /// <summary>Delete list… (round 3, step 5): the list and its tasks go to the Bin together for 30 days.</summary>
     public static void Remove(TaskList list)
     {
         var state = AppState.Current;
@@ -1220,25 +1229,15 @@ public sealed class TaskListEditor : EditorWindow
         if (current == null) return;
         if (TaskLists.IsPending(current, state.Settings.TaskLists))
         { Ui.Info(TaskLists.PendingName + " is the default list for tasks added without a list. It cannot be deleted."); return; }
-        if (!Ui.Confirm($"Delete list \"{current.Name}\"? Its tasks will be kept and shown in {TaskLists.PendingName}. This also syncs to Android.")) return;
-        var tasks = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists);
-        state.UpsertMany(tasks.Select(i => i with { ListId = null, Group = null }).ToList());
-        var moved = state.Data.Items.Where(i => tasks.Any(t => t.Id == i.Id)).ToDictionary(i => i.Id, i => i.UpdatedAt);
-        long stamp = NextStamp(current.UpdatedAt, state.Now);
-        var deleted = current with { DeletedAt = stamp, UpdatedAt = stamp };
-        // The list's tasks now have no list, so they are shown in Today's Pending (2.37); it is created if it is missing.
-        state.UpdateSettings(s => TaskLists.EnsurePending(
-            TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { deleted }) }), state.Now));
-        App.Current.Main.Snack("List removed; its tasks are in " + TaskLists.PendingName, () =>
+        int count = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists).Count;
+        if (!Ui.Confirm(TaskBin.DeleteQuestion(current.Name, count))) return;
+        if (state.DeleteTaskList(current.Id) is not { } gone) return;
+        App.Current.Main.Snack(TaskBin.DeletedMessage(current.Name, gone.Tasks.Count), () =>
         {
-            var latest = state.Settings.TaskLists.FirstOrDefault(l => l.Id == current.Id);
-            if (latest?.DeletedAt == null || latest.UpdatedAt != stamp)
+            var latest = state.BinLists.FirstOrDefault(l => l.Id == current.Id);
+            if (latest == null || latest.UpdatedAt != gone.List.UpdatedAt)
             { App.Current.Main.Snack("The list changed again; Undo was not applied."); return; }
-            var restored = current with { UpdatedAt = NextStamp(latest.UpdatedAt, state.Now), DeletedAt = null };
-            state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { restored }) }));
-            state.UpsertMany(state.Data.Items.Where(i => moved.TryGetValue(i.Id, out var editedAt) && i.UpdatedAt == editedAt &&
-                    i.ListId == null && i.Group == null && i.DeletedAt == null)
-                .Select(i => i with { ListId = current.Id, Group = current.Name }).ToList());
+            state.RestoreBin(new[] { latest }, Array.Empty<Item>(), Array.Empty<CallReminder>());
         });
     }
 }

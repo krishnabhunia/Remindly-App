@@ -120,12 +120,12 @@ public static class TaskFind
         return TaskSortChoices(phoneSort).First(c => c.Code == code).Label;
     }
 
-    /// <summary>"Today · Mon, 14 Dec": the date every card of Today's Pending shows (2.37). No time.</summary>
+    /// <summary>"Today · Mon, 14 Dec": the date every card of Today's Pending shows (2.38). No time.</summary>
     public static string TodayLabel(long now, TimeZoneInfo? zone = null) =>
         "Today · " + Clock.LocalDate(now, zone).ToString("ddd, dd MMM", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Inside Today's Pending every task counts as today's (2.37, display only — the stored due date is untouched).
+    /// Inside Today's Pending every task counts as today's (2.38, display only — the stored due date is untouched).
     /// The day groups (Overdue, Today, Tomorrow, later days, No date) become one group "Today · Mon, 14 Dec", in the
     /// order they had; groups of another sort (priority, name, day added…) are left as they are.
     /// </summary>

@@ -4,7 +4,7 @@ Approved by Krishna on 8 October 2026 after reviewing the interactive HTML desig
 
 Tasks opens on a list overview. Create a named list, choose its icon and optional pin, then add tasks inside it. Cards show active/done counts and progress. Lists can be searched and sorted by recent activity or name. List detail keeps the existing task editor, reminders, priority, notes, search and Active/Done views.
 
-Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list keeps its tasks, reminders and completion status in Unsorted. Task and Buy list records are separate even if they share a name.
+Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list on the phone keeps its tasks, reminders and completion status in Unsorted; on Windows 2.37.0 and later the list and its tasks go to the Bin together (see the last section). Task and Buy list records are separate even if they share a name.
 
 Global Settings → Lists → Lists before tasks defaults to On. Tasks settings → Tasks opening view offers Inherit / On / Off. Off retains the classic Tasks view without removing list data. No release/version bump is included.
 
@@ -73,9 +73,9 @@ a page is rebuilt when the design changes.
 | 2 | Main button | New task everywhere; on the overview New list is the plain button beside it | `UpdateWorkspaceChrome` |
 | 3 | Message strip | Directly under the action row, top left, with Undo beside the text; 8 seconds. A page without the row shows it top left above the page. The other designs keep the bar at the bottom | `MainWindow.PlaceSnack`, `IMessageHost` |
 | 4 | Undo after a tick | The countdown is a compact chip with UNDO right after the text, on the row beside the name. With the phone's delay Off the task leaves the row at once, so its Undo is in the message strip | `DoneFlow.Strip`, `ItemsView.ItemCard`, `CallsView` |
-| 5 | Row actions | 2.37.0: Done · Snooze · Move to today · Open link · Delete as coloured icons beside the name, no ⋯ (Learn rows keep Snooze, Delete, ⋯); none while the countdown runs | `TaskWorkspaceRules.TaskMenuActions` |
+| 5 | Row actions | 2.38.0: Done · Snooze · Move to today · Open link · Delete as coloured icons beside the name, no ⋯ (Learn rows keep Snooze, Delete, ⋯); none while the countdown runs | `TaskWorkspaceRules.TaskMenuActions` |
 | 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
-| 7 | Fixed names | Today's Pending is plain text, not a button (2.37.0: there is no Unsorted) | same |
+| 7 | Fixed names | Today's Pending is plain text, not a button (2.38.0: there is no Unsorted) | same |
 | 8 | List card | The Open button fills the card under the text; only the name and the action icons take clicks, so anywhere else opens the list | `TryShowTaskLists` |
 | 8a | List card progress (2.34.0) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
 | 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
@@ -128,9 +128,30 @@ round-3 steps 5 and 6. Read `claude/pr-index.md` and preserve other chats' entri
 PC preference. While Moving to Done counts down, the normal actions step aside and Undo keeps the row.
 
 The Today's Pending date-only display and the removal of Task Unsorted were approved on 15 December 2026 and are
-built in 2.37.0 — see the next section.
+built in 2.38.0 — see the last section of this page.
 
-## Today's Pending shows today, no Unsorted, icons on the row (Windows 2.37.0, approved 15 December 2026)
+## New menu, Bin and About pages; deleted lists go to the Bin (Windows 2.37.0, design A, approved 12 December 2026)
+
+Round 3, step 5. `Designs.OwnPages` is true for design A only; B, C and D keep Updates, Bin and About in Settings.
+
+| SrNo. | Point | Rule |
+|---|---|---|
+| 1 | Menu (design A) | Caption "Work" (or "Shopping"), the mode's entries with counts in pills, **Today's Pending** one step in under Tasks; caption "App" with **Bin**, **Settings**, **About**; the account card at the foot |
+| 2 | Tasks in the menu | Opens Tasks as it was left; a click while Tasks is already open goes back to the lists. Today's Pending is marked while that list is open, however it was opened |
+| 3 | Account card | The same control as the chip of the other designs (`account-sync`): Google ID on the first line, sync state below. The profile chip and "Update to vx.y.z" stay at the top right |
+| 4 | Deleting a task list | The list record gets `DeletedAt` and every task in it gets the **same** `DeletedAt` (`TaskBin.Delete`). Nothing is moved to Unsorted. Same rule in all four designs |
+| 5 | A deleted list in the Bin | One row for the list; the tasks deleted with it (same list id, same `DeletedAt`) stay inside that row and are not listed again |
+| 6 | Restore a list | The list is live again with a newer `UpdatedAt`, and the tasks deleted with it return to it. A name taken meanwhile gives "Name (restored)" |
+| 7 | Delete forever (list) | The list leaves this PC's Bin (`AppSettings.BinHiddenTaskListIds`, kept on this PC) with its tasks. The list record itself stays deleted so the deletion keeps syncing |
+| 8 | 30 days | A deleted list shows in the Bin for 30 days from `DeletedAt`, like a deleted task. Days left are shown on each row, in red for the last 14 |
+| 9 | Undo | Restore and Restore all have Undo: the same records go back to the Bin with the day they were first deleted. Delete forever and Empty Bin ask first and have no Undo |
+| 10 | Today's Pending | Cannot be deleted, so it never appears in the Bin |
+| 11 | About | Version, update controls (`UpdatesPanel`, shared with Settings → Updates of B, C and D), release notes, app info, GitHub page, log file |
+
+A list deleted on the phone, or deleted on this PC before 2.37.0, has no tasks with its `DeletedAt` (they
+were moved to Unsorted), so its row reads "List · no tasks" and Restore brings back the empty list.
+
+## Today's Pending shows today, no Unsorted, icons on the row (Windows 2.38.0, approved 15 December 2026)
 
 | SrNo. | Rule | Detail | Where |
 |---|---|---|---|
@@ -139,7 +160,7 @@ built in 2.37.0 — see the next section.
 | 3 | No Move to today there | The icon is left out inside Today's Pending | `TaskWorkspaceRules.TaskMenuActions(shownAsToday)` |
 | 4 | No Unsorted list | A task whose list is missing is shown and counted in Today's Pending. The task is not rewritten (`ListId` / `Group` stay empty), so nothing new syncs | `TaskLists.HomeIdOf`, `TaskLists.Members` |
 | 5 | Today's Pending is created when needed | If a task has no list and the list does not exist yet, it is created right after the Lists page is drawn | `TaskLists.NeedsPending`, `ItemsView.TryShowTaskLists` |
-| 6 | Places that named Unsorted | Card, badge, quick-add destination and task popup choice removed; a remembered Unsorted place opens Today's Pending; deleting a list says its tasks are in Today's Pending. An edited task that stays there is not given a list | `ItemsView`, `ItemEditor`, `TaskListEditor.Remove` |
+| 6 | Places that named Unsorted | Card, badge, quick-add destination and task popup choice removed; a remembered Unsorted place opens Today's Pending; a list deleted before 2.37.0 left its tasks without a list, so they are shown in Today's Pending (since 2.37.0 a deleted list goes to the Bin with its tasks). An edited task that stays there is not given a list | `ItemsView`, `ItemEditor`, `TaskListEditor.Remove` |
 | 7 | Design A: icons on the row | The icon panels of 2.35.0 stay the one definition; their actions are drawn as round buttons beside the name. No ⋯ on a task row, a list card or an open list's name. Ids: `task-<action>-<id>`, `list-<action>-<id>`, `current-list-<action>` | `WorkspaceUi.InlineIcons` |
 | 8 | Not changed | Designs B, C, D menus; Share, Sort and Filter panels; Android; the Buy tab's Unsorted | — |
 

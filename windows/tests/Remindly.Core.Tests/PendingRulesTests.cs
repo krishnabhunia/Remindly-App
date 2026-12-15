@@ -5,7 +5,7 @@ using Xunit;
 namespace Remindly.Core.Tests;
 
 /// <summary>
-/// 2.37 (approved 15 Dec 2026): there is no Unsorted list — a task without a list is shown in Today's Pending — and
+/// 2.38 (approved 15 Dec 2026): there is no Unsorted list — a task without a list is shown in Today's Pending — and
 /// inside Today's Pending every card reads today's date, without a time. Both are rules for showing: nothing is rewritten.
 /// </summary>
 public class PendingRulesTests

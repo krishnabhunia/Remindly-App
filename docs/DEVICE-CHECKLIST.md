@@ -813,7 +813,7 @@ For every persisted change below: act → verify → save/close and reopen → v
 - ☐ Create a list with an icon and pin, then add a task. Its list is prefilled; reminder, priority and notes controls retain their behavior. Search and Active/Done counts reflect the saved task.
 - ☐ Rename/change icon/unpin through home, detail and Tasks settings. Tasks stay in the same list after reopen/reboot.
 - ☐ Move an existing task through its List picker. Reminders, recurrence, notes and Done status stay intact. Edit an old Unsorted task without assigning a list.
-- ☐ Unsorted has no new-task composer. Duplicate an Unsorted task: a real list is required before saving. Delete a list: tasks move to Unsorted and scheduled reminders still fire.
+- ☐ Unsorted has no new-task composer. Duplicate an Unsorted task: a real list is required before saving. Delete a list on the phone: tasks move to Unsorted and scheduled reminders still fire. Delete a list on Windows (2.37.0+): the list and its tasks go to the Bin; Restore in the Bin brings both back.
 - ☐ Export/import data containing an empty list and a deleted list. Empty lists remain; deleted lists do not reappear. Repeat with a legacy grouped backup.
 - ☐ Sync create/rename/delete between two devices, including a device with older preferences. No duplicate lists or resurrected deleted lists; tasks retain their reminder state.
 - ☐ Global Lists before tasks and Tasks Inherit/On/Off all round-trip. Classic mode retains tasks and lists; switch back to lists-first and verify membership. Discard/reset preferences retain lists.
