@@ -730,10 +730,13 @@ internal static class TaskWorkspaceSmoke
                 && Require<RadioButton>(main, "settings-tab-appearance").IsChecked == true
                 && Require<RadioButton>(main, "settings-buttons-side-right").IsChecked == true,
                 p + "Right is saved, and Settings stays on Appearance while every page is rebuilt");
+            // Two more changes before going back to Tasks: the place must outlive rebuilds in which Tasks was never opened.
+            await Pick("settings-text-scale-box", i => Equals(i.Tag, 115));
+            await Pick("settings-text-scale-box", i => Equals(i.Tag, 100));
             main.Go(main.TasksTab);
             await Idle();
             view = (ItemsView)main.Page.Content;
-            check(!ReferenceEquals(view, pageBefore) && view.CurrentLocation.ListId == list.Id
+            check(state.Settings.TextScale == 100 && !ReferenceEquals(view, pageBefore) && view.CurrentLocation.ListId == list.Id
                 && Require<TextBox>(view, "quick-task-title").Text == "S6 unfinished draft",
                 p + "the rebuilt Tasks page is still inside the same list, with the unfinished draft");
             Require<TextBox>(view, "quick-task-title").Text = "";

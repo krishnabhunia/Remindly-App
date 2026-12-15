@@ -198,7 +198,8 @@ public partial class MainWindow : Window
     /// </summary>
     public void Restyle()
     {
-        _places.Clear();
+        // A place that no page has taken yet stays: after two changes in a row the Tasks page was never rebuilt in
+        // between, and it must still continue from where it was. Only pages that exist now give a newer place.
         foreach (var (tab, page) in _pages)
             if (page is IKeepsPlace keeper) _places[tab] = keeper.Place();
         ApplyDesign(Theme.Design);
