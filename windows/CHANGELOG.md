@@ -4,6 +4,22 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.36.0 — Update or downgrade as one list with tags (14-Dec-2026)
+
+### Changed
+- **Update or downgrade: one list, newest first.** The new versions are on top, your current version is in its place,
+  and the old versions are below. Nothing folds any more, and the separate **Current version** card on top is gone.
+- **Two tags on every line:** **New**, **Current** or **Old**, then **Release** or **Beta**. The newest release also
+  says **Latest**.
+- **Your current version's line is light yellow.**
+- **"What's changed" is one button at the bottom left.** It opens the release notes of the line you selected; the
+  version is shown beside it. The link on every line is gone.
+- **You can select your current version's line** to read its notes. The main button then reads **Current version**
+  and is off.
+- **The filters All, Release and Beta** work on the whole list; your current version always stays.
+- **Unchanged:** a line is 36 high, the main button reads **Update to v…** or **Downgrade to v…**, a release installs
+  without a question, a beta asks once, and a downgrade always asks and saves a backup of your data first. Android
+  keeps its own updater.
 ## 2.35.0 — Colourful action icons (14-Dec-2026)
 
 Round 6, approved 14 December 2026, for Windows Design A (Fluent).
