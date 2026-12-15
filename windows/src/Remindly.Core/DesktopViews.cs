@@ -36,6 +36,17 @@ public static class DesktopViews
         };
     }
 
+    /// <summary>The Day Board inside Today's Pending (2.38): every task is today's, so they all sit in the Today column.</summary>
+    public static List<BoardColumn> BoardColumnsAsToday(IEnumerable<Item> active, long now, TimeZoneInfo? zone = null)
+    {
+        var all = ItemRules.GroupByDay(active, false, now, zone).SelectMany(g => g.Items).ToList();
+        return new List<BoardColumn>
+        {
+            new(Overdue, "Overdue", new List<Item>()), new(Today, "Today", all),
+            new(Tomorrow, "Tomorrow", new List<Item>()), new(Later, "Later", new List<Item>()),
+        };
+    }
+
     /// <summary>
     /// "Move to today": keeps the item's time of day (a date-only item keeps being date-only) and clears a snooze.
     /// An undated item gets today at <paramref name="defaultHour"/>.

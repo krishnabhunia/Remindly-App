@@ -21,6 +21,8 @@ public sealed partial class ItemsView
     private readonly ComboBox _sort = new() { Width = 110 };
     private readonly Border _composer = new();
     private readonly Dictionary<long, Button> _listButtons = new();
+    // 2.38 (Round 6, option A): the open list's actions as coloured icons beside its name, instead of ⋯.
+    private readonly StackPanel _listIcons = WorkspaceUi.Identify(Ui.Row(), "current-list-icons", "Actions for this list");
     private Button _primaryButton = null!, _editListButton = null!, _listMoreButton = null!, _addButton = null!, _shareButton = null!;
     private RadioButton _listsTab = null!, _allTab = null!, _activeTab = null!, _doneTab = null!;
     private bool _ready, _restoring;
@@ -98,10 +100,9 @@ public sealed partial class ItemsView
         _breadcrumbs.Margin = new Thickness(0, 0, 0, 12);
         _primaryButton = WorkspaceUi.Identify(Ui.Primary("+ New task", CreateInScope), "workspace-new", "New task");
         _editListButton = WorkspaceUi.Identify(Ui.Btn("Edit list…", () => { if (CurrentList is { } list) TaskListEditor.Edit(list); }), "edit-current-list", "Edit current list");
-        // Round 6: every open list has its icon menu beside the name in Fluent, including the two protected lists.
+        // Designs B, C and D: a ⋯ menu inside a list. Design A shows the same actions as icons beside the name (2.38).
         _listMoreButton = WorkspaceUi.More("current-list-menu", "More options for this list",
-            () => CurrentList is { } list ? ListMenu(list, list.Id)
-                : _left && CurrentLocation.ListId == 0 ? ListMenu(null, 0) : new ContextMenu());
+            () => CurrentList is { } list ? ListMenu(list, list.Id) : new ContextMenu());
         _listMoreButton.Margin = new Thickness(4, 0, 8, 0);
         // Share ▾ (2.25, design remindly-2.22.0.D1): one-click Copy lines, Choose items… and Share….
         _shareButton = WorkspaceUi.Identify(Ui.Btn("📤 Share ▾", () => { }, "Share or copy this list (Ctrl+Shift+C copies the full list)"),
@@ -227,13 +228,14 @@ public sealed partial class ItemsView
         _titleButton.Padding = new Thickness(0);
         var nameRow = new DockPanel { LastChildFill = false };
         SetDock(_titleButton, Dock.Left); nameRow.Children.Add(_titleButton);
-        _listMoreButton.Margin = new Thickness(6, 0, 0, 0);
-        SetDock(_listMoreButton, Dock.Left); nameRow.Children.Add(_listMoreButton);
-        // A long list name is cut with "…" so the ⋯ beside it stays in view.
-        SizeChanged += (_, _) => _titleButton.MaxWidth = Math.Max(160, ActualWidth - 70);
+        // 2.38: no ⋯ here — Share, Copy, Pin, Reset now and Delete are icons beside the name.
+        _listIcons.Margin = new Thickness(8, 0, 0, 0);
+        SetDock(_listIcons, Dock.Left); nameRow.Children.Add(_listIcons);
+        // A long list name is cut with "…" so the icons beside it stay in view.
+        SizeChanged += (_, _) => _titleButton.MaxWidth = Math.Max(160, ActualWidth - 260);
         var heading = Ui.Stack(nameRow, _count);
         heading.Margin = new Thickness(0, 0, 0, 12);
-        WorkspaceUi.WatchActionVisibility(heading, _listMoreButton);
+        WorkspaceUi.WatchActionVisibility(heading, _listIcons);
         Top(heading);
 
         // Step 4: Sort and Filter in the same row (they replace the small A–Z / Recent box of the other designs).
@@ -294,7 +296,7 @@ public sealed partial class ItemsView
         // Set on every refresh, so New list / New task come back when the search is cleared or a result is opened.
         _primaryButton.Visibility = searching && location.IsOverview ? Visibility.Collapsed : Visibility.Visible;   // New list; New task stays
         if (!searching) return;
-        foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton })
+        foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton, _listIcons })
             hidden.Visibility = Visibility.Collapsed;
         _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = false;
         _titleButton.ToolTip = null;
@@ -361,6 +363,11 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return;
         if (_design == Designs.Command && CurrentLocation.QuickView != CommandView)
             RestoreMemory(_navigation.Go(CommandView == AllView ? TaskLocation.Lists : new TaskLocation(-1, CommandView), ReadMemory()));
+        // 2.38: there is no Unsorted list. A place remembered from an earlier version opens Today's Pending, where
+        // tasks without a list are now shown, or the Lists page when it does not exist yet.
+        if (CurrentLocation.IsInsideList && CurrentLocation.ListId == 0)
+            RestoreMemory(_navigation.Go(TaskLists.Pending(AppState.Current.Settings.TaskLists) is { } home
+                ? new TaskLocation(home.Id) : TaskLocation.Lists, ReadMemory()));
         if (CurrentLocation.IsInsideList && CurrentLocation.ListId is > 0 && CurrentList == null)
         {
             RestoreMemory(_navigation.Go(TaskLocation.Lists, ReadMemory()));
@@ -390,7 +397,12 @@ public sealed partial class ItemsView
             _overviewTaskButton.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             // Round 6: protected lists keep Share and Copy in Fluent; their names still cannot be edited.
             bool editable = tasks && location.IsInsideList && TaskWorkspaceRules.ListNameEditable(CurrentList, AppState.Current.Settings.TaskLists);
-            _listMoreButton.Visibility = (_left ? tasks && location.IsInsideList : editable) ? Visibility.Visible : Visibility.Collapsed;
+            // 2.38: design A has no ⋯ beside the open list's name; its actions are the icons of _listIcons.
+            _listMoreButton.Visibility = !_left && editable ? Visibility.Visible : Visibility.Collapsed;
+            bool listIcons = _left && tasks && location.IsInsideList && CurrentList != null;
+            _listIcons.Visibility = listIcons ? Visibility.Visible : Visibility.Collapsed;
+            if (listIcons) WorkspaceUi.FillInlineIcons(_listIcons, ListMenu(CurrentList, CurrentList!.Id), action => "current-" + action);
+            else _listIcons.Children.Clear();
             // Design A (round 3): the name itself opens the editor, so there is no separate Edit list… button.
             _editListButton.Visibility = editable && !_left ? Visibility.Visible : Visibility.Collapsed;
             if (_left)
@@ -415,7 +427,7 @@ public sealed partial class ItemsView
                 : tasks ? "Add a task — with no list chosen it goes to " + TaskLists.PendingName : "Add a learning item";
             _destination.Visibility = tasks && !location.IsInsideList && !location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _addTo.Visibility = _destination.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-            _addTo.Text = !tasks ? "Adds to Learn" : location.IsInsideList ? "Adds to " + TaskScopeTitle("Unsorted") : "Adds to " + TaskLists.PendingName;
+            _addTo.Text = !tasks ? "Adds to Learn" : location.IsInsideList ? "Adds to " + TaskScopeTitle("this list") : "Adds to " + TaskLists.PendingName;
             if (_left) UpdateFinding(location, tasks);
             PopulateDestinations();
             if (_restoreView is { } restore)
@@ -456,7 +468,6 @@ public sealed partial class ItemsView
         _destination.Items.Clear();
         // No list chosen means Today's Pending (id null here; the list is created on first use).
         _destination.Items.Add(new DestinationChoice(null, TaskLists.PendingName));
-        _destination.Items.Add(new DestinationChoice(0, "Unsorted"));
         foreach (var list in lists.Where(l => !TaskLists.IsPending(l, lists))) _destination.Items.Add(new DestinationChoice(list.Id, list.Name));
         _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == selected) ?? _destination.Items[0];
     }
@@ -552,7 +563,7 @@ public sealed partial class ItemsView
     private string TaskScopeTitle(string fallback)
     {
         if (_tab != Tab.TASKS || HasCommandFilter || CurrentLocation.IsOverview) return fallback;
-        return CurrentLocation.IsAllTasks ? "All tasks" : CurrentLocation.ListId == 0 ? "Unsorted" : CurrentList?.Name ?? fallback;
+        return CurrentLocation.IsAllTasks ? "All tasks" : CurrentList?.Name ?? fallback;
     }
 
     private void ReplaceBody(UIElement content)
@@ -576,12 +587,16 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS || !CurrentLocation.IsOverview) return false;
         var state = AppState.Current;
         var lists = TaskLists.Live(state.Settings.TaskLists);
+        // 2.38: a task without a list is shown in Today's Pending. If that list does not exist yet, it is created
+        // right after this refresh (never inside it), and the refresh that follows shows the task there.
+        if (TaskLists.NeedsPending(state.Data.Items, lists))
+            Dispatcher.BeginInvoke(() => { if (TaskLists.NeedsPending(AppState.Current.Data.Items, AppState.Current.Settings.TaskLists)) PendingListId(); });
         _title.Text = "Tasks";
         _count.Text = $"{lists.Count} lists · {state.LiveItems(Tab.TASKS).Count(i => !i.Done)} active tasks";
         var cards = new StackPanel(); _listButtons.Clear();
         var pending = TaskLists.Pending(lists);
         List<TaskList> visible;
-        bool unsorted, filtered = false;
+        bool filtered = false;
         if (Finding)
         {
             // Round 3, step 4 (design A): Sort and Filter choose the order and the kind of list. A search has its
@@ -589,7 +604,6 @@ public sealed partial class ItemsView
             filtered = TaskFind.ListFilterCount(_listType) > 0;
             visible = TaskFind.SortLists(lists.Where(l => TaskFind.ListMatches(l, _listType)).Select(l => Stat(l, lists)),
                 _listSort, _listReversed, pending?.Id);
-            unsorted = !filtered && TaskLists.Members(state.Data.Items, 0, lists).Count > 0;
             if (filtered) _count.Text += $" · {visible.Count} shown by the filter";
         }
         else
@@ -601,9 +615,8 @@ public sealed partial class ItemsView
             if (pending != null) sorted = sorted.OrderByDescending(l => l.Id == pending.Id);
             bool Shown(string name) => query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase);
             visible = sorted.Where(l => Shown(l.Name)).ToList();
-            unsorted = TaskLists.Members(state.Data.Items, 0, lists).Count > 0 && Shown("Unsorted");
         }
-        AddListCards(cards, visible, unsorted, lists, pending);
+        AddListCards(cards, visible, lists, pending);
         if (cards.Children.Count == 0)
         {
             if (filtered)
@@ -626,8 +639,8 @@ public sealed partial class ItemsView
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }
 
-    /// <summary>Pinned lists under their own heading above "All lists" (approved F7), then Unsorted.</summary>
-    private void AddListCards(StackPanel cards, List<TaskList> ordered, bool unsorted, List<TaskList> lists, TaskList? pending)
+    /// <summary>Pinned lists under their own heading above "All lists" (approved F7). There is no Unsorted card (2.38).</summary>
+    private void AddListCards(StackPanel cards, List<TaskList> ordered, List<TaskList> lists, TaskList? pending)
     {
         bool sections = ordered.Any(l => l.Pinned), othersHeading = false;
         void Heading(string id, string text, bool pinned)
@@ -643,11 +656,6 @@ public sealed partial class ItemsView
             if (sections && !list.Pinned && !othersHeading) { Heading("lists-all-heading", "All lists", false); othersHeading = true; }
             cards.Children.Add(ListCard(list.Id, list.Name, list.Icon, list, lists, pending));
         }
-        if (unsorted)
-        {
-            if (sections && !othersHeading) Heading("lists-all-heading", "All lists", false);
-            cards.Children.Add(ListCard(0, "Unsorted", null, null, lists, pending));
-        }
     }
 
     /// <summary>
@@ -658,8 +666,7 @@ public sealed partial class ItemsView
     {
         var state = AppState.Current;
         var lists = TaskLists.Live(state.Settings.TaskLists);
-        var found = TaskFind.Search(query, _searchScope, lists, state.LiveItems(Tab.TASKS),
-            TaskLists.Members(state.Data.Items, 0, lists).Count > 0);
+        var found = TaskFind.Search(query, _searchScope, lists, state.LiveItems(Tab.TASKS), unsortedHasTasks: false);
         _title.Text = "Search";
         _title.ToolTip = null;
         _count.Text = $"Search results for “{query}” in lists and tasks";
@@ -674,7 +681,7 @@ public sealed partial class ItemsView
         if (found.ListCount > 0)
         {
             cards.Children.Add(WorkspaceUi.Identify(Ui.Header($"Lists · {found.ListCount}"), "search-lists-heading", "Lists"));
-            AddListCards(cards, found.Lists, found.Unsorted, lists, TaskLists.Pending(lists));
+            AddListCards(cards, found.Lists, lists, TaskLists.Pending(lists));
         }
         if (found.Tasks.Count > 0)
         {
@@ -824,8 +831,10 @@ public sealed partial class ItemsView
         var state = AppState.Current;
         var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
         int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
-        // Unsorted has no list record, so its menu holds the two share lines only.
+        // Designs B, C and D: ⋯ opens the list's menu. Design A (2.38, Round 6 option A): no ⋯ — the same actions are
+        // coloured icons beside the name: Share · Copy · Pin · Reset now · Delete.
         var more = WorkspaceUi.More($"task-list-menu-{id}", "More options for " + name, () => ListMenu(record, id));
+        StackPanel? icons = null;
         var nameRow = new WrapPanel();
         if (_left)
         {
@@ -841,8 +850,9 @@ public sealed partial class ItemsView
                 nameRow.Children.Add(edit);
             }
             else nameRow.Children.Add(Ui.Text(name, 16, FontWeights.SemiBold, ListBrush(record)));
-            more.MinWidth = 30; more.FontSize = 18; more.Margin = new Thickness(4, 0, 4, 0);
-            nameRow.Children.Add(more);
+            icons = WorkspaceUi.InlineIcons($"task-list-icons-{id}", "Actions for " + name, ListMenu(record, id), action => $"{action}-{id}");
+            icons.Margin = new Thickness(6, 0, 4, 0);
+            nameRow.Children.Add(icons);
         }
         else nameRow.Children.Add(Ui.Text(TaskListIcons.Selected(icon) + "  " + name, 16, FontWeights.SemiBold, ListBrush(record)));
         if (TaskListCycle.IsRecursive(record))
@@ -910,9 +920,9 @@ public sealed partial class ItemsView
         Border card;
         if (_left)
         {
-            // The Open button fills the whole card and lies under the text. Only the name and ⋯ take clicks
-            // themselves; every other part lets the click through, so anywhere else on the card opens the list.
-            foreach (var passive in nameRow.Children.OfType<FrameworkElement>().Where(c => c is not Button)
+            // The Open button fills the whole card and lies under the text. Only the name and the action icons take
+            // clicks themselves; every other part lets the click through, so anywhere else on the card opens the list.
+            foreach (var passive in nameRow.Children.OfType<FrameworkElement>().Where(c => c is not Button && !ReferenceEquals(c, icons))
                 .Append(counts).Append(progress).Append(chevron)) passive.IsHitTestVisible = false;
             open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, new Border(), () => OpenTaskList(id));
             open.ToolTip = $"Open {name} — click anywhere on the card";
@@ -933,7 +943,7 @@ public sealed partial class ItemsView
         card.Padding = new Thickness(0); card.Margin = new Thickness(0, 0, 0, 7);
         // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
         if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
-        else WorkspaceUi.WatchActionVisibility(card, more);
+        else if (icons != null) WorkspaceUi.WatchActionVisibility(card, icons);
         return card;
     }
 
@@ -984,12 +994,13 @@ public sealed partial class ItemsView
     {
         // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
         if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
-        long id = TaskLists.ListIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
+        // 2.38: a task without a list is shown in Today's Pending, so that is the list its badge names and opens.
+        long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
-        var name = record?.Name ?? "Unsorted";
+        var name = record?.Name ?? TaskLists.PendingName;
         // ↻ marks a task that lives in a Recursive list.
         var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name,
-            (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id), 11);
+            (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id > 0 ? id : PendingListId()), 11);
         button.Foreground = ListBrush(record) ?? Ui.Res("AccentBrush");
         return button;
     }
@@ -1143,7 +1154,7 @@ public sealed class TaskListEditor : EditorWindow
     {
         var state = AppState.Current;
         var name = _name.Text.Trim();
-        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name other than Unsorted."); return false; }
+        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name. \"Unsorted\" cannot be used."); return false; }
         if (TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id != _original?.Id && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
         { ShowWarning("A task list already has that name."); return false; }
         var current = _original == null ? null : state.Settings.TaskLists.FirstOrDefault(l => l.Id == _original.Id);

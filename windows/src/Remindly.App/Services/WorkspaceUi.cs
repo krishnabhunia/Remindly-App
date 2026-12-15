@@ -126,9 +126,10 @@ internal static class WorkspaceUi
         "sky" => "#0369A1", _ => "#475569",
     });
 
-    private static void RoundButton(Button button, string tone)
+    private static void RoundButton(Button button, string tone) => RoundButton(button, ActionBrush(tone));
+
+    private static void RoundButton(Button button, Brush colour)
     {
-        var colour = ActionBrush(tone);
         button.Width = button.Height = 32;
         button.MinWidth = 32;
         button.Padding = new Thickness(0);
@@ -152,6 +153,38 @@ internal static class WorkspaceUi
         disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.38, "RoundChrome"));
         template.Triggers.Add(disabled);
         button.Template = template;
+    }
+
+    /// <summary>
+    /// 2.38 (Round 6, option A as approved): the actions of an icon panel as round buttons that sit directly beside
+    /// a name — no ⋯ and no popup to open. The panel's items stay the one definition, so order, colours, names and
+    /// availability are the same wherever the actions are shown. <paramref name="buttonId"/> names each button from
+    /// its action's id.
+    /// </summary>
+    internal static StackPanel InlineIcons(string id, string name, ContextMenu panel, Func<string, string> buttonId)
+    {
+        var row = Identify(Ui.Row(), id, name);
+        FillInlineIcons(row, panel, buttonId);
+        return row;
+    }
+
+    internal static void FillInlineIcons(StackPanel row, ContextMenu panel, Func<string, string> buttonId)
+    {
+        row.Children.Clear();
+        foreach (var entry in panel.Items.OfType<MenuItem>())
+        {
+            string action = AutomationProperties.GetAutomationId(entry) ?? "";
+            if (action.Length == 0 || entry.Icon is not Border { Child: TextBlock glyph } circle) continue;
+            string label = entry.Header as string ?? action;
+            var button = Action(buttonId(action), label, Ui.Glyph(glyph.Text, 14),
+                () => entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
+            RoundButton(button, circle.Background);
+            // Delete keeps its gap from the other icons.
+            if (entry.Margin.Left > 8) button.Margin = new Thickness(14, 0, 3, 0);
+            button.IsEnabled = entry.IsEnabled;
+            ToolTipService.SetShowOnDisabled(button, true);
+            row.Children.Add(button);
+        }
     }
 
     /// <summary>A left-anchored action panel opened by a button, never installed as a card's right-click menu.</summary>

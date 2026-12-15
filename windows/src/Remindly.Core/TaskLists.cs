@@ -33,9 +33,24 @@ public static class TaskLists
         return Named(lists, item.Group)?.Id;
     }
 
+    /// <summary>
+    /// Where a task is shown (2.38, approved 15 Dec 2026): its own list, and a task without a list in Today's Pending —
+    /// there is no Unsorted list any more. This is a rule for showing and counting only: the task itself is not
+    /// rewritten, so nothing new syncs. Null only while Today's Pending does not exist yet (<see cref="NeedsPending"/>).
+    /// </summary>
+    public static long? HomeIdOf(Item item, IEnumerable<TaskList>? lists)
+    {
+        if (item.Tab != Tab.TASKS) return null;
+        return ListIdOf(item, lists) ?? Pending(lists)?.Id;
+    }
+
+    /// <summary>True when a live task has no list and Today's Pending has not been created: it must be, to show that task.</summary>
+    public static bool NeedsPending(IEnumerable<Item> items, IEnumerable<TaskList>? lists) =>
+        Pending(lists) == null && items.Any(i => i.Tab == Tab.TASKS && i.DeletedAt == null && ListIdOf(i, lists) == null);
+
     public static List<Item> Members(IEnumerable<Item> items, long listId, IEnumerable<TaskList>? lists) =>
         items.Where(i => i.Tab == Tab.TASKS && i.DeletedAt == null &&
-            (ListIdOf(i, lists) ?? UnsortedId) == listId).ToList();
+            (HomeIdOf(i, lists) ?? UnsortedId) == listId).ToList();
 
     /// <summary>Same per-ID ordering as Android compareTaskListVersions; deletion wins a tie.</summary>
     public static int Compare(TaskList a, TaskList b)
