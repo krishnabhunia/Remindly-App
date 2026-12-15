@@ -1,9 +1,9 @@
 {
-  "versionCode": 238009999,
-  "versionName": "2.38.0",
-  "apk": "Remindly_2.38.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.38.0/Remindly_2.38.0.apk",
-  "sha256": "dee2b1ca0dd3a4dd5915f5cf98a787b0819b02e8e9720063e3703c1d8fc44460",
+  "versionCode": 239009999,
+  "versionName": "2.39.0",
+  "apk": "Remindly_2.39.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.39.0/Remindly_2.39.0.apk",
+  "sha256": "44b3dedc36b5173bc756bc03f71e7c23e63d4d51a9192aaf6d47cbd0b03b1af8",
   "sizeBytes": 16728149,
-  "notes": "Approved 15 December 2026. Windows only; your tasks, their due dates, reminders and the phone are not changed.\nChanged\n\u2022 Today's Pending shows today's date. Inside Today's Pending every task card reads \"Today \u00b7 Mon, 14 Dec\", without a time, and the Active tasks are one group, Today \u2014 there is no Overdue group in this list and no red date. This is how the card is shown: the task's stored due date, its reminder and what the phone shows stay as they are. The green \"Added \u2026\" line is still the real day the task was added. A Done task that repeats keeps its \"Returns \u2026\" date. All four designs.\n\u2026"
+  "notes": "Approved 15 December 2026 (option A: tabs on top). Windows only; no setting changes its meaning and nothing new syncs to the phone.\nChanged\n\u2022 Settings is in tabs. The one long page is now five tabs across the top. Only the open tab's settings are shown, so each one is a short page. The \"Settings\" title and the tabs stay in place while a tab scrolls.\n\u2022 General: General, Follows your phone.\n\u2022 Appearance: the four designs, Action icons.\n\u2022 Tasks & lists: Sharing a list, with Task lists.\n\u2022 Alerts: Reminder popups (Popup layout, At Windows startup).\n\u2026"
 }
