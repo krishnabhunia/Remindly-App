@@ -174,8 +174,151 @@ public sealed class AppState
         Commit();
     }
 
+    // ───────────────────────── Bin (2.37: its own page in design A; deleted task lists go here too) ─────────────────────────
+
+    /// <summary>Deleted task lists still in the Bin, newest first.</summary>
+    public List<TaskList> BinLists => TaskBin.DeletedLists(Data.Settings.TaskLists, Data.Settings.BinHiddenTaskListIds, Now);
+
+    /// <summary>Deleted records shown one by one. The tasks of a deleted list stay inside that list's row.</summary>
+    public List<Item> BinItems
+    {
+        get
+        {
+            var inside = BinLists.SelectMany(l => TaskBin.DeletedWith(l, Data.Items)).Select(i => i.Id).ToHashSet();
+            return Data.Items.Where(i => i.DeletedAt != null && !Data.Settings.CloudHiddenDeletedItemIds.Contains(i.Id) &&
+                !inside.Contains(i.Id)).OrderByDescending(i => i.DeletedAt).ToList();
+        }
+    }
+
+    public List<CallReminder> BinCalls => (Data.Calls ?? new()).Where(c => c.DeletedAt != null &&
+        !Data.Settings.CloudHiddenDeletedCallIds.Contains(c.Id)).OrderByDescending(c => c.DeletedAt).ToList();
+
+    public int BinCount => BinLists.Count + BinItems.Count + BinCalls.Count;
+
+    /// <summary>The list and its tasks go to the Bin together. Null when the list is no longer there to delete.</summary>
+    public (TaskList List, List<Item> Tasks)? DeleteTaskList(long id)
+    {
+        var current = TaskLists.Live(Data.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
+        if (current == null || TaskLists.IsPending(current, Data.Settings.TaskLists)) return null;
+        var gone = TaskBin.Delete(current, TaskLists.Members(Data.Items, current.Id, Data.Settings.TaskLists), Now);
+        var ids = gone.Tasks.Select(i => i.Id).ToHashSet();
+        Data.Settings = TaskLists.Mirror(Data.Settings with
+        {
+            TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { gone.List }),
+            BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Where(x => x != id).ToList(),
+        });
+        UpsertMany(gone.Tasks);   // commits the list and the tasks together
+        return (gone.List, Data.Items.Where(i => ids.Contains(i.Id)).ToList());
+    }
+
+    /// <summary>What one Restore brought back, as it was in the Bin, so Undo can put exactly that back.</summary>
+    public sealed record BinRestore(List<TaskList> Lists, List<Item> Items, List<CallReminder> Calls, int Rows)
+    {
+        public bool Empty => Lists.Count == 0 && Items.Count == 0 && Calls.Count == 0;
+
+        /// <summary>The version each record had right after the restore. Undo leaves a record alone once it changed again.</summary>
+        public Dictionary<long, long> ListStamps { get; init; } = new();
+        public Dictionary<long, long> ItemStamps { get; init; } = new();
+        public Dictionary<long, long> CallStamps { get; init; } = new();
+    }
+
+    /// <summary>Brings Bin records back into use: lists with the tasks deleted with them, single records and call-backs.</summary>
+    public BinRestore RestoreBin(IEnumerable<TaskList> lists, IEnumerable<Item> items, IEnumerable<CallReminder> calls)
+    {
+        var inBin = BinLists;
+        var wasLists = lists.Select(l => inBin.FirstOrDefault(x => x.Id == l.Id)).Where(l => l != null).Select(l => l!).ToList();
+        var wasItems = items.Select(i => Item(i.Id)).Where(i => i is { DeletedAt: not null }).Select(i => i!).ToList();
+        var wasCalls = calls.Select(c => (Data.Calls ?? new()).FirstOrDefault(x => x.Id == c.Id)).Where(c => c is { DeletedAt: not null }).Select(c => c!).ToList();
+        int rows = wasLists.Count + wasItems.Count + wasCalls.Count;
+        var back = wasItems.Select(i => i with { DeletedAt = null }).ToList();
+        foreach (var list in wasLists)
+        {
+            var inside = TaskBin.DeletedWith(list, Data.Items);
+            var restored = TaskBin.Restore(list, Data.Items, Data.Settings.TaskLists, Now);
+            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { restored.List }) });
+            wasItems.AddRange(inside);
+            back.AddRange(restored.Tasks);
+        }
+        var now = Now;
+        var callIds = wasCalls.Select(c => c.Id).ToHashSet();
+        if (callIds.Count > 0)
+            Data.Calls = (Data.Calls ?? new()).Select(c => callIds.Contains(c.Id)
+                ? c with { DeletedAt = null, UpdatedAt = CloudWire.NextStamp(now, c.UpdatedAt) } : c).ToList();
+        UpsertMany(back);   // commits everything above with it
+        var listIds = wasLists.Select(l => l.Id).ToHashSet();
+        var itemIds = wasItems.Select(i => i.Id).ToHashSet();
+        return new BinRestore(wasLists, wasItems, wasCalls, rows)
+        {
+            ListStamps = Data.Settings.TaskLists.Where(l => listIds.Contains(l.Id)).ToDictionary(l => l.Id, l => l.UpdatedAt),
+            ItemStamps = Data.Items.Where(i => itemIds.Contains(i.Id)).ToDictionary(i => i.Id, i => i.UpdatedAt),
+            CallStamps = (Data.Calls ?? new()).Where(c => callIds.Contains(c.Id)).ToDictionary(c => c.Id, c => c.UpdatedAt),
+        };
+    }
+
+    /// <summary>
+    /// Undo of a Restore: the same records return to the Bin with the day they were first deleted. A record that
+    /// changed again since the restore (edited or moved here or on the phone) is left as it is, so Undo never
+    /// overwrites newer work. Returns how many records were left alone.
+    /// </summary>
+    public int ReturnToBin(BinRestore restore)
+    {
+        var now = Now;
+        int skipped = 0;
+        foreach (var was in restore.Lists)
+        {
+            var current = Data.Settings.TaskLists.FirstOrDefault(l => l.Id == was.Id);
+            if (current == null || current.DeletedAt != null || !restore.ListStamps.TryGetValue(was.Id, out var at) || current.UpdatedAt != at)
+            { skipped++; continue; }
+            var again = current with { Name = was.Name, DeletedAt = was.DeletedAt, UpdatedAt = CloudWire.NextStamp(now, current.UpdatedAt) };
+            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { again }) });
+        }
+        var callWas = restore.Calls.ToDictionary(c => c.Id);
+        if (callWas.Count > 0)
+        {
+            bool Untouched(CallReminder c) => c.DeletedAt == null && restore.CallStamps.TryGetValue(c.Id, out var at) && c.UpdatedAt == at;
+            var calls = Data.Calls ?? new();
+            skipped += callWas.Keys.Count(id => calls.FirstOrDefault(c => c.Id == id) is not { } c || !Untouched(c));
+            Data.Calls = calls.Select(c => callWas.TryGetValue(c.Id, out var was) && Untouched(c)
+                ? c with { DeletedAt = was.DeletedAt, UpdatedAt = CloudWire.NextStamp(now, c.UpdatedAt) } : c).ToList();
+        }
+        var back = new List<Item>();
+        foreach (var was in restore.Items)
+        {
+            if (Item(was.Id) is { DeletedAt: null } current && restore.ItemStamps.TryGetValue(was.Id, out var at) && current.UpdatedAt == at)
+                back.Add(current with { DeletedAt = was.DeletedAt, ListId = was.ListId, Group = was.Group });
+            else skipped++;
+        }
+        UpsertMany(back);   // commits the lists and call-backs above with it
+        return skipped;
+    }
+
+    /// <summary>Removes a deleted list from this PC's Bin for good, with the tasks deleted with it.</summary>
+    public void DeleteTaskListForever(long id)
+    {
+        var deleted = BinLists.FirstOrDefault(l => l.Id == id);
+        if (deleted == null) return;
+        var tasks = TaskBin.DeletedWith(deleted, Data.Items);
+        // The list record stays as it is: removing it would let the next sync bring the list back.
+        Data.Settings = Data.Settings with { BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Append(id).Distinct().ToList() };
+        foreach (var task in tasks) ForgetItem(task);
+        Commit();
+    }
+
+    private void ForgetItem(Item item)
+    {
+        if (!Data.Settings.CloudSyncSetupComplete) { Data.Items.RemoveAll(i => i.Id == item.Id); return; }
+        var now = Now;
+        int at = Data.Items.FindIndex(x => x.Id == item.Id);
+        if (at >= 0) Data.Items[at] = Data.Items[at] with { DeletedAt = now, UpdatedAt = CloudWire.NextStamp(now, Data.Items[at].UpdatedAt) };
+        Data.Settings = Data.Settings with
+        { CloudHiddenDeletedItemIds = Data.Settings.CloudHiddenDeletedItemIds.Append(item.Id).Distinct().ToList() };
+    }
+
     public void EmptyBin()
     {
+        // A deleted list keeps its record (the deletion has to keep syncing); it only leaves this PC's Bin.
+        Data.Settings = Data.Settings with
+        { BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Concat(BinLists.Select(l => l.Id)).Distinct().ToList() };
         if (!Data.Settings.CloudSyncSetupComplete)
         {
             Data.Items.RemoveAll(x => x.DeletedAt != null);
@@ -475,6 +618,9 @@ public sealed class AppState
                 .Where(id => Data.Items.All(x => x.Id != id || x.DeletedAt != null)).ToList(),
             CloudHiddenDeletedCallIds = old.CloudHiddenDeletedCallIds
                 .Where(id => (Data.Calls ?? new()).All(x => x.Id != id || x.DeletedAt != null)).ToList(),
+            // A list restored on another device comes back into use, so it is no longer hidden from this Bin.
+            BinHiddenTaskListIds = old.BinHiddenTaskListIds
+                .Where(id => Data.Settings.TaskLists.Any(l => l.Id == id && l.DeletedAt != null)).ToList(),
         };
         if (Json.Serialize(Data) != before) Commit();
     }

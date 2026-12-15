@@ -4,6 +4,35 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.37.0 — New menu, Bin and About pages (15-Dec-2026)
+
+Round 3, step 5, approved 12 December 2026, for Windows Design A (Fluent).
+
+### Added
+- **Bin page.** Bin is an entry in the menu with its own page: Restore all, Empty Bin…, the filters
+  All · Tasks · Lists, and one row per record with **Restore** and **Delete forever** right beside its
+  name, where it came from, the day it was deleted and how many days it has left. Restore has Undo.
+- **About page.** About is an entry in the menu: the installed version, the update controls that were in
+  Settings → Updates (Check for updates, Update or downgrade…, Release notes, Releases page, Auto update,
+  Include beta updates), app info, the GitHub page and the log file.
+- **Today's Pending in the menu**, right under Tasks, with its count. It opens that list in one click.
+
+### Changed
+- **Deleting a task list sends the list and its tasks to the Bin together**, for 30 days. Before, the list
+  was removed and its tasks were moved to Unsorted. Restoring the list from the Bin brings its tasks back
+  with it. If another list took its name meanwhile, the restored one is called "(restored)". Delete
+  forever removes the list and those tasks for good. This rule is the same in all four designs.
+- **The menu** has two parts: the work of the current mode on top, then Bin, Settings and About together.
+  Counts are in small pills. A click on Tasks while Tasks is open goes back to the lists.
+- **Account and sync** is a card at the foot of the menu (your Google ID and the sync state) instead of
+  the chip at the top right. The profile chip and the "Update to vx.y.z" button stay at the top right;
+  that button now opens the Update or downgrade window from the About page.
+- **Settings** no longer holds Updates, Bin and About in design A. Its other sections are unchanged.
+
+Designs B, C and D keep Updates, Bin and About inside Settings; their Bin shows deleted lists too.
+Android is unchanged: it keeps its own way of deleting a list, and a list deleted on the phone shows in
+the Windows Bin without tasks.
+
 ## 2.36.0 — Update or downgrade as one list with tags (14-Dec-2026)
 
 ### Changed
@@ -20,6 +49,7 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 - **Unchanged:** a line is 36 high, the main button reads **Update to v…** or **Downgrade to v…**, a release installs
   without a question, a beta asks once, and a downgrade always asks and saves a backup of your data first. Android
   keeps its own updater.
+
 ## 2.35.0 — Colourful action icons (14-Dec-2026)
 
 Round 6, approved 14 December 2026, for Windows Design A (Fluent).

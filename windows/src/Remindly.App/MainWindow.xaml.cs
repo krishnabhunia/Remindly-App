@@ -92,7 +92,7 @@ public partial class MainWindow : Window
     /// <summary>A test build (x.y.z-betaNNN): every design shows a small Beta chip next to the version.</summary>
     public bool IsBetaBuild => Remindly.Core.Info.BuildInfo.IsBeta(UpdateService.CurrentDisplayVersion);
 
-    /// <summary>ⓘ next to the version, F1 and Settings → About open the Info window.</summary>
+    /// <summary>ⓘ next to the version, F1 and About (Settings → About in designs B, C and D) open the Info window.</summary>
     public InfoWindow OpenInfo(string tab = InfoWindow.BuildTab) => InfoWindow.Open(tab);
 
     public BuyView Buy => (BuyView)PageFor(BuyTab);
@@ -105,6 +105,50 @@ public partial class MainWindow : Window
 
     private bool HubDesign => Theme.Design == Designs.Hub;
 
+    /// <summary>Round 3, step 5 (design A): the Bin and About are pages in the menu, and the account card sits at its foot.</summary>
+    public bool OwnPages => Designs.OwnPages(Theme.Design);
+
+    /// <summary>The account and sync chip. Design A's shell places it at the bottom of the menu as a card.</summary>
+    public Button? AccountCard => OwnPages ? _accountButton : null;
+
+    /// <summary>Redraws the menu after a move inside a page (opening a list changes which entry is selected).</summary>
+    public void SyncShell() => _shell?.Sync();
+
+    /// <summary>Records in the Bin, for the menu; null when the phone's Count badges are off.</summary>
+    public int? BinCount => AppState.Current.Phone.Badges ? AppState.Current.BinCount : null;
+
+    private TaskList? PendingList => TaskLists.Pending(AppState.Current.Settings.TaskLists);
+
+    /// <summary>Active tasks in Today's Pending, for the menu.</summary>
+    public int? PendingCount
+    {
+        get
+        {
+            var s = AppState.Current;
+            if (!s.Phone.Badges) return null;
+            return PendingList is { } list ? TaskLists.Members(s.Data.Items, list.Id, s.Settings.TaskLists).Count(i => !i.Done) : 0;
+        }
+    }
+
+    /// <summary>True while the Tasks page shows the list Today's Pending.</summary>
+    public bool PendingOpen => SelectedTab == TasksTab && Page.Content is ItemsView view && PendingList is { } list &&
+        view.CurrentLocation.ListId == list.Id;
+
+    /// <summary>Menu → Today's Pending: the Tasks page, inside that list.</summary>
+    public void OpenPending()
+    {
+        Go(TasksTab);
+        if (SelectedTab == TasksTab && PageFor(TasksTab) is ItemsView view) view.OpenTaskList(ItemsView.PendingListId());
+    }
+
+    /// <summary>Menu → Tasks: the Tasks page as it was left; a second click (or a click from Today's Pending) shows the lists.</summary>
+    public void OpenTasks()
+    {
+        bool already = SelectedTab == TasksTab;
+        Go(TasksTab);
+        if (already && Page.Content is ItemsView view && !view.CurrentLocation.IsOverview) view.ShowTaskLists();
+    }
+
     private FrameworkElement PageFor(TabItem tab)
     {
         if (_pages.TryGetValue(tab, out var p)) return p;
@@ -116,6 +160,8 @@ public partial class MainWindow : Window
             : tab == BuyTab ? new BuyView()
             : tab == ShopsTab ? new ShopsView()
             : tab == ProductsTab ? new ProductsView()
+            : tab == BinTab ? new BinView()
+            : tab == AboutTab ? new AboutView()
             : new SettingsView();
         _pages[tab] = page;
         return page;
@@ -160,7 +206,8 @@ public partial class MainWindow : Window
         });
         _accountButton.Margin = new Thickness(0, 0, 10, 0);
         _profileButton = BuildProfileButton();
-        UpdateSlot.Child = Ui.Row(_profileButton, _accountButton, _updateButton);
+        // Design A (round 3): the account chip is a card at the bottom of the menu, not a chip at the top right.
+        UpdateSlot.Child = OwnPages ? Ui.Row(_profileButton, _updateButton) : Ui.Row(_profileButton, _accountButton, _updateButton);
         _shell = Shells.Create(Theme.Design, this);
         ShellHost.Content = _shell.Root;
         _shell.Sync();
@@ -294,6 +341,7 @@ public partial class MainWindow : Window
         OverviewTab.Visibility = _shop && HubDesign ? Visibility.Visible : Visibility.Collapsed;
         foreach (var t in new[] { TasksTab, LearnTab, CallsTab }) t.Visibility = _shop || HiddenByPhone(t) ? Visibility.Collapsed : Visibility.Visible;
         foreach (var t in new[] { BuyTab, ShopsTab, ProductsTab }) t.Visibility = _shop ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var t in new[] { BinTab, AboutTab }) t.Visibility = OwnPages ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void Go(TabItem tab)
@@ -301,6 +349,7 @@ public partial class MainWindow : Window
         if (tab == TodayTab && !HubDesign) tab = TasksTab;
         if (HiddenByPhone(tab)) tab = FirstTaskTab();   // never open a tab the phone hides (quick views, shortcuts, alerts)
         if (tab == OverviewTab && !HubDesign) tab = BuyTab;
+        if ((tab == BinTab || tab == AboutTab) && !OwnPages) tab = SettingsTab;   // those designs keep both inside Settings
         bool shopTab = tab == BuyTab || tab == ShopsTab || tab == ProductsTab || tab == OverviewTab;
         bool taskTab = tab == TasksTab || tab == LearnTab || tab == CallsTab || tab == TodayTab;
         if (shopTab && !_shop) SetMode("SHOP");
@@ -314,6 +363,7 @@ public partial class MainWindow : Window
     /// <summary>Every screen of the current design (the smoke test walks these).</summary>
     public IEnumerable<TabItem> AllTabs => HubDesign
         ? new[] { TodayTab, TasksTab, LearnTab, CallsTab, OverviewTab, BuyTab, ShopsTab, ProductsTab, SettingsTab }
+        : OwnPages ? new[] { TasksTab, LearnTab, CallsTab, BuyTab, ShopsTab, ProductsTab, BinTab, SettingsTab, AboutTab }
         : new[] { TasksTab, LearnTab, CallsTab, BuyTab, ShopsTab, ProductsTab, SettingsTab };
 
     /// <summary>The menu for the current mode, with live counts.</summary>
@@ -525,13 +575,27 @@ public partial class MainWindow : Window
                     _ => Ui.Res("InkSubtleBrush"),
                 },
             };
-            _accountButton.Content = Ui.Row(cloudIcon, Ui.Text(cloud.Email ?? "Connected", 13.5, wrap: false), dot,
-                Ui.Text(label, 13.5, wrap: false));
+            if (OwnPages)
+            {
+                // The card: the Google ID on the first line, the sync state below it.
+                var mail = Ui.Text(cloud.Email ?? "Connected", 13, FontWeights.SemiBold, wrap: false);
+                mail.TextTrimming = TextTrimming.CharacterEllipsis;
+                dot.Margin = new Thickness(0, 0, 6, 0);
+                var state = Ui.Text(label, 12.5, color: Ui.Res("InkSubtleBrush"), wrap: false);
+                state.TextTrimming = TextTrimming.CharacterEllipsis;
+                _accountButton.Content = Ui.Columns("Auto,*", cloudIcon, Ui.Stack(mail, Ui.Columns("Auto,*", dot, state)));
+            }
+            else
+                _accountButton.Content = Ui.Row(cloudIcon, Ui.Text(cloud.Email ?? "Connected", 13.5, wrap: false), dot,
+                    Ui.Text(label, 13.5, wrap: false));
             name = $"Account {cloud.Email ?? "connected"}, sync {label}";
         }
         else
         {
-            _accountButton.Content = Ui.Row(cloudIcon, Ui.Text("Sign in with Google", 13.5, wrap: false));
+            _accountButton.Content = OwnPages
+                ? Ui.Columns("Auto,*", cloudIcon, Ui.Stack(Ui.Text("Sign in with Google", 13, FontWeights.SemiBold, wrap: false),
+                    Ui.Text("Keeps this PC in step with your phone", 12.5, color: Ui.Res("InkSubtleBrush"))))
+                : Ui.Row(cloudIcon, Ui.Text("Sign in with Google", 13.5, wrap: false));
             name = "Sign in with Google";
         }
         System.Windows.Automation.AutomationProperties.SetAutomationId(_accountButton, "account-sync");
@@ -543,6 +607,13 @@ public partial class MainWindow : Window
     {
         // The Update button opens the Update or downgrade window (design UD2) with the newest release chosen.
         // Nothing installs until the version is confirmed there.
+        // Design A keeps the update controls on the About page; the other designs keep them in Settings.
+        if (OwnPages)
+        {
+            Go(AboutTab);
+            if (PageFor(AboutTab) is AboutView about) await about.OpenVersionPickerAsync();
+            return;
+        }
         Go(SettingsTab);
         if (PageFor(SettingsTab) is SettingsView settings)
             await settings.OpenVersionPickerAsync();

@@ -169,6 +169,7 @@ public static class LoginCheck
                 ShopDefaultGroup = "",
                 CloudHiddenDeletedItemIds = new(),
                 CloudHiddenDeletedCallIds = new(),
+                BinHiddenTaskListIds = new(),
                 CloudLinkedUid = null,
                 CloudLinkedEmail = null,
                 Phone = new PhonePrefs(),
