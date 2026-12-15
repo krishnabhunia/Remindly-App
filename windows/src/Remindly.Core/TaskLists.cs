@@ -34,7 +34,7 @@ public static class TaskLists
     }
 
     /// <summary>
-    /// Where a task is shown (2.36, approved 15 Dec 2026): its own list, and a task without a list in Today's Pending —
+    /// Where a task is shown (2.37, approved 15 Dec 2026): its own list, and a task without a list in Today's Pending —
     /// there is no Unsorted list any more. This is a rule for showing and counting only: the task itself is not
     /// rewritten, so nothing new syncs. Null only while Today's Pending does not exist yet (<see cref="NeedsPending"/>).
     /// </summary>

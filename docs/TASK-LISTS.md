@@ -73,9 +73,9 @@ a page is rebuilt when the design changes.
 | 2 | Main button | New task everywhere; on the overview New list is the plain button beside it | `UpdateWorkspaceChrome` |
 | 3 | Message strip | Directly under the action row, top left, with Undo beside the text; 8 seconds. A page without the row shows it top left above the page. The other designs keep the bar at the bottom | `MainWindow.PlaceSnack`, `IMessageHost` |
 | 4 | Undo after a tick | The countdown is a compact chip with UNDO right after the text, on the row beside the name. With the phone's delay Off the task leaves the row at once, so its Undo is in the message strip | `DoneFlow.Strip`, `ItemsView.ItemCard`, `CallsView` |
-| 5 | Row actions | 2.36.0: Done · Snooze · Move to today · Open link · Delete as coloured icons beside the name, no ⋯ (Learn rows keep Snooze, Delete, ⋯); none while the countdown runs | `TaskWorkspaceRules.TaskMenuActions` |
+| 5 | Row actions | 2.37.0: Done · Snooze · Move to today · Open link · Delete as coloured icons beside the name, no ⋯ (Learn rows keep Snooze, Delete, ⋯); none while the countdown runs | `TaskWorkspaceRules.TaskMenuActions` |
 | 6 | Click a name | A list's name opens the list popup (card and open list); a task's name opens the task popup. No "Edit" line in menus and no "Edit list…" button | `TaskWorkspaceRules.ListNameEditable` |
-| 7 | Fixed names | Today's Pending is plain text, not a button (2.36.0: there is no Unsorted) | same |
+| 7 | Fixed names | Today's Pending is plain text, not a button (2.37.0: there is no Unsorted) | same |
 | 8 | List card | The Open button fills the card under the text; only the name and the action icons take clicks, so anywhere else opens the list | `TryShowTaskLists` |
 | 8a | List card progress (2.34.0) | The progress bar sits under the list's name, on the left, followed by "x of y done · n active"; only › is at the right edge, and the bar stays in a narrow window. An empty list shows "No tasks yet" and no bar | `TryShowTaskLists` |
 | 9 | Popups | Bottom left as Save · Cancel · Delete (any other extra action after Cancel) | `TaskWorkspaceRules.PopupOrder`, `EditorWindow.PlaceButtons` |
@@ -128,9 +128,9 @@ round-3 steps 5 and 6. Read `claude/pr-index.md` and preserve other chats' entri
 PC preference. While Moving to Done counts down, the normal actions step aside and Undo keeps the row.
 
 The Today's Pending date-only display and the removal of Task Unsorted were approved on 15 December 2026 and are
-built in 2.36.0 — see the next section.
+built in 2.37.0 — see the next section.
 
-## Today's Pending shows today, no Unsorted, icons on the row (Windows 2.36.0, approved 15 December 2026)
+## Today's Pending shows today, no Unsorted, icons on the row (Windows 2.37.0, approved 15 December 2026)
 
 | SrNo. | Rule | Detail | Where |
 |---|---|---|---|

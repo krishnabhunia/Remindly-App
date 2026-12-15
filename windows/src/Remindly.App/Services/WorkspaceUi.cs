@@ -156,7 +156,7 @@ internal static class WorkspaceUi
     }
 
     /// <summary>
-    /// 2.36 (Round 6, option A as approved): the actions of an icon panel as round buttons that sit directly beside
+    /// 2.37 (Round 6, option A as approved): the actions of an icon panel as round buttons that sit directly beside
     /// a name — no ⋯ and no popup to open. The panel's items stay the one definition, so order, colours, names and
     /// availability are the same wherever the actions are shown. <paramref name="buttonId"/> names each button from
     /// its action's id.

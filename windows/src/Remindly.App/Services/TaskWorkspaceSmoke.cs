@@ -62,7 +62,7 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "inside list cannot create a list");
                 Check(Require<Button>(view, "crumb-lists").IsVisible, "Lists breadcrumb is visible");
                 Check(Require<Button>(view, "task-back").IsVisible, "Back is visible");
-                // 2.36: design A shows the list's actions as icons beside its name; B, C and D keep the ⋯ menu.
+                // 2.37: design A shows the list's actions as icons beside its name; B, C and D keep the ⋯ menu.
                 Check(Designs.ButtonsLeft(design.Code) ? Require<StackPanel>(view, "current-list-icons").IsVisible && Find<Button>(view, "current-list-menu") == null
                     : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are visible inside the list");
                 Check(Require<RadioButton>(view, "filter-active").IsChecked == true, "Active initially selected");
@@ -103,7 +103,7 @@ internal static class TaskWorkspaceSmoke
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Today's Pending when no list is chosen");
-                // 2.36: there is no Unsorted choice; the first entry is Today's Pending and the rest are the lists.
+                // 2.37: there is no Unsorted choice; the first entry is Today's Pending and the rest are the lists.
                 var destinations = Require<ComboBox>(view, "quick-task-list");
                 Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted")) && destinations.Items.Count >= 2,
                     "the destination box offers Today's Pending and the lists, with no Unsorted");
@@ -820,7 +820,7 @@ internal static class TaskWorkspaceSmoke
         { ListId = list.Id, Group = list.Name, DueAt = null, Url = null, AlertType = "OFF" };
         var done = state.NewItem(Tab.TASKS, "R6 Done task") with
         { ListId = list.Id, Group = list.Name, Done = true, DoneAt = now, AlertType = "OFF" };
-        // A task without a list, due two days ago: 2.36 shows it in Today's Pending, reading today's date.
+        // A task without a list, due two days ago: 2.37 shows it in Today's Pending, reading today's date.
         var loose = state.NewItem(Tab.TASKS, "R6 Task without a list") with
         { ListId = null, Group = null, DueAt = now - 2 * 86_400_000L, DueHasTime = true, AlertType = "OFF" };
         state.UpsertMany(new[] { task, undated, done, loose });
@@ -845,7 +845,7 @@ internal static class TaskWorkspaceSmoke
                     id + " has its coloured circle, name for accessibility and tooltip");
             }
         }
-        // 2.36: the same actions as round buttons on the row itself.
+        // 2.37: the same actions as round buttons on the row itself.
         void RowIcons(StackPanel row, params (string Id, string Tone)[] expected)
         {
             var buttons = row.Children.OfType<Button>().ToList();
@@ -890,7 +890,7 @@ internal static class TaskWorkspaceSmoke
             view.ShowTaskLists();
             Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
             await Idle();
-            // 2.36 (Round 6, option A as approved): no ⋯ on a list card — its actions are icons beside the name.
+            // 2.37 (Round 6, option A as approved): no ⋯ on a list card — its actions are icons beside the name.
             Icons(ItemsView.ListMenu(list, list.Id), ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
             var listRow = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
             RowIcons(listRow, ($"list-share-{list.Id}", "blue"), ($"list-copy-{list.Id}", "teal"), ($"list-pin-{list.Id}", "amber"), ($"list-delete-{list.Id}", "red"));
@@ -920,7 +920,7 @@ internal static class TaskWorkspaceSmoke
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"),
                 ("current-list-pin", "amber"), ("current-list-reset", "violet"), ("current-list-delete", "red"));
 
-            // Today's Pending: Share and Copy only. 2.36: it also shows the task that has no list, every card reads
+            // Today's Pending: Share and Copy only. 2.37: it also shows the task that has no list, every card reads
             // today's date without a time, and there is no Overdue group and no Move to today in it.
             long pendingId = TaskLists.Pending(state.Settings.TaskLists)!.Id;
             view.OpenTaskList(pendingId);

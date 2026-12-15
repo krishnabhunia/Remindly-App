@@ -36,7 +36,7 @@ public static class DesktopViews
         };
     }
 
-    /// <summary>The Day Board inside Today's Pending (2.36): every task is today's, so they all sit in the Today column.</summary>
+    /// <summary>The Day Board inside Today's Pending (2.37): every task is today's, so they all sit in the Today column.</summary>
     public static List<BoardColumn> BoardColumnsAsToday(IEnumerable<Item> active, long now, TimeZoneInfo? zone = null)
     {
         var all = ItemRules.GroupByDay(active, false, now, zone).SelectMany(g => g.Items).ToList();

@@ -4482,3 +4482,17 @@ Review round 1 (PR #46, Codex P2): `ProfileHub.Launch("default")` left out `--pr
 | 4 | Android | Active Google ID removable after an automatic switch (decision 6) |
 
 Open decisions 1–8 are listed in the design (section 8).
+
+## Approved request — Windows: Update or downgrade as one list with tags (12–13 December 2026, design UD2 revision 4 option B, issue #58)
+
+Krishna (12-Dec-2026), after 2.31.0 put updating and downgrading in one window with the current version on top and two folding parts: "this is something I don't want … Combined List with tags: New Release, Current Release, Old Release … you have made as Separate collapsible". His notes on the redesign: "One list, newest first: new versions on top, the current version in its place, old versions below … Tag - { New, Current and Old }, { Release, Beta } … highlight light yellow color for current … What's changed can be common button at the left corner bottom."
+Design: revision 4 on the canvas https://claude.ai/artifact/6PqGAdgdKQtZB3mgzZH1ye. Status: **option B chosen 12-Dec-2026 ("I like option B": one list, tags only, no section labels); build trigger 13-Dec-2026 "Build now for all repos". Version: automatic from the PR title (feature → 2.36.0; 2.33.0 to 2.35.0 went to other pull requests, merged first).**
+
+| SrNo. | Platform | What |
+|---|---|---|
+| 1 | Windows | One list, newest first: new versions, the current version in its place (light yellow), old versions; no headings, nothing folds |
+| 2 | Windows | Two tags on every line: New / Current / Old, then Release / Beta |
+| 3 | Windows | "What's changed" is one button at the bottom left for the selected line; the current version's line can be selected for its notes (the main button is then off and reads "Current version") |
+| 4 | Android | Not part of this request: the Android app keeps its own updater, which has no list of versions |
+
+Not verified by eye: the app's smoke test does not open this window.
