@@ -96,15 +96,17 @@ public class SettingsFindTests
         Assert.Equal(SettingsSearch.Catalogue.Length, SettingsSearch.Catalogue.Select(e => e.Id).Distinct().Count());
         foreach (var entry in SettingsSearch.Catalogue)
         {
-            Assert.True(SettingsTabs.IsPage(entry.Tab) || SettingsTabs.All.Any(t => t.Code == entry.Tab), entry.Id);
+            Assert.True(SettingsSearch.IsOwnPage(entry.Tab) || SettingsTabs.For(Designs.Fluent).Any(t => t.Code == entry.Tab), entry.Id);
             Assert.False(string.IsNullOrWhiteSpace(entry.Name));
             Assert.False(string.IsNullOrWhiteSpace(entry.Related));
             // Its own name always finds it.
             Assert.Contains(entry.Id, Ids(entry.Name.Replace(":", " ").Replace("&", " ")));
         }
-        // Every tab has at least one setting.
-        Assert.All(SettingsTabs.All, t => Assert.Contains(SettingsSearch.Catalogue, e => e.Tab == t.Code));
-        Assert.Equal(SettingsTabs.General, SettingsTabs.Normalize("nonsense"));
-        Assert.Equal(SettingsTabs.Alerts, SettingsTabs.Normalize("alerts"));
+        // Every tab of design A has at least one setting, and the two own pages are found too.
+        Assert.All(SettingsTabs.For(Designs.Fluent), t => Assert.Contains(SettingsSearch.Catalogue, e => e.Tab == t.Code));
+        Assert.Equal(2, SettingsSearch.Catalogue.Count(e => SettingsSearch.IsOwnPage(e.Tab)));
+        // Profiles sits where 2.39 put it: on Account & sync.
+        Assert.Equal(SettingsTabs.Account, SettingsSearch.Entry("profiles")!.Tab);
+        Assert.Equal("About — its own page in the menu", SettingsSearch.Where(SettingsSearch.Entry("about")!));
     }
 }

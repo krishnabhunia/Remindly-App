@@ -2,34 +2,6 @@ using System.Text;
 
 namespace Remindly.Core;
 
-/// <summary>The tabs of Settings in design A (round 3, step 6).</summary>
-public static class SettingsTabs
-{
-    public const string General = "GENERAL", Appearance = "APPEARANCE", Tasks = "TASKS", Alerts = "ALERTS", Account = "ACCOUNT";
-    /// <summary>Not tabs: the two pages that left Settings in step 5. A search still finds them.</summary>
-    public const string BinPage = "BIN", AboutPage = "ABOUT";
-
-    public static readonly (string Code, string Label)[] All =
-    {
-        (General, "General"), (Appearance, "Appearance"), (Tasks, "Tasks & lists"), (Alerts, "Alerts"), (Account, "Account & sync"),
-    };
-
-    public static string Normalize(string? tab)
-    {
-        var code = (tab ?? "").Trim().ToUpperInvariant();
-        return All.Any(t => t.Code == code) ? code : General;
-    }
-
-    public static string Label(string? tab) => tab switch
-    {
-        BinPage => "Bin",
-        AboutPage => "About",
-        _ => All.First(t => t.Code == Normalize(tab)).Label,
-    };
-
-    public static bool IsPage(string? tab) => tab is BinPage or AboutPage;
-}
-
 /// <summary>
 /// One thing a Settings search can find. <paramref name="Related"/> holds the related words: what a person may
 /// type for it without using its name ("dark" for Design, "trash" for Bin).
@@ -40,7 +12,7 @@ public sealed record SettingEntry(string Id, string Tab, string Section, string 
 public sealed record SettingHit(SettingEntry Entry, string Why);
 
 /// <summary>
-/// Round 3, step 6 (approved 12 Dec 2026): search in Settings. A word finds a setting by its name, its
+/// Round 3, step 6 (approved 12 Dec 2026): search in Settings (design A). The tabs are <see cref="SettingsTabs"/> of 2.39. A word finds a setting by its name, its
 /// description, its section or a related word. Words can be joined with AND, OR and NOT; a "-" before a word
 /// means NOT; words side by side mean AND. Pure rules; the Windows Settings page (design A) shows the results.
 /// </summary>
@@ -50,14 +22,11 @@ public static class SettingsSearch
     public const string Help = "Finds a setting by its name or a related word (“theme” finds Design, “trash” finds the Bin). " +
         "Join words with AND, OR, NOT — for example: ring OR snooze · popup NOT startup.";
 
-    /// <summary>Every setting of the Windows app in design A, in the order of the tabs, then the two own pages.</summary>
+    /// <summary>Every setting of the Windows app in design A, in the order of the tabs (2.39), then the two own pages.</summary>
     public static readonly SettingEntry[] Catalogue =
     {
         new("tray", SettingsTabs.General, "General", "Keep running in the notification area when the window is closed",
             "Reminders keep working after you close the window", "tray minimize minimise background close exit quit hide"),
-        new("profiles", SettingsTabs.General, "Profiles", "Profiles",
-            "One window per Google ID: Start with Windows, rename, colour, desktop shortcut, remove",
-            "startup boot autostart launch login user switch work personal shortcut rename"),
         new("phone", SettingsTabs.General, "Follows your phone", "Settings that follow your phone",
             "Time format, ring time, snooze length, sort and card details, read from the Android app",
             "clock 12-hour 24-hour am pm android snooze ring sound delay later badges mobile"),
@@ -103,22 +72,28 @@ public static class SettingsSearch
             "Keeps this PC and your phone the same", "phone android online firestore cloud live sync"),
         new("browser", SettingsTabs.Account, "Account & sync", "Sign-in browser",
             "The browser Google sign-in opens in", "chrome edge brave firefox default browser"),
+        new("profiles", SettingsTabs.Account, "Profiles", "Profiles",
+            "One window per Google ID: Start with Windows, rename, colour, desktop shortcut, remove",
+            "startup boot autostart launch login user switch work personal shortcut rename"),
         new("backup", SettingsTabs.Account, "Backup and your phone", "Backup: import and export",
             "Save everything in one file, or bring in a backup from this PC or the phone",
             "export import restore load save file json data folder set-aside"),
 
-        new("bin", SettingsTabs.BinPage, "Own page in the menu", "Bin",
+        new("bin", SettingsTabs.Bin, "Own page in the menu", "Bin",
             "Deleted lists and tasks, kept 30 days", "trash delete deleted restore recycle recover remove"),
-        new("about", SettingsTabs.AboutPage, "Own page in the menu", "About and updates",
+        new("about", SettingsTabs.About, "Own page in the menu", "About and updates",
             "Version, check for updates, update or downgrade, release notes",
             "version update upgrade downgrade release notes beta info github log"),
     };
 
+    /// <summary>The Bin and About: pages of their own in design A's menu, not tabs of Settings.</summary>
+    public static bool IsOwnPage(string? tab) => tab is SettingsTabs.Bin or SettingsTabs.About;
+
     public static SettingEntry? Entry(string id) => Catalogue.FirstOrDefault(e => e.Id == id);
 
     /// <summary>"Settings → Appearance → Look", or "Bin — its own page in the menu".</summary>
-    public static string Where(SettingEntry entry) => SettingsTabs.IsPage(entry.Tab)
-        ? SettingsTabs.Label(entry.Tab) + " — its own page in the menu"
+    public static string Where(SettingEntry entry) => IsOwnPage(entry.Tab)
+        ? (entry.Tab == SettingsTabs.Bin ? "Bin" : "About") + " — its own page in the menu"
         : $"Settings → {SettingsTabs.Label(entry.Tab)} → {entry.Section}";
 
     /// <summary>Lower-case words separated by single spaces, with a space at both ends, so " word" finds a word's start.</summary>

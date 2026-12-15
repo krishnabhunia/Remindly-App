@@ -4,15 +4,14 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.39.0 — Settings in tabs with a search, text styles, buttons side (15-Dec-2026)
+## 2.40.0 — Search in Settings, text styles, buttons side, default sort (15-Dec-2026)
 
 Round 3, step 6, approved 12 December 2026. Design A (Fluent), Windows only. Every choice here is kept on this PC;
-nothing is sent to the phone, and your tasks are not changed. Designs B, C and D keep their one-page Settings.
+nothing is sent to the phone, and your tasks are not changed. It sits on the Settings tabs of 2.39.0. Designs B, C
+and D keep their Settings as 2.39.0 made it.
 
 ### Added
-- **Settings in five tabs:** General · Appearance · Tasks & lists · Alerts · Account & sync. Settings opens on the tab
-  you last used. The Bin and About stay their own pages in the menu.
-- **Search in Settings.** Type a word to find a setting by its name or by a related word: "theme" finds Design,
+- **Search in Settings**, above the tabs. Type a word to find a setting by its name or by a related word: "theme" finds Design,
   "trash" finds the Bin, "snooze" finds Follows your phone. Join words with **AND**, **OR** and **NOT** (a "-" before
   a word also means NOT; words side by side mean AND): `font AND size`, `ring OR snooze`, `popup NOT startup`. Each
   result says where the setting is and why it was found. Click a result: its tab opens with the setting in view and
@@ -36,13 +35,35 @@ nothing is sent to the phone, and your tasks are not changed. Designs B, C and D
 - **Show the day a task was added** (Tasks & lists). Off hides the "Added …" line on task cards.
 
 ### Changed
-- Design A: Follows your phone and Profiles are on the General tab; Sharing a list is on Tasks & lists; Reminder
-  popups are on Alerts; Backup is on Account & sync. No setting was removed.
+- Design A: the Appearance tab's first card is now called Look, and the Tasks & lists tab starts with Task lists and
+  Sort and filter, above Sharing a list. No setting was removed or moved to another tab.
 
 ### Not in this version
 - The same for designs B, C and D and for Android (round 3, step 7).
 - A colour chosen for Buttons is used on plain buttons only; filled buttons (New task, Save) keep white words so
   they stay readable. Icons are not text and keep their size.
+
+## 2.39.0 — Settings in tabs (15-Dec-2026)
+
+Approved 15 December 2026 (option A: tabs on top). Windows only; no setting changes its meaning and nothing new
+syncs to the phone.
+
+### Changed
+- **Settings is in tabs.** The one long page is now five tabs across the top. Only the open tab's settings are shown,
+  so each one is a short page. The "Settings" title and the tabs stay in place while a tab scrolls.
+  - **General**: General, Follows your phone.
+  - **Appearance**: the four designs, Action icons.
+  - **Tasks & lists**: Sharing a list, with Task lists.
+  - **Alerts**: Reminder popups (Popup layout, At Windows startup).
+  - **Account & sync**: Account & Sync, Profiles, Backup and your phone.
+- **Settings opens on the tab you used last**, also after Remindly is closed and opened again. The first time it
+  opens on General. This is remembered on this PC only.
+- **Designs B, C and D have two more tabs**, **Bin** and **About & updates**, because those designs keep both inside
+  Settings. In design A they are pages in the menu (since 2.37.0), so design A has the five tabs.
+- "Manage profiles…" and the sign-in buttons open the Account & sync tab. In designs B, C and D the
+  "Update to vx.y.z" button opens the About & updates tab.
+
+All four designs. Searching inside Settings is not part of this version.
 
 ## 2.38.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
 

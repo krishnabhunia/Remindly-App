@@ -83,7 +83,7 @@ a page is rebuilt when the design changes.
 | 11 | Details pane | Removed; Learn uses the same rows as Tasks | `ItemsView.Refresh` |
 
 Built since: search with Sort and Filter (step 4, 2.34.0), the new navigation with Bin and About pages (step 5,
-2.37.0), Settings tabs, text styles and the Buttons side choice (step 6, 2.39.0). Still to come from round 3: B, C, D
+2.37.0), Settings search, text styles and the Buttons side choice (step 6, 2.40.0; the tabs themselves came in 2.39.0). Still to come from round 3: B, C, D
 and Android (step 7).
 
 ## Search lists and tasks, Sort and Filter (Windows 2.34.0, design A, approved 12 December 2026)
@@ -102,10 +102,10 @@ Tasks only — `Finding`). B, C and D keep the earlier search and the A–Z / Re
 | 7 | Sort tasks | Due date (day groups), Day added (newest first), Priority (Urgent first), Name: the last three are one flat group. With no choice it is the phone's order (shown as its own line when the phone does not sort by date) | `TaskFind.GroupTasks`, `TaskSortChoices` |
 | 8 | Filter lists | All / Normal / Recursive | `TaskFind.ListMatches` |
 | 9 | Filter tasks | Priority: any / with a priority. Due date: any / has one / has none. Both must hold | `TaskFind.TaskMatches` |
-| 10 | Lifetime | Sort and Filter choices are kept for the session (all pages and designs) and start again with the app. Until a sort is picked, the page uses Settings → Tasks & lists → Default sort (2.39.0, step 6) | `ItemsView.ResetSortAndFilter`, `TaskFind.EffectiveListSort`, `TaskFind.ChosenTaskSort` |
+| 10 | Lifetime | Sort and Filter choices are kept for the session (all pages and designs) and start again with the app. Until a sort is picked, the page uses Settings → Tasks & lists → Default sort (2.40.0, step 6) | `ItemsView.ResetSortAndFilter`, `TaskFind.EffectiveListSort`, `TaskFind.ChosenTaskSort` |
 
-Built since: the new navigation with Bin and About pages (step 5, 2.37.0), Settings tabs, text styles, the Buttons
-side choice and the default sort (step 6, 2.39.0). Still to come from round 3: B, C, D and Android (step 7).
+Built since: the new navigation with Bin and About pages (step 5, 2.37.0), Settings search, text styles, the Buttons
+side choice and the default sort (step 6, 2.40.0). Still to come from round 3: B, C, D and Android (step 7).
 
 ## Colourful action icons (Windows 2.35.0, Round 6, approved 14 December 2026)
 
@@ -166,20 +166,20 @@ were moved to Unsorted), so its row reads "List · no tasks" and Restore brings 
 
 Android has no Today's Pending list of its own: on the phone a task without a list looks as it did before.
 
-## Settings in tabs with a search, text styles, buttons side (Windows 2.39.0, design A, approved 12 December 2026)
+## Search in Settings, text styles, buttons side, default sort (Windows 2.40.0, design A, approved 12 December 2026)
 
-Round 3, step 6. `Designs.TextStyles` is true for design A only; B, C and D keep one Settings page and their own type
-until step 7. Every choice below is in `AppSettings`, kept on this PC, never published to the phone, and kept by a
+Round 3, step 6, on the Settings tabs of 2.39.0 (`SettingsTabs`, all four designs). `Designs.TextStyles` is true for
+design A only; B, C and D keep their Settings and their own type until step 7. Every choice below is in `AppSettings`, kept on this PC, never published to the phone, and kept by a
 backup import and a cloud merge.
 
 | SrNo. | Point | Rule | Code |
 |---|---|---|---|
-| 1 | Tabs | General · Appearance · Tasks & lists · Alerts · Account & sync. The open tab is kept while Remindly runs | `SettingsTabs`, `SettingsView.ShowTab` |
+| 1 | Tabs | The tabs of 2.39.0, unchanged: General · Appearance · Tasks & lists · Alerts · Account & sync, opening on the tab used last. Step 6 adds cards to Appearance (Look, Text) and Tasks & lists (Task lists, Sort and filter) | `SettingsTabs`, `SettingsView.ShowTab` |
 | 2 | Search: what is looked at | A setting's name, description, section and tab ("its own words"), then its related words | `SettingsSearch.Catalogue`, `SettingsSearch.Explain` |
 | 3 | Search: how a word matches | The start of a word, any letter case. "start" finds "startup"; "tartup" finds nothing | `SettingsSearch.Words` |
 | 4 | Search: joining words | Side by side or AND: all must match. OR: either side. NOT word, or -word: must not match. A query with no word to look for finds nothing | `SettingsSearch.Parse` |
 | 5 | Search: results | Own-word results first, then related-word results; inside each, the order of the tabs. Each says where it is and why ("In its name" / "Related word: …") | `SettingsSearch.Find` |
-| 6 | Search: opening a result | Its tab opens, the search is cleared, the setting is brought into view with a soft accent ground. Bin and About open their pages | `SettingsView.Open`, `SettingsView.Mark` |
+| 6 | Search: opening a result | Its tab opens, the search is cleared, the setting is brought into view with a soft accent ground. Bin and About open their pages. The search sits above the tabs and stays in place; opening a tab ends a search | `SettingsView.Open`, `SettingsView.Mark` |
 | 7 | Buttons side | Left (default) or Right. Right moves rows of buttons, the message strip, the quick-add row, list icons and task action icons to the right edge; the round-3 layout itself is unchanged | `ButtonSides`, `WorkspaceUi.Side` |
 | 8 | Text size for the whole app | 85 / 100 / 115 / 130 / 150%. Multiplies every text size, styled or not | `TextStyleRules.Scales`, `TextStyleRules.Factor` |
 | 9 | Text styles: parts | Ten parts. Only changed parts are stored; an empty field keeps what the design draws | `TextStyleRules.Parts`, `TextStyle` |
