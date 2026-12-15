@@ -76,13 +76,7 @@ public class VersionWindowsTests
         Assert.StartsWith("Downgrade Remindly from v2.24.0 to v2.22.0?", VersionWindows.Question("2.24.0", R("2.22.0"), true));
         Assert.Equal("Remindly · Update or downgrade", VersionWindows.Title);
         Assert.Equal("Update or downgrade Remindly", VersionWindows.Heading);
-        Assert.Equal("Current version", VersionWindows.CurrentBadge);
-        Assert.Equal("v2.23.0  ·  Release", VersionWindows.Current("2.23.0"));
-        Assert.Equal("v2.24.0-beta007  ·  Beta", VersionWindows.Current("2.24.0-beta007"));
-        Assert.Equal("Newer versions · update", VersionWindows.Section(false));
-        Assert.Equal("Older versions · downgrade", VersionWindows.Section(true));
-        Assert.Equal("1 version", VersionWindows.SectionCount(1));
-        Assert.Equal("5 versions", VersionWindows.SectionCount(5));
+        Assert.Equal("Newest first. The tag on each line says new, current or old.", VersionWindows.Lead);
         Assert.Equal("Update to v2.24.0", VersionWindows.Action(R("2.24.0"), false));
         Assert.Equal("Downgrade to v2.22.0", VersionWindows.Action(R("2.22.0"), true));
         Assert.Equal("Choose a version", VersionWindows.Action(null, false));
@@ -90,8 +84,44 @@ public class VersionWindowsTests
         Assert.Equal("There is no newer beta version.", VersionWindows.Empty(false, 2));
         Assert.Equal("There is no older release to go back to.", VersionWindows.Empty(true, 1));
         Assert.Equal("There is no older beta version to go back to.", VersionWindows.Empty(true, 2));
-        Assert.Equal("v2.24.0  ·  Release  ·  Latest", VersionWindows.Line(R("2.24.0"), true));
+        Assert.Equal("New · v2.24.0 · Release · Latest", VersionWindows.Line(R("2.24.0"), older: false, latest: true));
+        Assert.Equal("New · v2.24.0-beta007 · Beta", VersionWindows.Line(R("2.24.0-beta007"), older: false, latest: false));
+        Assert.Equal("Old · v2.22.0 · Release", VersionWindows.Line(R("2.22.0"), older: true, latest: false));
+        Assert.Equal("Current · v2.23.0 · Release", VersionWindows.CurrentLine("2.23.0"));
+        Assert.Equal("Current · v2.24.0-beta007 · Beta", VersionWindows.CurrentLine("2.24.0-beta007"));
         Assert.Equal("Remindly · Downgrade", VersionWindows.QuestionTitle(true));
+    }
+
+    [Fact]
+    public void One_list_with_two_tags_on_every_line()
+    {
+        // Krishna, 12 Dec 2026 (design UD2 revision 4, option B): one list, newest first, tags New / Current / Old
+        // and Release / Beta. Keep these words exactly.
+        Assert.Equal(["New", "Current", "Old"], new[] { VersionWindows.NewTag, VersionWindows.CurrentTag, VersionWindows.OldTag });
+        Assert.Equal("New", VersionWindows.Tag(older: false));
+        Assert.Equal("Old", VersionWindows.Tag(older: true));
+        Assert.Equal("Release", VersionWindows.ChannelTag(beta: false));
+        Assert.Equal("Beta", VersionWindows.ChannelTag(beta: true));
+
+        // The window builds its list in exactly this order: newer, the current version, older.
+        var newer = VersionWindows.Side(Feed, "2.23.0", older: false);
+        var older = VersionWindows.Side(Feed, "2.23.0", older: true);
+        var list = newer.Select(r => r.DisplayVersion).Append("2.23.0").Concat(older.Select(r => r.DisplayVersion)).ToArray();
+        Assert.Equal(["2.24.0", "2.24.0-beta007", "2.24.0-beta006", "2.23.0", "2.23.0-beta009", "2.22.0", "2.22.0-beta013", "2.22.0-beta012", "2.21.0"], list);
+        // The current version is never one of the choices; it gets its own line.
+        Assert.DoesNotContain(newer.Concat(older), r => r.DisplayVersion == "2.23.0");
+    }
+
+    [Fact]
+    public void The_current_line_can_be_selected_for_its_notes_but_the_main_button_is_off()
+    {
+        Assert.Equal("Current version", VersionWindows.Action(null, older: false, currentSelected: true));
+        Assert.StartsWith("This is the version you have now.", VersionWindows.Status(null, false, 3, 5, currentSelected: true));
+        // With nothing newer no version is chosen for the user; the window then selects the current version's line.
+        Assert.Null(VersionWindows.Preselect([], VersionWindows.Side(Feed, "2.24.0", older: true)));
+        // Its notes: its own release page when the feed lists it, else the page of its tag.
+        Assert.Equal(UpdateLogic.RepoUrl + "/releases/tag/v2.23.0", VersionWindows.CurrentPage(Feed, "2.23.0"));
+        Assert.Equal(UpdateLogic.RepoUrl + "/releases/tag/v9.9.9", VersionWindows.CurrentPage(Feed, "9.9.9"));
     }
 
     [Fact]
@@ -108,7 +138,6 @@ public class VersionWindowsTests
     public void Whats_changed_opens_the_release_page_on_GitHub()
     {
         Assert.Equal("What's changed", VersionWindows.ChangedLink);
-        Assert.Equal("What's in this version", VersionWindows.CurrentLink);
         // The feed's own link is used when it is a release page on github.com; anything else gives the page of the tag.
         Assert.Equal(UpdateLogic.RepoUrl + "/releases/tag/v2.24.0", VersionWindows.Page(R("2.24.0")));
         var own = R("2.24.0") with { HtmlUrl = "https://github.com/krishnabhunia/Remindly-App/releases/tag/v2.24.0" };

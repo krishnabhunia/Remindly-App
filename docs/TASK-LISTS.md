@@ -4,7 +4,7 @@ Approved by Krishna on 8 October 2026 after reviewing the interactive HTML desig
 
 Tasks opens on a list overview. Create a named list, choose its icon and optional pin, then add tasks inside it. Cards show active/done counts and progress. Lists can be searched and sorted by recent activity or name. List detail keeps the existing task editor, reminders, priority, notes, search and Active/Done views.
 
-Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list on the phone keeps its tasks, reminders and completion status in Unsorted; on Windows 2.36.0 and later the list and its tasks go to the Bin together (see the last section). Task and Buy list records are separate even if they share a name.
+Existing Task groups, including empty configured groups, become lists. Ungrouped tasks appear in Unsorted. Unsorted permits editing existing tasks but has no new-task composer. New tasks and duplicates require a live list when lists-first is enabled. Deleting a list on the phone keeps its tasks, reminders and completion status in Unsorted; on Windows 2.37.0 and later the list and its tasks go to the Bin together (see the last section). Task and Buy list records are separate even if they share a name.
 
 Global Settings → Lists → Lists before tasks defaults to On. Tasks settings → Tasks opening view offers Inherit / On / Off. Off retains the classic Tasks view without removing list data. No release/version bump is included.
 
@@ -130,7 +130,7 @@ PC preference. While Moving to Done counts down, the normal actions step aside a
 The new Today's Pending date-only display and removal of Task Unsorted are **design proposals only**. They are
 excluded from this implementation until separately approved. Android and Buy lists are outside Round 6.
 
-## New menu, Bin and About pages; deleted lists go to the Bin (Windows 2.36.0, design A, approved 12 December 2026)
+## New menu, Bin and About pages; deleted lists go to the Bin (Windows 2.37.0, design A, approved 12 December 2026)
 
 Round 3, step 5. `Designs.OwnPages` is true for design A only; B, C and D keep Updates, Bin and About in Settings.
 
@@ -148,6 +148,6 @@ Round 3, step 5. `Designs.OwnPages` is true for design A only; B, C and D keep U
 | 10 | Today's Pending | Cannot be deleted, so it never appears in the Bin |
 | 11 | About | Version, update controls (`UpdatesPanel`, shared with Settings → Updates of B, C and D), release notes, app info, GitHub page, log file |
 
-A list deleted on the phone, or deleted on this PC before 2.36.0, has no tasks with its `DeletedAt` (they
+A list deleted on the phone, or deleted on this PC before 2.37.0, has no tasks with its `DeletedAt` (they
 were moved to Unsorted), so its row reads "List · no tasks" and Restore brings back the empty list.
 

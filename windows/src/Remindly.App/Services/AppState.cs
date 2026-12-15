@@ -174,7 +174,7 @@ public sealed class AppState
         Commit();
     }
 
-    // ───────────────────────── Bin (2.36: its own page in design A; deleted task lists go here too) ─────────────────────────
+    // ───────────────────────── Bin (2.37: its own page in design A; deleted task lists go here too) ─────────────────────────
 
     /// <summary>Deleted task lists still in the Bin, newest first.</summary>
     public List<TaskList> BinLists => TaskBin.DeletedLists(Data.Settings.TaskLists, Data.Settings.BinHiddenTaskListIds, Now);
