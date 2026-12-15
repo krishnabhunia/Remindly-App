@@ -308,6 +308,11 @@ public sealed record AppSettings
     /// This PC's appearance choice; preserved on import and never published to Android's settings.
     /// </summary>
     public string ActionIcons { get; init; } = ActionIconModes.Default;
+    /// <summary>
+    /// The Settings tab used last (<see cref="SettingsTabs"/>, 2.39), so Settings opens there again. Empty: General.
+    /// Kept on this PC only: preserved on import and never published to Android's settings.
+    /// </summary>
+    public string SettingsTab { get; init; } = "";
     // Reminders already due when Windows starts (2.29, approved design SP1). Kept on this PC only.
     public bool StartupPopups { get; init; } = true;
     public string StartupPopupMode { get; init; } = StartupAlerts.DefaultMode;
