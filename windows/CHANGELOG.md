@@ -4,6 +4,28 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.39.0 — Settings in tabs (15-Dec-2026)
+
+Approved 15 December 2026 (option A: tabs on top). Windows only; no setting changes its meaning and nothing new
+syncs to the phone.
+
+### Changed
+- **Settings is in tabs.** The one long page is now five tabs across the top. Only the open tab's settings are shown,
+  so each one is a short page. The "Settings" title and the tabs stay in place while a tab scrolls.
+  - **General**: General, Follows your phone.
+  - **Appearance**: the four designs, Action icons.
+  - **Tasks & lists**: Sharing a list, with Task lists.
+  - **Alerts**: Reminder popups (Popup layout, At Windows startup).
+  - **Account & sync**: Account & Sync, Profiles, Backup and your phone.
+- **Settings opens on the tab you used last**, also after Remindly is closed and opened again. The first time it
+  opens on General. This is remembered on this PC only.
+- **Designs B, C and D have two more tabs**, **Bin** and **About & updates**, because those designs keep both inside
+  Settings. In design A they are pages in the menu (since 2.37.0), so design A has the five tabs.
+- "Manage profiles…" and the sign-in buttons open the Account & sync tab. In designs B, C and D the
+  "Update to vx.y.z" button opens the About & updates tab.
+
+All four designs. Searching inside Settings is not part of this version.
+
 ## 2.38.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
 
 Approved 15 December 2026. Windows only; your tasks, their due dates, reminders and the phone are not changed.

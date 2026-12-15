@@ -199,6 +199,7 @@ internal static class TaskWorkspaceSmoke
             await SearchSortFilter(main, check, list, item);
             await RoundSixActionIcons(main, check, capture);
             await NavigationBinAbout(main, check, capture);
+            await SettingsInTabs(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -334,6 +335,7 @@ internal static class TaskWorkspaceSmoke
         state.UpdateSettings(s => s with { Phone = s.Phone with { ShowLearn = true } });
         main.Go(main.SettingsTab);
         await Idle();
+        await OpenSettingsTab(main, SettingsTabs.General);
         check(Require<StackPanel>(main, "settings-phone").IsVisible, "Settings: Follows your phone section is shown");
         check(Require<TextBlock>(main, "settings-phone-source").Text.Contains("phone's defaults"), "Settings: says where the values come from");
         main.Go(main.TasksTab);
@@ -407,8 +409,13 @@ internal static class TaskWorkspaceSmoke
             {
                 main.Go(main.BinTab);
                 await Idle();
-                check(ReferenceEquals(main.SelectedTab, main.SettingsTab) && Shown("bin-actions") && Shown("updates-check"),
-                    p + "Bin, Updates and About stay inside Settings");
+                bool binTab = ReferenceEquals(main.SelectedTab, main.SettingsTab) && Shown("bin-actions") && !Shown("updates-check");
+                main.Go(main.AboutTab);
+                await Idle();
+                check(binTab && ReferenceEquals(main.SelectedTab, main.SettingsTab) && Shown("updates-check") && !Shown("bin-actions"),
+                    p + "Bin, Updates and About stay inside Settings, on its Bin tab and its About & updates tab");
+                main.Go(main.BinTab);
+                await Idle();
                 var kept = MakeList("R5 Kept " + design.Letter, "R5 kept task");
                 TaskListEditor.Remove(kept);
                 await Idle();
@@ -440,6 +447,7 @@ internal static class TaskWorkspaceSmoke
             // Settings keeps its own sections only.
             Click(Require<Button>(main, "nav-settings"));
             await Idle();
+            await OpenSettingsTab(main, SettingsTabs.General);
             check(ReferenceEquals(main.SelectedTab, main.SettingsTab) && !Shown("bin-actions") && !Shown("updates-check") && Shown("settings-phone"),
                 p + "Settings no longer holds Updates, Bin or About");
 
@@ -977,7 +985,8 @@ internal static class TaskWorkspaceSmoke
         check(main.Page.Content is ItemsView learn && Require<Button>(learn, "share-current-list").IsVisible, "Share: Learn has the Share ▾ button");
         main.Go(main.SettingsTab);
         await Idle();
-        check(Require<CheckBox>(main, "settings-task-share-status").IsChecked == true && Require<CheckBox>(main, "settings-task-share-heading").IsChecked == false
+        await OpenSettingsTab(main, SettingsTabs.Tasks);
+        check(Require<CheckBox>(main, "settings-task-share-status").IsVisible && Require<CheckBox>(main, "settings-task-share-status").IsChecked == true && Require<CheckBox>(main, "settings-task-share-heading").IsChecked == false
             && Require<CheckBox>(main, "settings-task-share-numbers").IsChecked == false, "Share: Settings → Sharing a list has the three Task lists switches");
         main.Go(main.TasksTab);
         await Idle();
@@ -1066,6 +1075,7 @@ internal static class TaskWorkspaceSmoke
             main.ChooseDesign(Designs.Fluent);
             main.Go(main.SettingsTab);
             await Idle();
+            await OpenSettingsTab(main, SettingsTabs.Appearance);
             Check(Require<RadioButton>(main, "settings-action-icons-always").IsChecked == true
                 && Require<RadioButton>(main, "settings-action-icons-on_hover").IsVisible,
                 "Appearance offers Always shown by default and When you point at a row");
@@ -1198,6 +1208,7 @@ internal static class TaskWorkspaceSmoke
 
             main.Go(main.SettingsTab);
             await Idle();
+            await OpenSettingsTab(main, SettingsTabs.Appearance);
             Require<RadioButton>(main, "settings-action-icons-on_hover").IsChecked = true;
             Check(state.Settings.ActionIcons == ActionIconModes.OnHover, "the row-hover choice is saved from Appearance");
             main.Go(main.TasksTab);
@@ -1274,6 +1285,114 @@ internal static class TaskWorkspaceSmoke
             await Idle();
         }
         return condition();
+    }
+
+    /// <summary>Opens a tab of the Settings page by choosing its button, as a click does (2.39).</summary>
+    private static async Task OpenSettingsTab(MainWindow main, string code)
+    {
+        Require<RadioButton>(main, "settings-tab-" + code.ToLowerInvariant()).IsChecked = true;
+        await Idle();
+    }
+
+    /// <summary>
+    /// 2.39 (option A): Settings in tabs on top — five in design A, seven in B, C and D, which keep the Bin and About
+    /// inside Settings. Only the open tab's sections show, the title and tabs stay while the tab scrolls, and Settings
+    /// opens on the tab used last.
+    /// </summary>
+    private static async Task SettingsInTabs(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        var state = AppState.Current;
+        string oldTab = state.Settings.SettingsTab;
+        bool Shown(string id) => Find<FrameworkElement>(main, id) is { IsVisible: true };
+        SettingsView Page() => (SettingsView)main.Page.Content;
+        string[] Labels() => Require<WrapPanel>(main, "settings-tabs").Children.OfType<RadioButton>().Select(b => (string)b.Content).ToArray();
+        int OpenPanels() => Descendants(Page()).OfType<StackPanel>().Count(x => AutomationProperties.GetAutomationId(x).StartsWith("settings-panel-") && x.IsVisible);
+        bool Open(string code) => Page().CurrentTab == code && OpenPanels() == 1 && Shown("settings-panel-" + code.ToLowerInvariant())
+            && Require<RadioButton>(main, "settings-tab-" + code.ToLowerInvariant()).IsChecked == true;
+        try
+        {
+            foreach (var design in Designs.All)
+            {
+                bool own = Designs.OwnPages(design.Code);
+                string p = "Tabs " + design.Letter + ": ";
+                ItemsView.CommandView = ItemsView.AllView;
+                main.ChooseDesign(design.Code);
+                main.Go(main.SettingsTab);
+                await Idle();
+                check(Labels().SequenceEqual(SettingsTabs.For(design.Code).Select(t => t.Label)) && Labels().Length == (own ? 5 : 7)
+                        && Labels().Take(5).SequenceEqual(new[] { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" }),
+                    p + (own ? "Settings has five tabs: General, Appearance, Tasks & lists, Alerts, Account & sync"
+                             : "Settings has the five tabs and then Bin and About & updates"));
+                var tabs = Require<WrapPanel>(main, "settings-tabs");
+                check(tabs.IsVisible && !Ancestors(tabs).TakeWhile(x => !ReferenceEquals(x, Page())).OfType<ScrollViewer>().Any()
+                        && Ancestors(Require<StackPanel>(main, "settings-panel-general")).TakeWhile(x => !ReferenceEquals(x, Page())).OfType<ScrollViewer>().Any(),
+                    p + "the title and the tabs stay in place; only the open tab scrolls");
+
+                await OpenSettingsTab(main, SettingsTabs.General);
+                check(Open(SettingsTabs.General) && Shown("settings-phone") && !Shown("settings-task-share") && !Shown("settings-popup-layout") && !Shown("settings-profiles"),
+                    p + "General shows General and Follows your phone, and nothing of the other tabs");
+                await OpenSettingsTab(main, SettingsTabs.Appearance);
+                check(Open(SettingsTabs.Appearance) && Shown("settings-action-icons") == own && !Shown("settings-phone"), p + "Appearance shows the designs only");
+                await OpenSettingsTab(main, SettingsTabs.Tasks);
+                check(Open(SettingsTabs.Tasks) && Shown("settings-task-share") && Shown("settings-task-share-status") && !Shown("settings-phone"),
+                    p + "Tasks & lists shows Sharing a list");
+                await OpenSettingsTab(main, SettingsTabs.Alerts);
+                check(Open(SettingsTabs.Alerts) && Shown("settings-popup-layout") && Shown("settings-startup-popups") && !Shown("settings-task-share"),
+                    p + "Alerts shows Reminder popups");
+                await OpenSettingsTab(main, SettingsTabs.Account);
+                check(Open(SettingsTabs.Account) && Shown("settings-profiles") && !Shown("settings-popup-layout"), p + "Account & sync shows the account, Profiles and Backup");
+                if (own)
+                {
+                    check(Find<RadioButton>(main, "settings-tab-bin") == null && Find<RadioButton>(main, "settings-tab-about") == null
+                            && !Shown("bin-actions") && !Shown("updates-check"),
+                        p + "there is no Bin or About tab: both are pages in the menu");
+                    capture(main, "settings-tabs-a");
+                }
+                else
+                {
+                    await OpenSettingsTab(main, SettingsTabs.Bin);
+                    check(Open(SettingsTabs.Bin) && Shown("bin-actions") && !Shown("updates-check") && !Shown("settings-profiles"), p + "Bin shows the Bin only");
+                    await OpenSettingsTab(main, SettingsTabs.About);
+                    check(Open(SettingsTabs.About) && Shown("updates-check") && !Shown("bin-actions"), p + "About & updates shows the update controls and About");
+                    if (design.Code == Designs.Board) capture(main, "settings-tabs-b");
+                }
+            }
+
+            // Settings opens on the tab used last.
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.SettingsTab);
+            await Idle();
+            await OpenSettingsTab(main, SettingsTabs.Alerts);
+            check(state.Settings.SettingsTab == SettingsTabs.Alerts, "Tabs: the open tab is saved on this PC");
+            main.Go(main.TasksTab);
+            await Idle();
+            main.Go(main.SettingsTab);
+            await Idle();
+            check(Open(SettingsTabs.Alerts) && Shown("settings-popup-layout"), "Tabs: Settings opens on the tab used last");
+            main.ChooseDesign(Designs.Board);
+            main.Go(main.SettingsTab);
+            await Idle();
+            check(Open(SettingsTabs.Alerts), "Tabs: the tab used last is kept when the design changes");
+            await OpenSettingsTab(main, SettingsTabs.Bin);
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.SettingsTab);
+            await Idle();
+            check(Open(SettingsTabs.General) && Shown("settings-phone") && state.Settings.SettingsTab == SettingsTabs.Bin,
+                "Tabs: a tab design A does not have opens General there");
+
+            // Manage profiles lands on Account & sync.
+            main.OpenProfileSettings();
+            await Idle();
+            check(Open(SettingsTabs.Account) && Shown("settings-profiles"), "Tabs: Manage profiles opens the Account & sync tab at Profiles");
+        }
+        finally
+        {
+            state.UpdateSettingsQuiet(s => s with { SettingsTab = oldTab });
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.TasksTab);
+            await Idle();
+        }
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

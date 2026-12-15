@@ -349,13 +349,20 @@ public partial class MainWindow : Window
         if (tab == TodayTab && !HubDesign) tab = TasksTab;
         if (HiddenByPhone(tab)) tab = FirstTaskTab();   // never open a tab the phone hides (quick views, shortcuts, alerts)
         if (tab == OverviewTab && !HubDesign) tab = BuyTab;
-        if ((tab == BinTab || tab == AboutTab) && !OwnPages) tab = SettingsTab;   // those designs keep both inside Settings
+        // Those designs keep both inside Settings, each on its own tab there (2.39).
+        string? settingsTab = null;
+        if ((tab == BinTab || tab == AboutTab) && !OwnPages)
+        {
+            settingsTab = tab == BinTab ? SettingsTabs.Bin : SettingsTabs.About;
+            tab = SettingsTab;
+        }
         bool shopTab = tab == BuyTab || tab == ShopsTab || tab == ProductsTab || tab == OverviewTab;
         bool taskTab = tab == TasksTab || tab == LearnTab || tab == CallsTab || tab == TodayTab;
         if (shopTab && !_shop) SetMode("SHOP");
         if (taskTab && _shop) SetMode("TASK");
         NavTabs.SelectedItem = tab;
         ShowSelected();
+        if (settingsTab != null && PageFor(SettingsTab) is SettingsView settings) settings.ShowTab(settingsTab);
     }
 
     public TabItem TabFor(Tab t) => t switch { Tab.SHOP => BuyTab, Tab.LEARN => LearnTab, _ => TasksTab };

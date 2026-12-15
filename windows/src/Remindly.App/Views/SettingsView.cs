@@ -9,18 +9,37 @@ using Remindly.Core.Updates;
 
 namespace Remindly.App.Views;
 
-/// <summary>Settings: Account, Profiles, Appearance, General, popups, Sharing a list, Backup. Designs B, C and D also keep Updates, Bin and About here.</summary>
-public sealed class SettingsView : ScrollViewer, IPage
+/// <summary>
+/// Settings, in tabs on top (2.39, option A): General · Appearance · Tasks &amp; lists · Alerts · Account &amp; sync.
+/// Designs B, C and D also keep the Bin and About &amp; updates here, as two more tabs. The title and the tabs stay in
+/// place while the open tab scrolls, and the page opens on the tab used last.
+/// </summary>
+public sealed class SettingsView : Grid, IPage
 {
     private readonly StackPanel _root = new() { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly WrapPanel _tabs = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Dictionary<string, StackPanel> _panels = new();
     private readonly UpdatesPanel _updates = new();
     private readonly BinPanel _bin = new(page: false);
     private Border? _profilesCard;
+    private string _tab = "";       // the open tab; empty until the first Refresh reads the one used last
+    private string _tabsFor = "";   // the tab codes the buttons were built for
+    private bool _applying;
 
     public SettingsView()
     {
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Content = _root;
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var head = new StackPanel { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
+        head.Children.Add(Ui.H1("Settings"));
+        WorkspaceUi.Identify(_tabs, "settings-tabs", "Settings tabs");
+        // The line under the tabs runs the width of the page, so the open tab's accent line sits on it.
+        head.Children.Add(new Border { BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 4, 0, 0), Child = _tabs });
+        Children.Add(head);
+        _scroll.Content = _root;
+        SetRow(_scroll, 1);
+        Children.Add(_scroll);
         // Only while shown: a design switch replaces this page, and the old one must not keep listening.
         Loaded += (_, _) =>
         {
@@ -34,14 +53,130 @@ public sealed class SettingsView : ScrollViewer, IPage
         };
     }
 
+    /// <summary>The open tab (a <see cref="SettingsTabs"/> code).</summary>
+    public string CurrentTab => SettingsTabs.Normalize(_tab.Length > 0 ? _tab : AppState.Current.Settings.SettingsTab, Theme.Design);
+
+    /// <summary>Opens a tab and remembers it, so Settings opens there next time. A tab this design lacks opens General.</summary>
+    public void ShowTab(string code)
+    {
+        code = SettingsTabs.Normalize(code, Theme.Design);
+        bool moved = code != _tab;
+        _tab = code;
+        var state = AppState.Current;
+        if (state.Settings.SettingsTab != code) state.UpdateSettingsQuiet(x => x with { SettingsTab = code });
+        ApplyTab();
+        if (moved) _scroll.ScrollToTop();
+    }
+
+    private void BuildTabs(IReadOnlyList<SettingsTabInfo> tabs)
+    {
+        string key = string.Join(",", tabs.Select(t => t.Code));
+        if (key == _tabsFor) return;   // same tabs: keep the buttons, and the keyboard focus on them
+        _tabsFor = key;
+        _tabs.Children.Clear();
+        foreach (var t in tabs)
+        {
+            var code = t.Code;
+            var button = new RadioButton
+            {
+                Content = t.Label, GroupName = "settingstabs", Tag = code, Style = (Style)Application.Current.Resources["PageTab"],
+                ToolTip = "Settings → " + t.Label,
+            };
+            button.Checked += (_, _) => { if (!_applying) ShowTab(code); };
+            _tabs.Children.Add(WorkspaceUi.Identify(button, "settings-tab-" + code.ToLowerInvariant(), t.Label + " tab"));
+        }
+    }
+
+    private void ApplyTab()
+    {
+        _applying = true;
+        try
+        {
+            foreach (var (code, panel) in _panels) panel.Visibility = code == _tab ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var button in _tabs.Children.OfType<RadioButton>()) button.IsChecked = (string)button.Tag == _tab;
+        }
+        finally { _applying = false; }
+    }
+
     public void Refresh()
     {
         var state = AppState.Current;
         var s = state.Settings;
+        string design = Theme.Design;
+        var tabs = SettingsTabs.For(design);
+        _tab = SettingsTabs.Normalize(_tab.Length > 0 ? _tab : s.SettingsTab, design);
+        BuildTabs(tabs);
         _root.Children.Clear();
-        _root.Children.Add(Ui.H1("Settings"));
+        _panels.Clear();
+        foreach (var t in tabs)
+        {
+            var panel = WorkspaceUi.Identify(new StackPanel(), "settings-panel-" + t.Code.ToLowerInvariant(), t.Label);
+            _panels[t.Code] = panel;
+            _root.Children.Add(panel);
+        }
+        // Each section goes to its tab (SettingsTabs.TabOf); every tab is built, and only the open one is shown.
+        void Add(string section, UIElement card) => _panels[SettingsTabs.TabOf(section)].Children.Add(card);
 
-        // ── Approved A+B+C: account entry, sync health and guided first-time setup ──
+        // ── General ──
+        var gen = Section("General", null);
+        gen.Children.Add(Ui.Setting("Keep running in the notification area when the window is closed", s.CloseToTray,
+            on => state.UpdateSettingsQuiet(x => x with { CloseToTray = on }), "Off: closing the window exits Remindly and no reminders fire until you start it again."));
+        gen.Children.Add(Ui.Sub("Start with Windows is set for each profile — see Profiles on the Account & sync tab."));
+        gen.Children.Add(Ui.Sub("Snooze length and the time date-only items ring now come from your phone — see Follows your phone below."));
+        Add(SettingsTabs.SecGeneral, Card(gen));
+
+        // ── Follows your phone (approved S1–S14, S16) ──
+        Add(SettingsTabs.SecPhone, Card(PhoneSection(state)));
+
+        // ── Appearance (Windows; macOS when its app exists — never on Android) ──
+        var look = Section("Appearance", "Pick how Remindly looks on this PC. Only this PC changes: your phone keeps its own look and your data stays the same.");
+        var designs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        foreach (var d in Designs.All) designs.Children.Add(DesignCard(d, s.Design == d.Code));
+        look.Children.Add(designs);
+        if (Designs.ButtonsLeft(s.Design))
+        {
+            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
+            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var (code, label) in new[]
+            {
+                (ActionIconModes.Always, "Always shown (default)"),
+                (ActionIconModes.OnHover, "When you point at a row"),
+            })
+            {
+                var choice = code;
+                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
+                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
+                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
+            }
+            look.Children.Add(icons);
+            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
+        }
+        Add(SettingsTabs.SecAppearance, Card(look));
+
+        // ── Tasks & lists: Sharing a list ──
+        var share = Section("Sharing a list", "The text is \"Groceries:-\", a blank line, then \"1. Milk - 2 / L - Urgent - Bought\".");
+        share.Children.Add(Ui.Setting("Include bought items", s.ShareIncludeDone, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeDone = on })));
+        share.Children.Add(Ui.Setting("Quantity / type (\"2 / L\")", s.ShareIncludeQty, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeQty = on })));
+        share.Children.Add(Ui.Setting("\" - Urgent\" on urgent items", s.ShareUrgentTag, on => state.UpdateSettingsQuiet(x => x with { ShareUrgentTag = on })));
+        share.Children.Add(Ui.Setting("\" - Bought\" on bought items", s.ShareBoughtTag, on => state.UpdateSettingsQuiet(x => x with { ShareBoughtTag = on })));
+        var suffix = new TextBox { Text = s.ShareHeadingSuffix, Width = 70 };
+        suffix.LostFocus += (_, _) => state.UpdateSettingsQuiet(x => x with { ShareHeadingSuffix = suffix.Text });
+        share.Children.Add(Ui.Row(Ui.Sub("Text after the list name "), suffix));
+        // Task lists (2.25): the same section, so the page keeps one place for sharing.
+        share.Children.Add(WorkspaceUi.Identify(Ui.Header("Task lists"), "settings-task-share", "Task lists"));
+        share.Children.Add(Ui.Sub("A task list is shared as \"Pay rent - Done\", one task per line (Share ▾ inside a list). These switches set how the Share window opens and what the one-click Copy lines write."));
+        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("Show status after each task (\" - Done\" / \" - Active\")", s.TaskShareStatus,
+            on => state.UpdateSettingsQuiet(x => x with { TaskShareStatus = on })), "settings-task-share-status", "Show status after each task"));
+        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("List name on top", s.TaskShareHeading,
+            on => state.UpdateSettingsQuiet(x => x with { TaskShareHeading = on }), "Uses the text after the list name set above."), "settings-task-share-heading", "List name on top"));
+        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("Number the lines", s.TaskShareNumbers,
+            on => state.UpdateSettingsQuiet(x => x with { TaskShareNumbers = on })), "settings-task-share-numbers", "Number the lines"));
+        Add(SettingsTabs.SecSharing, Card(share));
+
+        // ── Alerts: Reminder popups (approved design SP1, 2.29): this PC only ──
+        Add(SettingsTabs.SecPopups, Card(PopupSection(state)));
+
+        // ── Account & sync — approved A+B+C: account entry, sync health and guided first-time setup ──
         var cloud = App.Cloud;
         var sync = Section("Account & Sync", "Keep Android and Windows on the same Google account, with safe two-way Firestore synchronization.");
         if (cloud?.ConfigurationError != null)
@@ -99,79 +234,11 @@ public sealed class SettingsView : ScrollViewer, IPage
             sync.Children.Add(Ui.Sub("Conflict policy: newer updatedAt wins per record; deletedAt tombstones are retained. " +
                 "The first connection creates a recoverable local backup before uploading."));
         }
-        _root.Children.Add(Card(sync));
+        Add(SettingsTabs.SecAccount, Card(sync));
 
         // ── Profiles (approved design D3): one window per Google ID on this PC ──
         _profilesCard = Card(ProfilesSection());
-        _root.Children.Add(_profilesCard);
-
-        // ── Appearance (Windows; macOS when its app exists — never on Android) ──
-        var look = Section("Appearance", "Pick how Remindly looks on this PC. Only this PC changes: your phone keeps its own look and your data stays the same.");
-        var designs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-        foreach (var d in Designs.All) designs.Children.Add(DesignCard(d, s.Design == d.Code));
-        look.Children.Add(designs);
-        if (Designs.ButtonsLeft(s.Design))
-        {
-            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
-            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-            foreach (var (code, label) in new[]
-            {
-                (ActionIconModes.Always, "Always shown (default)"),
-                (ActionIconModes.OnHover, "When you point at a row"),
-            })
-            {
-                var choice = code;
-                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
-                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
-                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
-            }
-            look.Children.Add(icons);
-            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
-        }
-        _root.Children.Add(Card(look));
-
-        // ── Updates ── (design A, round 3 step 5: on the About page)
-        var v = UpdateService.CurrentDisplayVersion;
-        bool ownPages = Designs.OwnPages(Theme.Design);
-        if (!ownPages)
-        {
-            _updates.Rebuild(heading: true);
-            _root.Children.Add(Card(Detach(_updates)));
-        }
-
-        // ── General ──
-        var gen = Section("General", null);
-        gen.Children.Add(Ui.Setting("Keep running in the notification area when the window is closed", s.CloseToTray,
-            on => state.UpdateSettingsQuiet(x => x with { CloseToTray = on }), "Off: closing the window exits Remindly and no reminders fire until you start it again."));
-        gen.Children.Add(Ui.Sub("Start with Windows is set for each profile — see Profiles above."));
-        gen.Children.Add(Ui.Sub("Snooze length and the time date-only items ring now come from your phone — see Follows your phone below."));
-        _root.Children.Add(Card(gen));
-
-        // ── Reminder popups (approved design SP1, 2.29): this PC only ──
-        _root.Children.Add(Card(PopupSection(state)));
-
-        // ── Follows your phone (approved S1–S14, S16) ──
-        _root.Children.Add(Card(PhoneSection(state)));
-
-        // ── Sharing a list ──
-        var share = Section("Sharing a list", "The text is \"Groceries:-\", a blank line, then \"1. Milk - 2 / L - Urgent - Bought\".");
-        share.Children.Add(Ui.Setting("Include bought items", s.ShareIncludeDone, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeDone = on })));
-        share.Children.Add(Ui.Setting("Quantity / type (\"2 / L\")", s.ShareIncludeQty, on => state.UpdateSettingsQuiet(x => x with { ShareIncludeQty = on })));
-        share.Children.Add(Ui.Setting("\" - Urgent\" on urgent items", s.ShareUrgentTag, on => state.UpdateSettingsQuiet(x => x with { ShareUrgentTag = on })));
-        share.Children.Add(Ui.Setting("\" - Bought\" on bought items", s.ShareBoughtTag, on => state.UpdateSettingsQuiet(x => x with { ShareBoughtTag = on })));
-        var suffix = new TextBox { Text = s.ShareHeadingSuffix, Width = 70 };
-        suffix.LostFocus += (_, _) => state.UpdateSettingsQuiet(x => x with { ShareHeadingSuffix = suffix.Text });
-        share.Children.Add(Ui.Row(Ui.Sub("Text after the list name "), suffix));
-        // Task lists (2.25): the same section, so the page keeps one place for sharing.
-        share.Children.Add(WorkspaceUi.Identify(Ui.Header("Task lists"), "settings-task-share", "Task lists"));
-        share.Children.Add(Ui.Sub("A task list is shared as \"Pay rent - Done\", one task per line (Share ▾ inside a list). These switches set how the Share window opens and what the one-click Copy lines write."));
-        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("Show status after each task (\" - Done\" / \" - Active\")", s.TaskShareStatus,
-            on => state.UpdateSettingsQuiet(x => x with { TaskShareStatus = on })), "settings-task-share-status", "Show status after each task"));
-        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("List name on top", s.TaskShareHeading,
-            on => state.UpdateSettingsQuiet(x => x with { TaskShareHeading = on }), "Uses the text after the list name set above."), "settings-task-share-heading", "List name on top"));
-        share.Children.Add(WorkspaceUi.Identify(Ui.Setting("Number the lines", s.TaskShareNumbers,
-            on => state.UpdateSettingsQuiet(x => x with { TaskShareNumbers = on })), "settings-task-share-numbers", "Number the lines"));
-        _root.Children.Add(Card(share));
+        Add(SettingsTabs.SecProfiles, _profilesCard);
 
         // ── Backup ──
         var bk = Section("Backup and your phone", "Import an Android backup (Settings → Backup on the phone, a remindly-data-*.json file) to bring your tasks, lists, calls and Buy items to this PC. Importing twice changes nothing; the newer copy of each record wins.");
@@ -194,24 +261,31 @@ public sealed class SettingsView : ScrollViewer, IPage
                            Ui.Btn("Delete", () => DeleteSetAside(path), style: "Danger"))));
             }
         }
-        _root.Children.Add(Card(bk));
+        Add(SettingsTabs.SecBackup, Card(bk));
 
-        if (ownPages) return;   // design A: Bin and About are pages in the navigation
+        // Design A: the Bin and About (with the update controls) are pages in the navigation, not tabs here.
+        if (!Designs.OwnPages(design))
+        {
+            // ── Bin ── (the same rows as the Bin page of design A)
+            var bin = Section("Bin", TaskBin.Subtitle(state.BinCount));
+            _bin.Rebuild();
+            bin.Children.Add(Detach(_bin));
+            Add(SettingsTabs.SecBin, Card(bin));
 
-        // ── Bin ── (the same rows as the Bin page of design A)
-        var bin = Section("Bin", TaskBin.Subtitle(state.BinCount));
-        _bin.Rebuild();
-        bin.Children.Add(Detach(_bin));
-        _root.Children.Add(Card(bin));
+            // ── About & updates ──
+            _updates.Rebuild(heading: true);
+            Add(SettingsTabs.SecUpdates, Card(Detach(_updates)));
+            var v = UpdateService.CurrentDisplayVersion;
+            var about = Section("About", null);
+            about.Children.Add(Ui.Text($"Remindly {v} for Windows", 15, FontWeights.SemiBold));
+            about.Children.Add(Ui.Sub($"{InstallInfo.ModeLabel} copy · {InstallInfo.ExePath}"));
+            about.Children.Add(Ui.Sub(AboutView.Description));
+            var info = Ui.Primary("Info", () => App.Current.Main.OpenInfo(), "This build, what's implemented, what's new and what's under the hood (F1)");
+            about.Children.Add(Ui.Row(info, Ui.Btn("Source on GitHub", () => InstallInfo.OpenUrl(UpdateLogic.RepoUrl)), Ui.Btn("Log file", () => InstallInfo.OpenUrl(AppPaths.LogFile))));
+            Add(SettingsTabs.SecAbout, Card(about));
+        }
 
-        // ── About ──
-        var about = Section("About", null);
-        about.Children.Add(Ui.Text($"Remindly {v} for Windows", 15, FontWeights.SemiBold));
-        about.Children.Add(Ui.Sub($"{InstallInfo.ModeLabel} copy · {InstallInfo.ExePath}"));
-        about.Children.Add(Ui.Sub(AboutView.Description));
-        var info = Ui.Primary("Info", () => App.Current.Main.OpenInfo(), "This build, what's implemented, what's new and what's under the hood (F1)");
-        about.Children.Add(Ui.Row(info, Ui.Btn("Source on GitHub", () => InstallInfo.OpenUrl(UpdateLogic.RepoUrl)), Ui.Btn("Log file", () => InstallInfo.OpenUrl(AppPaths.LogFile))));
-        _root.Children.Add(Card(about));
+        ApplyTab();
     }
 
     private void OnCloudChanged() => Dispatcher.BeginInvoke(Refresh);
@@ -265,6 +339,7 @@ public sealed class SettingsView : ScrollViewer, IPage
 
     public void OpenCloudWizard(bool checkNow)
     {
+        ShowTab(SettingsTabs.Account);
         var cloud = App.Cloud;
         if (cloud == null) { Ui.Info("Google sign-in is not available in smoke-test mode."); return; }
         var window = new CloudSetupWindow(cloud, checkNow) { Owner = App.Current.Main };
@@ -272,9 +347,10 @@ public sealed class SettingsView : ScrollViewer, IPage
         Refresh();
     }
 
-    /// <summary>"Manage profiles…" from the profile menu: bring the Profiles section into view.</summary>
+    /// <summary>"Manage profiles…" from the profile menu: the Account &amp; sync tab, with the Profiles section in view.</summary>
     public void ShowProfiles()
     {
+        ShowTab(SettingsTabs.Account);
         Refresh();
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => _profilesCard?.BringIntoView());
     }
@@ -614,7 +690,11 @@ public sealed class SettingsView : ScrollViewer, IPage
     }
 
     /// <summary>The Update or downgrade window. In design A the same controls live on the About page.</summary>
-    public Task OpenVersionPickerAsync() => ShowVersionPickerAsync(Window.GetWindow(this));
+    public Task OpenVersionPickerAsync()
+    {
+        ShowTab(SettingsTabs.About);
+        return ShowVersionPickerAsync(Window.GetWindow(this));
+    }
 
     /// <summary>The height of one version line in the Update or downgrade window. It was 48 in the list of design UD1.</summary>
     public const double VersionLineHeight = 36;
