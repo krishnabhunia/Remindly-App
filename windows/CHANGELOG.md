@@ -4,6 +4,43 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.39.0 — Settings in tabs with a search, text styles, buttons side (15-Dec-2026)
+
+Round 3, step 6, approved 12 December 2026. Design A (Fluent), Windows only. Every choice here is kept on this PC;
+nothing is sent to the phone, and your tasks are not changed. Designs B, C and D keep their one-page Settings.
+
+### Added
+- **Settings in five tabs:** General · Appearance · Tasks & lists · Alerts · Account & sync. Settings opens on the tab
+  you last used. The Bin and About stay their own pages in the menu.
+- **Search in Settings.** Type a word to find a setting by its name or by a related word: "theme" finds Design,
+  "trash" finds the Bin, "snooze" finds Follows your phone. Join words with **AND**, **OR** and **NOT** (a "-" before
+  a word also means NOT; words side by side mean AND): `font AND size`, `ring OR snooze`, `popup NOT startup`. Each
+  result says where the setting is and why it was found. Click a result: its tab opens with the setting in view and
+  marked. The Bin and About results open their pages. Esc or Clear ends the search.
+- **Buttons side — Left or Right** (Appearance). Right moves the rows of buttons, the message with its Undo, the
+  quick-add row, the icons beside a list's name, the icons on a list card and a task's action icons to the right
+  edge. In the task popup, Save · Cancel · Delete keep their order and move to the right. Names and text stay on the
+  left. Left is the default.
+- **Text size for the whole app** (Appearance → Text): 85%, 100%, 115%, 130% or 150%.
+- **Text styles** (Appearance → Text): font, size, colour and bold for ten parts — Everything (base text),
+  Navigation, Page titles, List names, Task names, Task details, Buttons, Tags and counts, Popups and forms, and the
+  Reminder popup. Each row has a preview. A part left on Default follows "Everything". The font list shows the
+  fonts installed on this PC. Colours: Auto (by meaning), The list's colour, Black, Indigo, Teal, Green, Red, Purple,
+  Slate. **Reset all text to default** puts everything back, with Undo.
+- **Default sort for lists** and **Default sort for tasks** (Tasks & lists). The Tasks page starts with them; the
+  Sort button on the page still changes the order until Remindly is closed.
+- **Coloured text** (Appearance). Off draws list names, the day added and overdue dates in the plain text colour.
+- **Show the day a task was added** (Tasks & lists). Off hides the "Added …" line on task cards.
+
+### Changed
+- Design A: Follows your phone and Profiles are on the General tab; Sharing a list is on Tasks & lists; Reminder
+  popups are on Alerts; Backup is on Account & sync. No setting was removed.
+
+### Not in this version
+- The same for designs B, C and D and for Android (round 3, step 7).
+- A colour chosen for Buttons is used on plain buttons only; filled buttons (New task, Save) keep white words so
+  they stay readable. Icons are not text and keep their size.
+
 ## 2.38.0 — Today's Pending shows today, no Unsorted list, icons on the row (15-Dec-2026)
 
 Approved 15 December 2026. Windows only; your tasks, their due dates, reminders and the phone are not changed.

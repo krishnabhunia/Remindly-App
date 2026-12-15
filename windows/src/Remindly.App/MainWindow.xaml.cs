@@ -56,7 +56,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Title = $"Remindly {UpdateService.CurrentDisplayVersion}";
-        Theme.Dress(this, ground: false);
+        Theme.Dress(this, ground: false, part: TextStyleRules.Base);
         SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _snackTimer.Tick += (_, _) => HideSnack();
         AppState.Current.Changed += () =>
@@ -182,6 +182,7 @@ public partial class MainWindow : Window
     {
         var keep = SelectedTab;
         Theme.Apply(design, _shop ? "SHOP" : "TASK");
+        FontSize = TextLook.Size(14);   // step 6: the window's own text follows the size chosen for everything
         _pages.Clear();
         Page.Content = null;
         BuildShell();

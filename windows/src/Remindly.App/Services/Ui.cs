@@ -17,29 +17,45 @@ public static class Ui
 
     public static Brush Hex(string hex) => (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
 
-    public static TextBlock Text(string text, double size = 14, FontWeight? weight = null, Brush? color = null, bool wrap = true) => new()
+    public static TextBlock Text(string text, double size = 14, FontWeight? weight = null, Brush? color = null, bool wrap = true)
     {
-        Text = text,
-        FontSize = size,
-        FontWeight = weight ?? FontWeights.Normal,
-        Foreground = color ?? Res("InkBrush"),
-        TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
-        TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+        var block = new TextBlock
+        {
+            Text = text,
+            FontSize = TextLook.Size(size),   // step 6 (design A): follows the size chosen for everything
+            FontWeight = weight ?? TextLook.BaseWeight,
+            Foreground = color ?? Res("InkBrush"),
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        TextLook.Plain(block, ownColour: color != null);
+        return block;
+    }
 
     public static TextBlock Sub(string text) => Text(text, 12.5, color: Res("InkSubtleBrush"));
 
-    public static TextBlock Header(string text) => new() { Text = text, Style = (Style)Application.Current.Resources["GroupHeader"] };
+    public static TextBlock Header(string text) => Sized(new() { Text = text, Style = (Style)Application.Current.Resources["GroupHeader"] }, 13);
 
-    public static TextBlock H1(string text) => new() { Text = text, Style = (Style)Application.Current.Resources["H1"] };
+    /// <summary>A page title: the Page titles part of Text styles (design A).</summary>
+    public static TextBlock H1(string text) =>
+        TextLook.Apply(new TextBlock { Text = text, Style = (Style)Application.Current.Resources["H1"] }, TextStyleRules.Title, 24);
 
-    public static TextBlock H2(string text) => new() { Text = text, Style = (Style)Application.Current.Resources["H2"] };
+    public static TextBlock H2(string text) => Sized(new() { Text = text, Style = (Style)Application.Current.Resources["H2"] }, 16);
+
+    /// <summary>A text whose size comes from a style: it still follows the size chosen for everything (step 6).</summary>
+    private static TextBlock Sized(TextBlock text, double drawn)
+    {
+        if (TextLook.Resized) text.FontSize = TextLook.Size(drawn);
+        return text;
+    }
 
     public static Button Btn(string content, Action onClick, string? tip = null, string style = "")
     {
         var b = new Button { Content = content, ToolTip = tip };
         if (style.Length > 0) b.Style = (Style)Application.Current.Resources[style];
+        // Step 6 (design A): the Buttons part of Text styles. Icon buttons draw a glyph, not words.
+        if (style is "" or "Primary" or "Danger") TextLook.Button(b, colour: style.Length == 0);
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -85,7 +101,7 @@ public static class Ui
         Padding = new Thickness(6, 1, 6, 1),
         Margin = new Thickness(0, 0, 6, 0),
         VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11.5, Foreground = fg, FontWeight = FontWeights.SemiBold },
+        Child = TextLook.Apply(new TextBlock { Text = text, FontSize = 11.5, Foreground = fg, FontWeight = FontWeights.SemiBold }, TextStyleRules.Tag, 11.5),
     };
 
     public static Border? PriorityTag(Priority? p) => p switch
@@ -247,7 +263,7 @@ public static class Ui
         CornerRadius = new CornerRadius(10),
         Padding = new Thickness(8, 2, 8, 2),
         VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = size, Foreground = fg, FontWeight = weight ?? FontWeights.SemiBold },
+        Child = TextLook.Apply(new TextBlock { Text = text, FontSize = size, Foreground = fg, FontWeight = weight ?? FontWeights.SemiBold }, TextStyleRules.Tag, size),
     };
 
     /// <summary>A rounded panel (the tiles of the Today Hub, the board columns).</summary>

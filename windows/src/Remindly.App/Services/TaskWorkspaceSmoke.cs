@@ -199,6 +199,7 @@ internal static class TaskWorkspaceSmoke
             await SearchSortFilter(main, check, list, item);
             await RoundSixActionIcons(main, check, capture);
             await NavigationBinAbout(main, check, capture);
+            await SettingsTabsSearchText(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -332,8 +333,7 @@ internal static class TaskWorkspaceSmoke
         await Idle();
         check(main.NavEntries().All(e => e.Tab != main.LearnTab), "Phone: a tab hidden on the phone is hidden in the menu");
         state.UpdateSettings(s => s with { Phone = s.Phone with { ShowLearn = true } });
-        main.Go(main.SettingsTab);
-        await Idle();
+        await OpenSettings(main, SettingsTabs.General);   // design A (step 6): Follows your phone is on the General tab
         check(Require<StackPanel>(main, "settings-phone").IsVisible, "Settings: Follows your phone section is shown");
         check(Require<TextBlock>(main, "settings-phone-source").Text.Contains("phone's defaults"), "Settings: says where the values come from");
         main.Go(main.TasksTab);
@@ -439,6 +439,8 @@ internal static class TaskWorkspaceSmoke
 
             // Settings keeps its own sections only.
             Click(Require<Button>(main, "nav-settings"));
+            await Idle();
+            (main.Page.Content as SettingsView)?.ShowTab(SettingsTabs.General);   // step 6: Follows your phone is on the General tab
             await Idle();
             check(ReferenceEquals(main.SelectedTab, main.SettingsTab) && !Shown("bin-actions") && !Shown("updates-check") && Shown("settings-phone"),
                 p + "Settings no longer holds Updates, Bin or About");
@@ -558,6 +560,265 @@ internal static class TaskWorkspaceSmoke
         main.ChooseDesign(Designs.Fluent);
         main.Go(main.TasksTab);
         await Idle();
+    }
+
+    /// <summary>Step 6: in design A a setting sits on a tab of Settings; the other designs keep one page.</summary>
+    private static async Task OpenSettings(MainWindow main, string tab)
+    {
+        main.Go(main.SettingsTab);
+        await Idle();
+        if (main.Page.Content is SettingsView settings) settings.ShowTab(tab);
+        await Idle();
+    }
+
+    /// <summary>
+    /// Round 3, step 6 (approved 12 Dec 2026): Settings in tabs with a search (related words, AND / OR / NOT), the
+    /// buttons side, the text size for the whole app, text styles for each part, the default sorts, and the two
+    /// switches Coloured text and Show the day a task was added. Design A; B, C and D keep their Settings.
+    /// </summary>
+    private static async Task SettingsTabsSearchText(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        var state = AppState.Current;
+        var before = state.Settings;
+        bool Shown(string id) => Find<FrameworkElement>(main, id) is { IsVisible: true };
+        void Toggle(CheckBox box, bool on) { box.IsChecked = on; box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
+        async Task OpenTab(string code)
+        {
+            Require<RadioButton>(main, "settings-tab-" + code.ToLowerInvariant()).IsChecked = true;
+            await Idle();
+        }
+        async Task Search(string words)
+        {
+            Require<TextBox>(main, "settings-search").Text = words;
+            await Idle();
+        }
+        async Task Pick(string boxId, Func<ComboBoxItem, bool> which)
+        {
+            var box = Require<ComboBox>(main, boxId);
+            box.SelectedItem = box.Items.OfType<ComboBoxItem>().First(which);
+            await Idle(); await Idle();
+        }
+        long now = state.Now;
+        var list = new TaskList { Id = Ids.Next(), Name = "S6 Styles", CreatedAt = now, UpdatedAt = now, Color = "#C2410C" };
+        state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = TaskLists.Merge(s.TaskLists, new[] { list }) }));
+        var task = state.NewItem(Tab.TASKS, "S6 style task") with { ListId = list.Id, Group = list.Name };
+        state.Upsert(task);
+        TextBlock NameOf(DependencyObject root) =>
+            Descendants(Require<Button>(root, $"edit-task-{task.Id}")).OfType<TextBlock>().First(t => t.Text == task.Title);
+        async Task<ItemsView> OpenList()
+        {
+            main.Go(main.TasksTab);
+            await Idle();
+            var page = (ItemsView)main.Page.Content;
+            page.OpenTaskList(list.Id);
+            await Idle();
+            return page;
+        }
+        try
+        {
+            foreach (var design in Designs.All.Where(d => !Designs.TextStyles(d.Code)))
+            {
+                string q = "S6 " + design.Letter + ": ";
+                state.UpdateSettingsQuiet(s => s with
+                {
+                    ButtonsSide = ButtonSides.Right, TextScale = 150,
+                    TextStyles = TextStyleRules.With(null, TextStyleRules.TaskName, new TextStyle { Size = 20 }),
+                });
+                main.ChooseDesign(design.Code);
+                await OpenSettings(main, SettingsTabs.Appearance);
+                check(!Shown("settings-tabs") && !Shown("settings-search") && !Shown("settings-buttons-side") && !Shown("text-styles-table")
+                    && Shown("settings-phone") && Shown("settings-task-share"), q + "Settings stays one page, without tabs, search or text styles");
+                check(!WorkspaceUi.ButtonsRight && !TextLook.Active && TextLook.Size(15, TextStyleRules.TaskName) == 15 && main.FontSize == 14,
+                    q + "the buttons side and the text styles of design A do not reach this design");
+                state.UpdateSettingsQuiet(s => s with { ButtonsSide = before.ButtonsSide, TextScale = before.TextScale, TextStyles = new() });
+            }
+
+            const string p = "S6 A: ";
+            ItemsView.ResetSortAndFilter();
+            main.ChooseDesign(Designs.Fluent);
+            await OpenSettings(main, SettingsTabs.General);
+
+            // ── tabs ──
+            check(Shown("settings-tabs") && SettingsTabs.All.All(t => Shown("settings-tab-" + t.Code.ToLowerInvariant()))
+                && Require<RadioButton>(main, "settings-tab-general").IsChecked == true, p + "Settings has five tabs and opens on General");
+            check(Shown("settings-close-to-tray") && Shown("settings-profiles") && Shown("settings-phone") && !Shown("settings-design") && !Shown("bin-actions"),
+                p + "General holds the tray switch, Profiles and Follows your phone");
+            await OpenTab(SettingsTabs.Appearance);
+            check(Shown("settings-design") && Shown("settings-buttons-side") && Shown("settings-action-icons") && Shown("settings-coloured-text")
+                && Shown("settings-text-scale") && Shown("text-styles-table") && !Shown("settings-phone"),
+                p + "Appearance holds Design, Buttons side, Action icons, Coloured text and Text");
+            check(TextStyleRules.Parts.All(part => Shown($"text-style-{part.Code.ToLowerInvariant()}-font") && Shown($"text-style-{part.Code.ToLowerInvariant()}-size")
+                    && Shown($"text-style-{part.Code.ToLowerInvariant()}-colour") && Shown($"text-style-{part.Code.ToLowerInvariant()}-bold")
+                    && Require<TextBlock>(main, $"text-style-{part.Code.ToLowerInvariant()}-preview").Text == part.Sample),
+                p + "Text styles has font, size, colour, bold and a preview for all ten parts");
+            check(Require<RadioButton>(main, "settings-buttons-side-left").IsChecked == true && !Require<Button>(main, "text-styles-reset").IsEnabled,
+                p + "a new PC starts with buttons on the left and all text at default");
+            capture(main, "s6-a-settings-appearance");
+            await OpenTab(SettingsTabs.Tasks);
+            check(Shown("settings-pending-list") && Shown("settings-show-added") && Shown("settings-default-list-sort-box")
+                && Shown("settings-default-task-sort-box") && Shown("settings-task-share-status") && !Shown("settings-design"),
+                p + "Tasks & lists holds Today's Pending, the added day, the default sorts and Sharing a list");
+            await OpenTab(SettingsTabs.Alerts);
+            check(Shown("settings-popup-layout") && Shown("settings-startup-popups-on") && !Shown("settings-task-share"), p + "Alerts holds the reminder popups");
+            await OpenTab(SettingsTabs.Account);
+            check(Shown("settings-account") && Shown("settings-backup") && !Shown("settings-popup-layout"), p + "Account & sync holds the account and Backup");
+
+            // ── search: a related word, AND, OR, NOT ──
+            await Search("theme");
+            check(!Shown("settings-tabs") && Shown("settings-result-design") && Descendants(main).OfType<Button>().Count(b =>
+                    AutomationProperties.GetAutomationId(b).StartsWith("settings-result-", StringComparison.Ordinal)) == 1
+                && Require<TextBlock>(main, "settings-search-count").Text == "1 setting for “theme”"
+                && Descendants(Require<Border>(main, "settings-result-why-design")).OfType<TextBlock>().Any(t => t.Text == "Related word: theme"),
+                p + "the search finds Design by the related word “theme” and says why");
+            capture(main, "s6-a-settings-search");
+            Click(Require<Button>(main, "settings-result-design"));
+            await Idle();
+            check(Require<TextBox>(main, "settings-search").Text.Length == 0 && Shown("settings-tabs")
+                && Require<RadioButton>(main, "settings-tab-appearance").IsChecked == true && Shown("settings-design")
+                && Equals(Require<TextBlock>(main, "settings-design").Background, Ui.Res("AccentSoftBrush")),
+                p + "a result opens its tab, with the setting in view and marked");
+            await Search("font AND size");
+            check(Shown("settings-result-textstyles") && Shown("settings-result-scale") && !Shown("settings-result-design"), p + "AND needs both words");
+            await Search("ring or trash");
+            check(Shown("settings-result-phone") && Shown("settings-result-bin"), p + "OR takes either word");
+            await Search("popup");
+            bool both = Shown("settings-result-popup") && Shown("settings-result-popstart");
+            await Search("popup NOT startup");
+            check(both && Shown("settings-result-popup") && !Shown("settings-result-popstart"), p + "NOT takes results away");
+            await Search("zz-no-such-setting");
+            check(Shown("settings-search-empty") && !Shown("settings-search-results"), p + "no result says so");
+            Click(Require<Button>(main, "settings-search-clear"));
+            await Idle();
+            check(Shown("settings-tabs") && !Shown("settings-search-count") && !Require<Button>(main, "settings-search-clear").IsVisible,
+                p + "Clear returns to the tabs");
+            await Search("trash");
+            Click(Require<Button>(main, "settings-result-bin"));
+            await Idle();
+            check(ReferenceEquals(main.SelectedTab, main.BinTab) && Shown("bin-actions"), p + "the Bin is found by “trash” and opens as its own page");
+            await OpenSettings(main, SettingsTabs.General);
+            await Search("downgrade");
+            Click(Require<Button>(main, "settings-result-about"));
+            await Idle();
+            check(ReferenceEquals(main.SelectedTab, main.AboutTab), p + "About is found by “downgrade” and opens as its own page");
+
+            // ── buttons side ──
+            var view = await OpenList();
+            var bar = Require<WrapPanel>(view, "workspace-actions");
+            var card = Require<Border>(view, $"task-card-{task.Id}");
+            var actions = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            check(bar.HorizontalAlignment == HorizontalAlignment.Left && SameRow<WrapPanel>(NameOf(view), actions),
+                p + "Left: the buttons are on the left and a task's actions sit beside its name");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            Require<RadioButton>(main, "settings-buttons-side-right").IsChecked = true;
+            await Idle(); await Idle();
+            check(state.Settings.ButtonsSide == ButtonSides.Right && main.Page.Content is SettingsView
+                && Require<RadioButton>(main, "settings-tab-appearance").IsChecked == true
+                && Require<RadioButton>(main, "settings-buttons-side-right").IsChecked == true,
+                p + "Right is saved, and Settings stays on Appearance while every page is rebuilt");
+            view = await OpenList();
+            bar = Require<WrapPanel>(view, "workspace-actions");
+            card = Require<Border>(view, $"task-card-{task.Id}");
+            actions = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            double rightEdge = actions.TranslatePoint(new Point(actions.ActualWidth, 0), card).X;
+            check(bar.HorizontalAlignment == HorizontalAlignment.Right && !SameRow<WrapPanel>(NameOf(view), actions) && rightEdge > card.ActualWidth - 40
+                && Require<StackPanel>(view, "current-list-icons").IsVisible,
+                p + "Right: the buttons and a task's actions line up at the right edge");
+            view.ShowTaskLists();
+            await Idle();
+            var listCard = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            var listName = Require<Button>(view, $"edit-task-list-{list.Id}");
+            check(!SameRow<WrapPanel>(listName, listCard), p + "Right: a list's icons leave the name and go to the right edge of its card");
+            capture(main, "s6-a-buttons-right");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            Require<RadioButton>(main, "settings-buttons-side-left").IsChecked = true;
+            await Idle(); await Idle();
+            view = await OpenList();
+            check(state.Settings.ButtonsSide == ButtonSides.Left && Require<WrapPanel>(view, "workspace-actions").HorizontalAlignment == HorizontalAlignment.Left
+                && SameRow<WrapPanel>(NameOf(view), Require<StackPanel>(view, $"task-row-actions-{task.Id}")), p + "Left again puts everything back");
+
+            // ── text styles and the size for the whole app ──
+            double drawn = NameOf(view).FontSize, detail = Require<TextBlock>(view, $"task-added-{task.Id}").FontSize;
+            var designFont = ((FontFamily)Application.Current.Resources["AppFont"]).Source;
+            await OpenSettings(main, SettingsTabs.Appearance);
+            await Pick("text-style-task-size", i => Equals(i.Tag, 20));
+            await Pick("text-style-task-colour", i => Equals(i.Tag, "RED"));
+            check(state.Settings.TextStyles.TryGetValue(TextStyleRules.TaskName, out var chosen) && chosen is { Size: 20, Colour: "RED" }
+                && Require<TextBlock>(main, "text-style-task-preview").FontSize == 20 && Require<Button>(main, "text-styles-reset").IsEnabled
+                && Require<TextBlock>(main, "text-styles-summary").Text.Contains("1 changed"),
+                p + "a size and a colour for Task names are saved and shown in the preview");
+            view = await OpenList();
+            check(NameOf(view).FontSize == 20 && NameOf(view).Foreground is SolidColorBrush { Color: var red } && red == (Color)ColorConverter.ConvertFromString("#B42318")
+                && Require<TextBlock>(view, $"task-added-{task.Id}").FontSize == detail, p + "the task's name is drawn 20 px and red; other text is unchanged");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            await Pick("settings-text-scale-box", i => Equals(i.Tag, 150));
+            view = await OpenList();
+            check(state.Settings.TextScale == 150 && NameOf(view).FontSize == 30 && Math.Abs(Require<TextBlock>(view, $"task-added-{task.Id}").FontSize - detail * 1.5) < 0.01
+                && Math.Abs(main.FontSize - 21) < 0.01, p + "150% for the whole app scales the styled name and all other text");
+            capture(main, "s6-a-text-styles");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            var fonts = Require<ComboBox>(main, "text-style-base-font");
+            string wanted = fonts.Items.OfType<string>().FirstOrDefault(f => f == "Georgia") ?? fonts.Items.OfType<string>().Skip(1).First();
+            fonts.SelectedItem = wanted;
+            await Idle(); await Idle();
+            check(state.Settings.TextStyles[TextStyleRules.Base].Font == wanted
+                && ((FontFamily)Application.Current.Resources["AppFont"]).Source.StartsWith(wanted, StringComparison.Ordinal),
+                p + "a font for Everything replaces the design's font");
+            await Pick("text-style-title-colour", i => Equals(i.Tag, TextStyleRules.ListColour));
+            view = await OpenList();
+            check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == list.Name && t.Foreground is SolidColorBrush { Color: var c } && c == (Color)ColorConverter.ConvertFromString("#C2410C")),
+                p + "“The list's colour” for Page titles draws the open list's name in its colour");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            Click(Require<Button>(main, "text-styles-reset"));
+            await Idle(); await Idle();
+            view = await OpenList();
+            check(state.Settings.TextStyles.Count == 0 && state.Settings.TextScale == 100 && NameOf(view).FontSize == drawn && main.FontSize == 14
+                && ((FontFamily)Application.Current.Resources["AppFont"]).Source == designFont,
+                p + "Reset all text to default restores the design's own look");
+
+            // ── coloured text and the day added ──
+            check(ItemsView.ListBrush(list) != null && Shown($"task-added-{task.Id}"), p + "by default list names are coloured and the added day is shown");
+            await OpenSettings(main, SettingsTabs.Appearance);
+            Toggle(Require<CheckBox>(main, "settings-coloured-text"), false);
+            await Idle(); await Idle();
+            await OpenSettings(main, SettingsTabs.Tasks);
+            Toggle(Require<CheckBox>(main, "settings-show-added"), false);
+            await Idle();
+            view = await OpenList();
+            check(!state.Settings.ColouredText && !state.Settings.ShowAddedDay && ItemsView.ListBrush(list) == null && !Shown($"task-added-{task.Id}"),
+                p + "Coloured text off draws list names plain; Show the day a task was added off hides it");
+            state.UpdateSettingsQuiet(s => s with { ColouredText = true, ShowAddedDay = true });
+
+            // ── default sorts ──
+            await OpenSettings(main, SettingsTabs.Tasks);
+            await Pick("settings-default-list-sort-box", i => Equals(i.Tag, TaskFind.ListProgress));
+            await Pick("settings-default-task-sort-box", i => Equals(i.Tag, TaskFind.TaskName));
+            main.Go(main.TasksTab);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+            bool listsStart = Require<Button>(view, "workspace-sort").Content.ToString()!.Contains("Progress");
+            view.OpenTaskList(list.Id);
+            await Idle();
+            check(state.Settings.DefaultListSort == TaskFind.ListProgress && state.Settings.DefaultTaskSort == TaskFind.TaskName && listsStart
+                && Require<Button>(view, "workspace-sort").Content.ToString()!.Contains("Name"), p + "the Tasks page starts with the default sorts from Settings");
+        }
+        finally
+        {
+            state.UpdateSettingsQuiet(s => s with
+            {
+                ButtonsSide = before.ButtonsSide, ColouredText = before.ColouredText, ShowAddedDay = before.ShowAddedDay, TextScale = before.TextScale,
+                TextStyles = before.TextStyles, DefaultListSort = before.DefaultListSort, DefaultTaskSort = before.DefaultTaskSort,
+            });
+            state.DeleteTaskList(list.Id);
+            state.DeleteTaskListForever(list.Id);
+            ItemsView.ResetSortAndFilter();
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(Designs.Fluent);
+            await OpenSettings(main, SettingsTabs.General);
+            main.Go(main.TasksTab);
+            await Idle();
+        }
     }
 
     private static async Task SearchSortFilter(MainWindow main, Action<bool, string> check, TaskList list, Item item)
@@ -975,8 +1236,7 @@ internal static class TaskWorkspaceSmoke
         main.Go(main.LearnTab);
         await Idle();
         check(main.Page.Content is ItemsView learn && Require<Button>(learn, "share-current-list").IsVisible, "Share: Learn has the Share ▾ button");
-        main.Go(main.SettingsTab);
-        await Idle();
+        await OpenSettings(main, SettingsTabs.Tasks);   // design A (step 6): Sharing a list is on the Tasks & lists tab
         check(Require<CheckBox>(main, "settings-task-share-status").IsChecked == true && Require<CheckBox>(main, "settings-task-share-heading").IsChecked == false
             && Require<CheckBox>(main, "settings-task-share-numbers").IsChecked == false, "Share: Settings → Sharing a list has the three Task lists switches");
         main.Go(main.TasksTab);
@@ -1064,8 +1324,7 @@ internal static class TaskWorkspaceSmoke
         {
             ItemsView.ResetSortAndFilter();
             main.ChooseDesign(Designs.Fluent);
-            main.Go(main.SettingsTab);
-            await Idle();
+            await OpenSettings(main, SettingsTabs.Appearance);   // step 6: Action icons is on the Appearance tab
             Check(Require<RadioButton>(main, "settings-action-icons-always").IsChecked == true
                 && Require<RadioButton>(main, "settings-action-icons-on_hover").IsVisible,
                 "Appearance offers Always shown by default and When you point at a row");
@@ -1196,8 +1455,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(!state.Item(task.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(task)), "countdown Undo keeps the task Active");
 
-            main.Go(main.SettingsTab);
-            await Idle();
+            await OpenSettings(main, SettingsTabs.Appearance);   // step 6: Action icons is on the Appearance tab
             Require<RadioButton>(main, "settings-action-icons-on_hover").IsChecked = true;
             Check(state.Settings.ActionIcons == ActionIconModes.OnHover, "the row-hover choice is saved from Appearance");
             main.Go(main.TasksTab);

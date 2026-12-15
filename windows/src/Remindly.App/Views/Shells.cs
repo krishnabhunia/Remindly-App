@@ -167,6 +167,7 @@ internal sealed class FluentShell : IShell
         content.Children.Add(m.UpdateSlot);
         // Round 3: a message on a page without its own strip shows top left, above the page.
         m.MessageSlot.Margin = new Thickness(0, 0, 0, 10);
+        m.MessageSlot.HorizontalAlignment = WorkspaceUi.Side;   // step 6: Buttons side
         DockPanel.SetDock(m.MessageSlot, Dock.Top);
         content.Children.Add(m.MessageSlot);
         m.Page.Margin = new Thickness(0);
@@ -200,6 +201,7 @@ internal sealed class FluentShell : IShell
         var text = Ui.Text(label, sub ? 13.5 : 14, selected ? FontWeights.SemiBold : FontWeights.Normal, wrap: false);
         text.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Margin = new Thickness(12, 0, 8, 0);
+        TextLook.Apply(text, TextStyleRules.Nav, sub ? 13.5 : 14);   // step 6: the Navigation part of Text styles
         // The count sits in a small pill (round 3), so it reads as a number of things and not as part of the name.
         UIElement number = count is int n
             ? Ui.Pill(n.ToString(CultureInfo.InvariantCulture), selected ? Ui.Res("AccentInkBrush") : Ui.Res("InkSubtleBrush"),

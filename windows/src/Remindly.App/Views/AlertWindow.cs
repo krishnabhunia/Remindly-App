@@ -31,7 +31,7 @@ public sealed class AlertWindow : Window, IStackedAlert
         Topmost = true;
         ShowInTaskbar = true;
         ShowActivated = false;
-        Theme.Dress(this, ground: false);
+        Theme.Dress(this, ground: false, part: TextStyleRules.Alert);
 
         var state = AppState.Current;
         int snooze = state.Phone.SnoozeMinutes;

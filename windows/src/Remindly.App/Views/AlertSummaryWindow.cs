@@ -169,7 +169,7 @@ public sealed class AlertSummaryWindow : Window, IStackedAlert
         Topmost = true;
         ShowInTaskbar = true;
         ShowActivated = false;
-        Theme.Dress(this, ground: false);
+        Theme.Dress(this, ground: false, part: TextStyleRules.Alert);
         System.Windows.Automation.AutomationProperties.SetAutomationId(this, "alert-summary");
 
         var state = AppState.Current;

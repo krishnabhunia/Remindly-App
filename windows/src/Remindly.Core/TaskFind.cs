@@ -81,6 +81,17 @@ public static class TaskFind
 
     public static string ListSortLabel(string sort) => Label(ListSorts, sort, ListName);
 
+    /// <summary>Round 3, step 6: the list order the page starts with (Settings → Tasks &amp; lists). An unknown code is Name.</summary>
+    public static string StartListSort(string? setting)
+    {
+        var code = (setting ?? "").Trim().ToUpperInvariant();
+        return ListSorts.Any(s => s.Code == code) ? code : ListName;
+    }
+
+    /// <summary>The list order in use: the one picked in this session, else the default from Settings.</summary>
+    public static string EffectiveListSort(string? chosen, string? setting) =>
+        chosen != null && ListSorts.Any(s => s.Code == chosen) ? chosen : StartListSort(setting);
+
     // ───────────── filter lists ─────────────
     public const string TypeAll = "ALL", TypeNormal = "NORMAL", TypeRecursive = "RECURSIVE";
     public static readonly (string Code, string Label)[] ListTypes =
@@ -113,6 +124,24 @@ public static class TaskFind
     /// <summary>The line that is ticked: with nothing chosen it is the phone's order, which is "Due date" when the phone sorts by date.</summary>
     public static string EffectiveTaskSort(string? chosen, string phoneSort) =>
         chosen is TaskDue or TaskAdded or TaskPriority or TaskName ? chosen : phoneSort == "DATE" ? TaskDue : TaskPhone;
+
+    /// <summary>Round 3, step 6: the task order the page starts with, or null for the phone's own order.</summary>
+    public static string? StartTaskSort(string? setting)
+    {
+        var code = (setting ?? "").Trim().ToUpperInvariant();
+        return TaskSorts.Any(s => s.Code == code) ? code : null;
+    }
+
+    /// <summary>The choices for "Default sort for tasks": the phone's order first, then the four sorts.</summary>
+    public static List<(string Code, string Label)> StartTaskSortChoices(string phoneSort)
+    {
+        var choices = new List<(string Code, string Label)> { ("", "As on the phone · " + PhoneSortLabel(phoneSort)) };
+        choices.AddRange(TaskSorts);
+        return choices;
+    }
+
+    /// <summary>The task order to use: the one picked in this session, else the default from Settings, else the phone's.</summary>
+    public static string? ChosenTaskSort(string? chosen, bool picked, string? setting) => picked ? chosen : StartTaskSort(setting);
 
     public static string TaskSortLabel(string? chosen, string phoneSort)
     {

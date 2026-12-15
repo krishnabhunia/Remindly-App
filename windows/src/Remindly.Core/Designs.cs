@@ -43,6 +43,12 @@ public static class Designs
     /// </summary>
     public static bool OwnPages(string? code) => Normalize(code) == Fluent;
 
+    /// <summary>
+    /// Round 3, step 6: Settings in tabs with a search, the buttons side, text styles and the text size for the
+    /// whole app. Drawn for design A first; B, C and D keep their one-page Settings and their own type.
+    /// </summary>
+    public static bool TextStyles(string? code) => Normalize(code) == Fluent;
+
     public static DesignInfo Info(string? code)
     {
         var c = Normalize(code);

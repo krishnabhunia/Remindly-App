@@ -123,6 +123,7 @@ public static class Theme
         r["MonoFont"] = FontOf(p.Mono);
         r["CardRadius"] = new CornerRadius(p.CardRadius);
         r["ControlRadius"] = new CornerRadius(p.ControlRadius);
+        TextLook.ApplyResources(r);   // step 6: the font and colour chosen for "Everything"
         Changed?.Invoke();
     }
 
@@ -134,10 +135,12 @@ public static class Theme
     }
 
     /// <summary>Gives a window the design's font and ground (editors, dialogs and the reminder card call this).</summary>
-    public static void Dress(Window w, bool ground = true)
+    public static void Dress(Window w, bool ground = true, string part = TextStyleRules.Dialog)
     {
         w.SetResourceReference(Control.FontFamilyProperty, "AppFont");
         w.SetResourceReference(Control.ForegroundProperty, "InkBrush");
         if (ground) w.SetResourceReference(Control.BackgroundProperty, "CardBrush");
+        // Step 6 (design A): the window's part of Text styles, and the text size for the whole app.
+        TextLook.Window(w, part, w.FontSize);
     }
 }
