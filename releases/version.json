@@ -1,9 +1,9 @@
 {
-  "versionCode": 240009999,
-  "versionName": "2.40.0",
-  "apk": "Remindly_2.40.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.40.0/Remindly_2.40.0.apk",
-  "sha256": "e45b8883087df2eb0c2ae9edffec9ac15b41a7a195f24eba276307c39c9498b4",
+  "versionCode": 240019999,
+  "versionName": "2.40.1",
+  "apk": "Remindly_2.40.1.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.40.1/Remindly_2.40.1.apk",
+  "sha256": "cb4b47d1b4a792c78783163e34ae963600566a78ca26cba2ab39d04b29d5f7fe",
   "sizeBytes": 16728153,
-  "notes": "Round 3, step 6, approved 12 December 2026. Design A (Fluent), Windows only. Every choice here is kept on this PC; nothing is sent to the phone, and your tasks are not changed. It sits on the Settings tabs of 2.39.0. Designs B, C and D keep their Settings as 2.39.0 made it.\nAdded\n\u2026"
+  "notes": "Nothing changes in the app: it works exactly as 2.40.0 does.\nFixed\n\u2022 An automated check of the sign-in rule (\"another Google ID's records are never uploaded\") failed by chance in about 1 build out of 5, and passed when the build was run again. The stand-in cloud server used by that check now keeps what it is sent, as the real one does, so the check gives the same answer every time."
 }
