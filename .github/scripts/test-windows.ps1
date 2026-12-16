@@ -59,7 +59,8 @@ $thisVersion = [version]$env:BASE_VERSION
 if ((InstalledVersion) -ne $thisVersion.ToString(3)) { throw "the installed Remindly.exe says $(InstalledVersion), not $($thisVersion.ToString(3))" }
 $tags = $null
 foreach ($try in 1..3) {
-  $tags = gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+  # Every page: each PR build publishes a prerelease, so the newest 100 releases can all be prereleases.
+  $tags = gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
   if ($LASTEXITCODE -eq 0 -and $tags) { break }
   Start-Sleep (10 * $try)
 }

@@ -331,8 +331,9 @@ public sealed class UpdateCoordinator
                 bool pauseInstalled = UpdateLogic.IsDowngrade(UpdateService.CurrentDisplayVersion, target);
                 StageSelectedVersionPin();
                 // A build from before profiles reads the first profile's data file only: the chosen version and the
-                // pause have to be there too, or that build could update itself straight back.
-                if (preProfiles) StageForBuildWithoutProfiles(target, pauseInstalled);
+                // pause have to be there too, or that build could update itself straight back. The other profiles are
+                // closed first (each saves on exit), so an open first profile cannot write over what is staged.
+                if (preProfiles) PrepareBuildWithoutProfiles(target, pauseInstalled, closedForRollback);
                 // Profiles: Setup closes every other open profile ("--exit"); each notes itself, this one notes itself here,
                 // and the first start after Setup reopens the same set.
                 App.Current.NoteForReopen();
@@ -369,14 +370,7 @@ public sealed class UpdateCoordinator
                 // data file. So every other profile is closed first (each saves), and when this window is not the first
                 // profile the chosen version and "auto update off" are written into the first profile's file as well —
                 // otherwise that build could update itself again at once and undo the rollback.
-                var others = ProfileHub.OpenProfiles().Where(p => p.Id != ProfileHub.Id).Select(p => p.Id).ToList();
-                if (others.Count > 0)
-                {
-                    closedForRollback.AddRange(others);
-                    if (!SingleInstance.RequestExit(others, TimeSpan.FromSeconds(20)))
-                        throw new InvalidOperationException("Another Remindly profile did not close. Close the other Remindly windows and try again");
-                }
-                StageForBuildWithoutProfiles(target, legacyAutoCheckOff);
+                PrepareBuildWithoutProfiles(target, legacyAutoCheckOff, closedForRollback);
             }
             // Profiles: the new copy waits until every old copy is gone, then reopens the profiles that noted themselves.
             // It is a plain start (no --profile): it opens the default profile, which is the one that reads the notes.
@@ -441,11 +435,20 @@ public sealed class UpdateCoordinator
     }
 
     /// <summary>
-    /// A build from before profiles reads the base folder's data file only. When this window is another profile, the
-    /// chosen version and "auto update off" are written there as well.
+    /// A build from before profiles reads the base folder's data file only. Every other open profile is closed first
+    /// (each saves on exit; <paramref name="closed"/> gets their ids so a failed change can reopen them). Then, when
+    /// this window is not the base-folder profile, the chosen version and "auto update off" are written there as
+    /// well. In that order: a profile that is still open would save its own settings over the staged ones.
     /// </summary>
-    private static void StageForBuildWithoutProfiles(string target, bool autoCheckOff)
+    private static void PrepareBuildWithoutProfiles(string target, bool autoCheckOff, List<string> closed)
     {
+        var others = ProfileHub.OpenProfiles().Where(p => p.Id != ProfileHub.Id).Select(p => p.Id).ToList();
+        if (others.Count > 0)
+        {
+            closed.AddRange(others);
+            if (!SingleInstance.RequestExit(others, TimeSpan.FromSeconds(20)))
+                throw new InvalidOperationException("Another Remindly profile did not close. Close the other Remindly windows and try again");
+        }
         if (ProfileHub.Id == Profiles.DefaultId) return;
         DataStore.StageVersionChangeIn(Path.Combine(AppPaths.BaseRoot, Path.GetFileName(AppPaths.DataFile)), target, autoCheckOff);
         Log.Info($"Rollback to {target} (no profiles): the choice was also saved for the first profile");
