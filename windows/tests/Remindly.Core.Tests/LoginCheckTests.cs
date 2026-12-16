@@ -266,25 +266,51 @@ public class LoginCheckTests : IDisposable
         public bool SettingsExist, ItemExists, Fail;
         public readonly List<string> Urls = new();
 
+        // What a commit wrote, by document name, as a read returns it. A real Firestore keeps what it is sent, and
+        // this stand-in did not: the engine's background loop starts with SetEnabled(true) and races "Sync now", and
+        // whichever pass came second read an empty cloud and uploaded the same record again. Writes was then 1 or 2
+        // by chance. Remembering the document makes the second pass see it, in either order.
+        private readonly Dictionary<string, string> _kept = new();
+
+        /// <summary>The kept documents of one collection, for a list read of ".../users/&lt;uid&gt;/&lt;collection&gt;".</summary>
+        private string[] KeptIn(string path)
+        {
+            path = Uri.UnescapeDataString(path);
+            lock (_kept)
+                return _kept.Where(d => path.EndsWith("/" + d.Key[..d.Key.LastIndexOf('/')], StringComparison.Ordinal))
+                    .Select(d => d.Value).ToArray();
+        }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (!Fail && request.Method == HttpMethod.Post && path.EndsWith(":commit"))
             {
                 // documents:commit carries the document's name in the body; the log keeps it visible as "WRITE <name>".
-                var name = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["writes"]![0]!["update"]!["name"]!.GetValue<string>();
+                var update = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["writes"]![0]!["update"]!;
+                var name = update["name"]!.GetValue<string>();
                 lock (Urls) Urls.Add("WRITE " + name);
-                Interlocked.Increment(ref Writes);
-                return Json200("{}");
+                int number = Interlocked.Increment(ref Writes);
+                // The server keeps the document and stamps it with a commit time, as Firestore does.
+                string time = $"2026-12-01T00:00:{number % 60:00}Z";
+                var kept = new JsonObject { ["name"] = name, ["updateTime"] = time, ["fields"] = update["fields"]!.DeepClone() };
+                lock (_kept) _kept[name] = kept.ToJsonString();
+                return Json200($$"""{"writeResults":[{"updateTime":"{{time}}"}],"commitTime":"{{time}}"}""");
             }
             lock (Urls) Urls.Add(request.Method.Method + " " + request.RequestUri);
             if (Fail) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             Interlocked.Increment(ref Reads);
             if (path.EndsWith("/settings/app"))
-                return SettingsExist
-                    ? Json200("""{"name":"projects/p/databases/(default)/documents/users/u/settings/app","updateTime":"2026-12-01T00:00:00Z","fields":{"json":{"stringValue":"{}"},"updatedAt":{"integerValue":"1"},"schemaVer":{"integerValue":"71"}}}""")
-                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            {
+                if (SettingsExist)
+                    return Json200("""{"name":"projects/p/databases/(default)/documents/users/u/settings/app","updateTime":"2026-12-01T00:00:00Z","fields":{"json":{"stringValue":"{}"},"updatedAt":{"integerValue":"1"},"schemaVer":{"integerValue":"71"}}}""");
+                string? settings;
+                lock (_kept) settings = _kept.FirstOrDefault(d => d.Key.EndsWith("/settings/app", StringComparison.Ordinal)).Value;
+                return settings != null ? Json200(settings) : new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
             if (request.Method == HttpMethod.Post) return Json200("[]");
+            if (KeptIn(path) is { Length: > 0 } written)
+                return Json200("{\"documents\":[" + string.Join(",", written) + "]}");
             if (ItemExists && path.EndsWith("/items"))
                 return Json200("""{"documents":[{"name":"projects/p/databases/(default)/documents/users/u/items/42","updateTime":"2026-12-01T00:00:00Z","fields":{"json":{"stringValue":"{\"id\":42}"},"updatedAt":{"integerValue":"9"},"schemaVer":{"integerValue":"71"}}}]}""");
             return Json200("{}");
@@ -372,6 +398,25 @@ public class LoginCheckTests : IDisposable
         string[] urls;
         lock (rig.Server.Urls) urls = rig.Server.Urls.ToArray();
         Assert.Contains(urls, u => u.StartsWith("WRITE") && u.Contains("/users/uid-second/items/1"));
+        sync.SetEnabled(false);
+    }
+
+    /// <summary>
+    /// The order the two tests above cannot choose: the engine's own pass finishes first, then "Sync now" reads
+    /// everything again. The record is in the cloud by then, so it is not uploaded a second time. Two "Sync now"
+    /// calls in a row make that order certain. (Until the stand-in server kept what it was sent, this wrote twice.)
+    /// </summary>
+    [Fact]
+    public async Task A_second_full_pass_does_not_upload_a_record_the_cloud_already_holds()
+    {
+        using var rig = SignedInAs("uid-second", "second.id@gmail.com");
+        var data = WithOneTask();
+        using var sync = Engine(rig, data, linkedUid: null);
+        sync.SetEnabled(true);
+        await sync.SyncNowAsync();
+        await sync.SyncNowAsync();
+        Assert.Equal(1, rig.Server.Writes);
+        Assert.Single(data.Items);
         sync.SetEnabled(false);
     }
 
