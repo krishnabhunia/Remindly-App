@@ -3,6 +3,21 @@
 Everything below is code- and unit-test-verified but has NEVER run on a real phone.
 Order chosen so the urgent OEM fix is proven first. Tick each ☐; anything odd → screenshot + Error Logs.
 
+## V. VOICE ADD AND VOICE SEARCH (2.41.0, issue #51 part 1) — one Windows PC with a microphone, design A
+
+Code- and test-verified (parsing in `VoiceCommandsTests`, the voice bar in the UI smoke test with the words handed
+in). A real microphone and the Windows speech recogniser have not been tried by any automated test.
+
+V1 ☐ Tasks → **Voice** (or Ctrl+Space), say "Add buy milk". EXPECT: the bar reads Heard: "add buy milk" and
+      Will add "Buy milk" to Today's Pending; nothing is added until **Add task**.
+V2 ☐ Say "Add fix the tap to the Home list" (a list you have). EXPECT: Will add "Fix the tap" to Home; Add task puts it there.
+V3 ☐ Inside a list, use the mic beside quick add and say "Call the bank". EXPECT: it goes to the open list.
+V4 ☐ Use the mic beside the search box and say "milk". EXPECT: the search box reads milk and shows the results.
+V5 ☐ Say something else ("hello"). EXPECT: nothing runs; the bar says what can be said; Try again listens again.
+V6 ☐ Unplug or block the microphone (Windows Settings → Privacy & security → Microphone). EXPECT: the bar says no
+      microphone was found; Remindly keeps working.
+V7 ☐ Check which recogniser was used on a PC with English (India) speech installed, and on one with only English (US).
+
 ## Z. PHONE AND PC STAY IN STEP (2.27.1, issue #23) — one phone + one Windows PC, same Google ID
 
 Code- and test-verified (engine against an in-memory Firestore and the Firestore emulator; Android rules in
