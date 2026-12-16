@@ -1128,7 +1128,10 @@ public sealed class SettingsView : Grid, IPage
         DockPanel.SetDock(head, Dock.Top);
         head.Children.Add(Ui.H2(VersionWindows.Heading));
         head.Children.Add(new TextBlock { Text = VersionWindows.Lead, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8), Foreground = Ui.Res("InkSubtleBrush") });
-        if (AppState.Current.Settings.UpdatePinnedVersion is { Length: > 0 } pinned)
+        // Shown only while updates are really paused (a downgrade switched automatic checks off). A version
+        // chosen as an ordinary update, with automatic checks still on, is not a pause and says nothing here.
+        if (AppState.Current.Settings is { UpdatePinnedVersion: { Length: > 0 } pinned } versionSettings &&
+            UpdateLogic.ChecksPaused(pinned, versionSettings.UpdateAutoCheck))
         {
             var pinLabel = new TextBlock { Text = $"Pinned to v{pinned}: automatic checks are paused.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
             var unpin = new Button { Content = "Resume updates", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 8) };
@@ -1301,23 +1304,11 @@ public sealed class SettingsView : Grid, IPage
                 Profiles.DefaultOf(ProfileHub.List).Name);
             if (defaultWarning.Length > 0)
                 question = (question ?? $"Install v{release.DisplayVersion}?") + defaultWarning;
-            if (older && !InstallInfo.IsInstalledMode())
-                question += "\n\nAutomatic update checks are switched off in the older portable version to keep your choice.";
             if (question is not null && MessageBox.Show(window, question, VersionWindows.QuestionTitle(older), MessageBoxButton.YesNo,
                     older ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
-            if (older && InstallInfo.IsInstalledMode())
-            {
-                string? backup;
-                try { backup = UpdateCoordinator.CreateVersionBackup(); }
-                catch (Exception ex) { Ui.Info("The downgrade stopped because your data could not be backed up: " + ex.Message); return; }
-                MessageBox.Show(window, "Downgrading the installed edition has not passed compatibility testing. " +
-                    "The selected release page will open for a manual installer review. " +
-                    (backup is null ? "There was no existing data file to back up." : "Your data backup is saved at: " + backup),
-                    "Manual downgrade required", MessageBoxButton.OK, MessageBoxImage.Information);
-                InstallInfo.OpenUrl(release.HtmlUrl);
-                return;
-            }
+            // An installed copy downgrades like a portable one (issue #12): the chosen version's own Setup runs
+            // silently after the data backup. The build's install test proves it against the newest release.
             // Dialog 3.5: with several profiles open the update closes and reopens all of them — say so first.
             if (!ProfileUi.ConfirmUpdateAll()) return;
             window.Close();

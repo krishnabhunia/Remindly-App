@@ -270,6 +270,11 @@ public sealed record AppSettings
     public bool UpdateBeta { get; init; }
     public string? UpdatePinnedVersion { get; init; }
     public string? UpdatePendingPinnedVersion { get; init; }
+    /// <summary>
+    /// The version whose downgrade switched automatic checks off (they were on before it), else null. When that
+    /// version does not arrive the checks come back on; "Resume updates" clears it. PC only, never uploaded.
+    /// </summary>
+    public string? UpdateAutoCheckPausedFor { get; init; }
     public long UpdateLastCheck { get; init; }
     public bool StartWithWindows { get; init; }
     /// <summary>

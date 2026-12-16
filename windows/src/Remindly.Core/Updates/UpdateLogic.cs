@@ -130,6 +130,78 @@ public static class UpdateLogic
     public static bool RequiresLegacyAutoCheckOff(string current, string target, bool portableMode) =>
         portableMode && CompareVersions(target, current) < 0;
 
+    /// <summary>True when <paramref name="target"/> is older than <paramref name="current"/>, betas included.</summary>
+    public static bool IsDowngrade(string current, string target) => CompareVersions(target, current) < 0;
+
+    /// <summary>
+    /// Updates are paused when a version was chosen and automatic checks are off: the state a downgrade leaves
+    /// behind, in an installed and in a portable copy alike (issue #12). A chosen version with automatic checks
+    /// still on is not a pause, so an ordinary update never reads as "pinned".
+    /// </summary>
+    public static bool ChecksPaused(string? pinnedVersion, bool autoCheck) =>
+        !string.IsNullOrEmpty(pinnedVersion) && !autoCheck;
+
+    private static bool Same(string? a, string? b) =>
+        !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The first thing a start does with the version settings. A chosen version becomes the pin only when it is the
+    /// version that is running. When it is not (Setup or the new exe failed and the earlier version came back), the
+    /// choice is dropped and the pause made for that downgrade is undone. A pin for a version that no longer runs
+    /// (another version was installed by hand) goes, and its own pause with it. A pause made for another version
+    /// is never touched.
+    /// </summary>
+    public static AppSettings SettleVersionChange(AppSettings s, string installed)
+    {
+        if (s.UpdatePendingPinnedVersion is { Length: > 0 } pending)
+        {
+            if (Same(pending, installed)) return s with { UpdatePinnedVersion = pending, UpdatePendingPinnedVersion = null };
+            return CancelVersionChange(s);
+        }
+        if (s.UpdatePinnedVersion is { Length: > 0 } pinned && !Same(pinned, installed))
+        {
+            bool ownPause = Same(s.UpdateAutoCheckPausedFor, pinned);
+            return s with
+            {
+                UpdatePinnedVersion = null,
+                UpdateAutoCheck = s.UpdateAutoCheck || ownPause,
+                UpdateAutoCheckPausedFor = ownPause ? null : s.UpdateAutoCheckPausedFor,
+            };
+        }
+        return s;
+    }
+
+    /// <summary>
+    /// What is saved just before a chosen version is started. A downgrade switches automatic checks off first, in
+    /// an installed and in a portable copy, so the older copy cannot update itself straight back and offers no
+    /// "Update to v…" by itself; when that is what switched them off, the version is remembered.
+    /// </summary>
+    public static AppSettings StageVersionChange(AppSettings s, string current, string target)
+    {
+        bool pause = IsDowngrade(current, target);
+        return s with
+        {
+            UpdatePendingPinnedVersion = target,
+            UpdateAutoCheck = !pause && s.UpdateAutoCheck,
+            UpdateAutoCheckPausedFor = pause && s.UpdateAutoCheck ? target : s.UpdateAutoCheckPausedFor,
+        };
+    }
+
+    /// <summary>
+    /// What a version change that did not start leaves: no choice, and the pause made for it undone (automatic
+    /// checks on again). A pause that an earlier downgrade made stays.
+    /// </summary>
+    public static AppSettings CancelVersionChange(AppSettings s)
+    {
+        bool ownPause = Same(s.UpdateAutoCheckPausedFor, s.UpdatePendingPinnedVersion);
+        return s with
+        {
+            UpdatePendingPinnedVersion = null,
+            UpdateAutoCheck = s.UpdateAutoCheck || ownPause,
+            UpdateAutoCheckPausedFor = ownPause ? null : s.UpdateAutoCheckPausedFor,
+        };
+    }
+
     /// <summary>The first version with profiles (one window per Google ID).</summary>
     public const string FirstProfilesVersion = "2.23.0";
 
