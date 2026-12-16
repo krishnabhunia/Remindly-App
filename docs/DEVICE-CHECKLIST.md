@@ -201,7 +201,7 @@ X10 ☐ ⚑ Notifications denied (from X2): set a 1-minute Alarm item. Record wh
       sound yes/no, card yes/no. (Android normally hides the full-screen card when notifications are
       off. The permission text says "alarms may still sound" — confirm or correct it.)
 
-## DG. WINDOWS: DOWNGRADE IN THE INSTALLED COPY, AND THE PAUSE (2.40.1, issue #12) — one PC, both an installed and a portable copy
+## DG. WINDOWS: DOWNGRADE IN THE INSTALLED COPY, AND THE PAUSE (2.40.2, issue #12) — one PC, both an installed and a portable copy
 
 DG1 ☐ INSTALLED copy, Auto update ON: About (design A) or Settings → Updates → Update or downgrade… → choose an
       Old · Release line → Downgrade to v…. EXPECT: one question (backup, settings may not carry back, automatic
@@ -209,7 +209,7 @@ DG1 ☐ INSTALLED copy, Auto update ON: About (design A) or Settings → Updates
       older one. No GitHub page opens.
 DG2 ☐ In that older copy: wait a minute, then close and reopen it. EXPECT: no "Update to v…" button appears by
       itself and no update notice; Updates says "automatic checks are off".
-DG3 ☐ Older copy → Update or downgrade…. EXPECT (when the older copy is 2.40.1 or later): "Pinned to v…: automatic
+DG3 ☐ Older copy → Update or downgrade…. EXPECT (when the older copy is 2.40.2 or later): "Pinned to v…: automatic
       checks are paused." with Resume updates. Press it → "Updates resumed"; Auto update is ON again.
 DG4 ☐ Update back to the newest release from the same window. EXPECT: installs without a question; afterwards the
       window shows NO "Pinned" line, and Auto update is as DG3 left it.

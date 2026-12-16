@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.40.1 — An installed copy downgrades by itself; "Pinned" only after a downgrade (16-Dec-2026)
+## 2.40.2 — An installed copy downgrades by itself; "Pinned" only after a downgrade (16-Dec-2026)
 
 ### Fixed
 - **An installed Remindly downgrades by itself.** Choose an older version in **Update or downgrade**, answer the
@@ -21,6 +21,15 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 
 ### Unchanged
 - A release installs without a question, a beta asks once, a downgrade always asks. Android keeps its own updater.
+
+## 2.40.1 — a test made reliable (15-Dec-2026)
+
+Nothing changes in the app: it works exactly as 2.40.0 does.
+
+### Fixed
+- An automated check of the sign-in rule ("another Google ID's records are never uploaded") failed by chance in about
+  1 build out of 5, and passed when the build was run again. The stand-in cloud server used by that check now keeps
+  what it is sent, as the real one does, so the check gives the same answer every time.
 
 ## 2.40.0 — Search in Settings, text styles, buttons side, default sort (15-Dec-2026)
 
