@@ -12,7 +12,8 @@ namespace Remindly.App.Services;
 ///  • checks GitHub at startup and then daily when enabled;
 ///  • automatic checks notify but never download or install a release on their own;
 ///  • only the exact version the user selects may be downloaded, checksum-verified and installed;
-///  • a chosen version becomes pinned only after that executable successfully starts.
+///  • a chosen version becomes pinned only after that executable successfully starts;
+///  • a downgrade pauses automatic checks, in an installed and in a portable copy (issue #12).
 /// With the box unticked nothing is checked automatically; Settings → Updates → Check now still works.
 /// </summary>
 public sealed class UpdateCoordinator
@@ -26,7 +27,6 @@ public sealed class UpdateCoordinator
     private string? _pendingFile;
     private bool _busy;
     private string? _pendingVersionPin;
-    private bool _restoreAutoCheckOnFailure;
     /// <summary>Held while this profile downloads and installs a version: one update at a time for all profiles.</summary>
     private FileStream? _updateLock;
 
@@ -46,22 +46,10 @@ public sealed class UpdateCoordinator
     {
         // Complete a pin only when the selected executable is actually running.
         // If an installer failed and the previous version reopened, discard the pending pin.
+        // A downgrade that did not arrive also gets its automatic checks back (UpdateLogic.SettleVersionChange).
         var s = AppState.Current.Settings;
-        if (s.UpdatePendingPinnedVersion is { Length: > 0 } pending)
-        {
-            var installed = UpdateService.CurrentDisplayVersion;
-            AppState.Current.UpdateSettingsQuiet(x => x with
-            {
-                UpdatePinnedVersion = string.Equals(pending, installed, StringComparison.OrdinalIgnoreCase)
-                    ? pending : x.UpdatePinnedVersion,
-                UpdatePendingPinnedVersion = null
-            });
-        }
-        else if (s.UpdatePinnedVersion is { Length: > 0 } pinned &&
-                 !string.Equals(pinned, UpdateService.CurrentDisplayVersion, StringComparison.OrdinalIgnoreCase))
-        {
-            AppState.Current.UpdateSettingsQuiet(x => x with { UpdatePinnedVersion = null });
-        }
+        if (UpdateLogic.SettleVersionChange(s, UpdateService.CurrentDisplayVersion) != s)
+            AppState.Current.UpdateSettingsQuiet(x => UpdateLogic.SettleVersionChange(x, UpdateService.CurrentDisplayVersion));
         // Keep Remindly.old.exe as a recoverable previous portable build.
         SystemEvents.PowerModeChanged += (_, e) =>
         {
@@ -174,7 +162,7 @@ public sealed class UpdateCoordinator
         }
     }
 
-    /// <summary>Save validated user data before any version change, including manual installed rollback.</summary>
+    /// <summary>Save validated user data before any version change, an update or a downgrade.</summary>
     public static string? CreateVersionBackup()
     {
         if (!File.Exists(AppPaths.DataFile)) return null;
@@ -190,7 +178,7 @@ public sealed class UpdateCoordinator
         return backup;
     }
 
-    /// <param name="resumeAutoCheck">Resume updates (UD1): also turn automatic checks back on, which a portable
+    /// <param name="resumeAutoCheck">Resume updates (UD1): also turn automatic checks back on, which a
     /// downgrade switched off so the older copy could not update itself straight back.</param>
     public void ClearVersionPin(bool resumeAutoCheck = false)
     {
@@ -199,6 +187,7 @@ public sealed class UpdateCoordinator
         {
             UpdatePinnedVersion = null, UpdatePendingPinnedVersion = null,
             UpdateAutoCheck = resumeAutoCheck || x.UpdateAutoCheck,
+            UpdateAutoCheckPausedFor = resumeAutoCheck ? null : x.UpdateAutoCheckPausedFor,
         });
         SetStatus("Version pin removed. You can choose another release.");
     }
@@ -206,17 +195,11 @@ public sealed class UpdateCoordinator
     private bool StageSelectedVersionPin()
     {
         if (_pendingVersionPin is not { } version) return false;
-        // An older portable executable may not understand the new version pin and
-        // may silently reinstall the newest build. Disable the legacy auto-update
-        // setting before the old executable starts.
-        bool disableLegacyAutoUpdate = UpdateLogic.RequiresLegacyAutoCheckOff(
-            UpdateService.CurrentDisplayVersion, version, portableMode: !InstallInfo.IsInstalledMode());
-        _restoreAutoCheckOnFailure = disableLegacyAutoUpdate && AppState.Current.Settings.UpdateAutoCheck;
-        AppState.Current.UpdateSettingsQuiet(x => x with
-        {
-            UpdatePendingPinnedVersion = version,
-            UpdateAutoCheck = disableLegacyAutoUpdate ? false : x.UpdateAutoCheck
-        });
+        // An older copy, installed or portable, may not understand the version pin and may reinstall the newest
+        // build by itself, or offer it at once. A downgrade therefore switches automatic checks off before the
+        // older copy starts (UpdateLogic.StageVersionChange).
+        var current = UpdateService.CurrentDisplayVersion;
+        AppState.Current.UpdateSettingsQuiet(x => UpdateLogic.StageVersionChange(x, current, version));
         var saved = DataStore.Parse(File.ReadAllText(AppPaths.DataFile));
         if (!string.Equals(saved?.Settings.UpdatePendingPinnedVersion, version, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Could not persist the selected version safely; the update was stopped.");
@@ -240,8 +223,10 @@ public sealed class UpdateCoordinator
             SetStatus(r.Message);
             if (r.Status == UpdateStatus.UpdateAvailable)
             {
-                if (AppState.Current.Settings.UpdatePinnedVersion is { Length: > 0 } pin)
-                    SetStatus($"Pinned to Remindly {pin}. Open version history to choose another release.");
+                // Only a pause keeps the notice back: a version chosen as an ordinary update is not one.
+                var chosen = AppState.Current.Settings;
+                if (UpdateLogic.ChecksPaused(chosen.UpdatePinnedVersion, chosen.UpdateAutoCheck))
+                    SetStatus($"Pinned to Remindly {chosen.UpdatePinnedVersion}. Open version history to choose another release.");
                 else App.Tray?.Balloon("Remindly update", r.Message + $" Open {UpdatesPlace} to choose a version.");
             }
             return r;
@@ -343,7 +328,11 @@ public sealed class UpdateCoordinator
                 // Setup finds this copy running, asks it to exit (--exit → the Exit event), installs and starts it again.
                 var args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /REMINDLYUPDATE=1" + (hidden ? " /RELAUNCH=tray" : "");
                 attemptedStagePin = true;
+                bool pauseInstalled = UpdateLogic.IsDowngrade(UpdateService.CurrentDisplayVersion, target);
                 StageSelectedVersionPin();
+                // A build from before profiles reads the first profile's data file only: the chosen version and the
+                // pause have to be there too, or that build could update itself straight back.
+                if (preProfiles) StageForBuildWithoutProfiles(target, pauseInstalled);
                 // Profiles: Setup closes every other open profile ("--exit"); each notes itself, this one notes itself here,
                 // and the first start after Setup reopens the same set.
                 App.Current.NoteForReopen();
@@ -372,7 +361,7 @@ public sealed class UpdateCoordinator
             previousPortable = old;
             replacedPortable = true;
             attemptedStagePin = true;
-            bool legacyAutoCheckOff = UpdateLogic.RequiresLegacyAutoCheckOff(UpdateService.CurrentDisplayVersion, target, portableMode: true);
+            bool legacyAutoCheckOff = UpdateLogic.IsDowngrade(UpdateService.CurrentDisplayVersion, target);
             StageSelectedVersionPin();
             if (preProfiles)
             {
@@ -387,11 +376,7 @@ public sealed class UpdateCoordinator
                     if (!SingleInstance.RequestExit(others, TimeSpan.FromSeconds(20)))
                         throw new InvalidOperationException("Another Remindly profile did not close. Close the other Remindly windows and try again");
                 }
-                if (ProfileHub.Id != Profiles.DefaultId)
-                {
-                    DataStore.StageVersionChangeIn(Path.Combine(AppPaths.BaseRoot, Path.GetFileName(AppPaths.DataFile)), target, legacyAutoCheckOff);
-                    Log.Info($"Rollback to {target} (no profiles): the choice was also saved for the first profile");
-                }
+                StageForBuildWithoutProfiles(target, legacyAutoCheckOff);
             }
             // Profiles: the new copy waits until every old copy is gone, then reopens the profiles that noted themselves.
             // It is a plain start (no --profile): it opens the default profile, which is the one that reads the notes.
@@ -413,12 +398,7 @@ public sealed class UpdateCoordinator
             _pendingVersionPin = null;
             ReleaseUpdateLock();
             if (attemptedStagePin)
-                AppState.Current.UpdateSettingsQuiet(x => x with
-                {
-                    UpdatePendingPinnedVersion = null,
-                    UpdateAutoCheck = _restoreAutoCheckOnFailure || x.UpdateAutoCheck
-                });
-            _restoreAutoCheckOnFailure = false;
+                AppState.Current.UpdateSettingsQuiet(UpdateLogic.CancelVersionChange);
             string recovery = "";
             if (replacedPortable && originalPortable != null && previousPortable != null && File.Exists(previousPortable))
             {
@@ -458,6 +438,17 @@ public sealed class UpdateCoordinator
             SetStatus("Could not install the selected version: " + ex.Message + "." + recovery);
             App.Tray?.Balloon("Remindly update", $"The selected version could not be started. Open {UpdatesPlace}.", warning: true);
         }
+    }
+
+    /// <summary>
+    /// A build from before profiles reads the base folder's data file only. When this window is another profile, the
+    /// chosen version and "auto update off" are written there as well.
+    /// </summary>
+    private static void StageForBuildWithoutProfiles(string target, bool autoCheckOff)
+    {
+        if (ProfileHub.Id == Profiles.DefaultId) return;
+        DataStore.StageVersionChangeIn(Path.Combine(AppPaths.BaseRoot, Path.GetFileName(AppPaths.DataFile)), target, autoCheckOff);
+        Log.Info($"Rollback to {target} (no profiles): the choice was also saved for the first profile");
     }
 
     private void SetStatus(string s)

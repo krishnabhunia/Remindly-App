@@ -4,6 +4,24 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.40.1 — An installed copy downgrades by itself; "Pinned" only after a downgrade (16-Dec-2026)
+
+### Fixed
+- **An installed Remindly downgrades by itself.** Choose an older version in **Update or downgrade**, answer the
+  question, and Remindly installs it and opens again, as the portable copy already did. Before, the installed copy
+  only opened the version's page on GitHub and left the installing to you. Your data is still backed up first.
+- **A downgrade pauses automatic checks in the installed copy too.** The older version cannot update itself
+  straight back, and no **Update to v…** button appears by itself. **Resume updates** in the Update or downgrade
+  window turns the checks on again.
+- **An ordinary update no longer says "Pinned … automatic checks are paused".** That line and **Resume updates**
+  are shown only while updates are really paused. The notice in the notification area for the next new version
+  comes back after an update.
+- **A downgrade that does not finish puts automatic checks back on** the next time Remindly opens, when the
+  downgrade is what had switched them off.
+
+### Unchanged
+- A release installs without a question, a beta asks once, a downgrade always asks. Android keeps its own updater.
+
 ## 2.40.0 — Search in Settings, text styles, buttons side, default sort (15-Dec-2026)
 
 Round 3, step 6, approved 12 December 2026. Design A (Fluent), Windows only. Every choice here is kept on this PC;

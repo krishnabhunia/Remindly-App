@@ -157,11 +157,13 @@ jobs:
         DOTNET_NOLOGO: '1'
         BASE_VERSION: ${{ steps.plan.outputs.base }}
         PACKAGE_VERSION: ${{ steps.plan.outputs.version }}
-    - name: Install, upgrade while running, and uninstall
-      timeout-minutes: 10
+    - name: Install, upgrade while running, downgrade, and uninstall
+      timeout-minutes: 15
       run: '& ../.github/scripts/test-windows.ps1'
       working-directory: windows
       env:
+        # The downgrade check downloads the newest published release (issue #12).
+        GH_TOKEN: ${{ github.token }}
         DOTNET_CLI_TELEMETRY_OPTOUT: '1'
         DOTNET_NOLOGO: '1'
         BASE_VERSION: ${{ steps.plan.outputs.base }}

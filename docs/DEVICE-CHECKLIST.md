@@ -201,6 +201,26 @@ X10 ☐ ⚑ Notifications denied (from X2): set a 1-minute Alarm item. Record wh
       sound yes/no, card yes/no. (Android normally hides the full-screen card when notifications are
       off. The permission text says "alarms may still sound" — confirm or correct it.)
 
+## DG. WINDOWS: DOWNGRADE IN THE INSTALLED COPY, AND THE PAUSE (2.40.1, issue #12) — one PC, both an installed and a portable copy
+
+DG1 ☐ INSTALLED copy, Auto update ON: About (design A) or Settings → Updates → Update or downgrade… → choose an
+      Old · Release line → Downgrade to v…. EXPECT: one question (backup, settings may not carry back, automatic
+      checks pause) → Yes → Remindly closes, installs and opens again by itself; the version in the window is the
+      older one. No GitHub page opens.
+DG2 ☐ In that older copy: wait a minute, then close and reopen it. EXPECT: no "Update to v…" button appears by
+      itself and no update notice; Updates says "automatic checks are off".
+DG3 ☐ Older copy → Update or downgrade…. EXPECT (when the older copy is 2.40.1 or later): "Pinned to v…: automatic
+      checks are paused." with Resume updates. Press it → "Updates resumed"; Auto update is ON again.
+DG4 ☐ Update back to the newest release from the same window. EXPECT: installs without a question; afterwards the
+      window shows NO "Pinned" line, and Auto update is as DG3 left it.
+DG5 ☐ PORTABLE copy: repeat DG1 to DG4. EXPECT: the same, and Remindly.old.exe stays beside Remindly.exe.
+DG6 ☐ Data: after DG1 and after DG4 every list, task and setting is still there; the Backup folder holds a
+      before-version-change-….json from each change.
+DG7 ☐ Two profiles open, then DG1. EXPECT: the question about closing all profiles first; both profiles reopen in
+      the older copy (2.23.0 or later).
+DG8 ☐ A downgrade to a version older than 2.23.0 (no profiles), from a second profile. EXPECT: the warning that
+      only the first profile opens; the older copy does not update itself back.
+
 ## SH. WINDOWS: SHARE AND COPY A TASK LIST (2.25.0, issue #38) — one PC; WhatsApp Desktop or Web; a mail app
 
 Automated: the text of all five scenarios, the order, the tasks left out, the messages, the link limit and the window

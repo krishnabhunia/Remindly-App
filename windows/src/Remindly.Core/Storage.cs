@@ -329,6 +329,7 @@ public static class DataStore
         {
             UpdatePendingPinnedVersion = version,
             UpdateAutoCheck = autoCheckOff ? false : d.Settings.UpdateAutoCheck,
+            UpdateAutoCheckPausedFor = autoCheckOff && d.Settings.UpdateAutoCheck ? version : d.Settings.UpdateAutoCheckPausedFor,
         };
         Directory.CreateDirectory(Path.GetDirectoryName(dataFile)!);
         var tmp = dataFile + ".tmp";

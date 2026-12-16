@@ -40,6 +40,72 @@ $after = (Get-Process -Name Remindly | Select-Object -First 1).Id
 if ($after -eq $before) { throw "Remindly was not restarted (same process $before)" }
 Write-Host "update while running: closed pid $before, restarted as pid $after"
 
+# 2a. Downgrade and back (issue #12). An installed copy downgrades by running the chosen older version's own Setup
+#     with the same switches Remindly uses (no /DIR and no /CURRENTUSER: Setup has to find this install by itself).
+#     The newest published release older than this build is the older version; then this build is installed again.
+$repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'krishnabhunia/remindly-app' }
+$selfSwitches = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/REMINDLYUPDATE=1', '/RELAUNCH=tray')
+function InstalledVersion { $v = [version](Get-Item "$dir\Remindly.exe").VersionInfo.FileVersion; "$($v.Major).$($v.Minor).$($v.Build)" }
+function WaitOtherProcess([int]$oldId, [int]$seconds = 90) {
+  $t = 0
+  while ($t -lt $seconds) {
+    $now = @(Get-Process -Name Remindly -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    if ($now.Count -gt 0 -and $now -notcontains $oldId) { return $true }
+    Start-Sleep 1; $t++
+  }
+  return $false
+}
+$thisVersion = [version]$env:BASE_VERSION
+if ((InstalledVersion) -ne $thisVersion.ToString(3)) { throw "the installed Remindly.exe says $(InstalledVersion), not $($thisVersion.ToString(3))" }
+$tags = $null
+foreach ($try in 1..3) {
+  $tags = gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+  if ($LASTEXITCODE -eq 0 -and $tags) { break }
+  Start-Sleep (10 * $try)
+}
+if (-not $tags) { throw "the list of published releases could not be read from GitHub" }
+$older = @($tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } |
+  Where-Object { $_ -lt $thisVersion } | Sort-Object -Descending)[0]
+if (-not $older) { throw "no published release is older than $thisVersion, so the downgrade cannot be tested" }
+$olderName = $older.ToString(3)
+$olderDir = "$env:RUNNER_TEMP\older-release"
+New-Item -ItemType Directory -Path $olderDir -Force | Out-Null
+foreach ($try in 1..3) {
+  gh release download "v$olderName" --repo $repo --pattern "Remindly_$olderName.zip" --dir $olderDir --clobber
+  if ($LASTEXITCODE -eq 0) { break }
+  Start-Sleep (10 * $try)
+}
+if (-not (Test-Path "$olderDir\Remindly_$olderName.zip")) { throw "Remindly_$olderName.zip could not be downloaded from release v$olderName" }
+Expand-Archive "$olderDir\Remindly_$olderName.zip" -DestinationPath $olderDir -Force
+$olderSetup = "$olderDir\windows-x64\Remindly_$olderName.exe"
+if (-not (Test-Path $olderSetup)) { throw "release v$olderName has no windows-x64\Remindly_$olderName.exe" }
+
+if (-not (Running)) { throw "Remindly is not running before the downgrade" }
+$before = (Get-Process -Name Remindly | Select-Object -First 1).Id
+$code = RunAndWait $olderSetup ($selfSwitches + "/LOG=$env:RUNNER_TEMP\setup-downgrade.log")
+if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\setup-downgrade.log" -Tail 60; throw "downgrade to $olderName failed ($code)" }
+if ((InstalledVersion) -ne $olderName) { throw "after the downgrade Remindly.exe says $(InstalledVersion), not $olderName" }
+$marker = Get-ItemProperty 'HKCU:\Software\Remindly'
+if ($marker.InstallDir.TrimEnd('\') -ne $dir.TrimEnd('\')) { throw "the downgrade installed to '$($marker.InstallDir)', not to '$dir'" }
+if ($marker.Version -ne $olderName) { throw "after the downgrade the Version marker says '$($marker.Version)', not '$olderName'" }
+if (-not (WaitOtherProcess $before)) { throw "the older Setup did not restart Remindly after the downgrade" }
+Start-Sleep 5
+$base = Join-Path $env:LOCALAPPDATA 'Remindly'
+if (-not (Select-String -Path "$base\remindly.log" -Pattern "Remindly $olderName starting (installed)" -SimpleMatch -Quiet)) {
+  Get-Content "$base\remindly.log" -Tail 30; throw "the older copy ($olderName) did not start as an installed copy" }
+$kept = Get-Content (Join-Path $base 'remindly-data.json') -Raw | ConvertFrom-Json
+if ($kept.settings.updateAutoCheck -ne $false) { throw "the downgrade did not keep the data file: updateAutoCheck is '$($kept.settings.updateAutoCheck)'" }
+Write-Host "downgrade: $($thisVersion.ToString(3)) -> $olderName by the older version's own Setup, restarted, data file kept"
+
+# ...and back up: this build's Setup over the older copy, the way the older copy updates itself.
+$before = (Get-Process -Name Remindly | Select-Object -First 1).Id
+$code = RunAndWait $setup ($selfSwitches + "/LOG=$env:RUNNER_TEMP\setup-back.log")
+if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\setup-back.log" -Tail 60; throw "update back from $olderName failed ($code)" }
+if ((InstalledVersion) -ne $thisVersion.ToString(3)) { throw "after updating back Remindly.exe says $(InstalledVersion), not $($thisVersion.ToString(3))" }
+if (-not (WaitOtherProcess $before)) { throw "Setup did not restart Remindly after updating back from $olderName" }
+Start-Sleep 5
+Write-Host "update back: $olderName -> $($thisVersion.ToString(3)), restarted"
+
 # 2b. Profiles (one window per Google ID): a second profile is its own process, the same profile started twice is
 #     not, and Setup closes every open profile and reopens the same set.
 $base = Join-Path $env:LOCALAPPDATA 'Remindly'
