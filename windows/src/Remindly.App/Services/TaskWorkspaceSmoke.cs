@@ -265,6 +265,18 @@ internal static class TaskWorkspaceSmoke
         await Idle();
         check(!voiceBar.IsVisible && !state.LiveItems(Tab.TASKS).Any(i => i.Title == "V1 spoken pending task"), p + "Cancel adds nothing");
 
+        // The destination shown is the one used, even if another page is opened before Add task.
+        view.OpenTaskList(list.Id);
+        await Idle();
+        view.VoiceHeardForTest("add v1 open list task", VoiceMode.Command);
+        await Idle();
+        Click(Require<Button>(view, "task-back"));
+        await Idle();
+        Click(Require<Button>(view, "voice-confirm-add"));
+        await Idle();
+        check(state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "V1 open list task")?.ListId == list.Id,
+            p + "a task heard inside a list goes to that list even after going back before Add task");
+
         view.VoiceHeardForTest("search for v1 voice", VoiceMode.Command);
         await Idle();
         check(Require<TextBox>(view, "workspace-search").Text == "v1 voice" && voiceBar.IsVisible, p + "a spoken search fills the same search box");

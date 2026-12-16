@@ -92,13 +92,16 @@ public static class VoiceCommands
             .OrderByDescending(c => c.Index);
         foreach (var (index, length) in cuts)
         {
-            var name = Key(StripListWords(title[(index + length)..]));
-            if (name.Length == 0) continue;
             var left = title[..index];
             if (Key(left).Length == 0) continue;
-            var match = live.FirstOrDefault(l => Key(l.Name) == name);
-            if (match != null) return (left, match.Id, match.Name);
-            if (name == Key(TaskLists.PendingName)) return (left, null, TaskLists.PendingName);
+            var said = title[(index + length)..];
+            // The name exactly as said first ("My Work" is a list name), then without "the / my / list".
+            foreach (var name in new[] { Key(said), Key(StripListWords(said)) }.Where(n => n.Length > 0).Distinct())
+            {
+                var match = live.FirstOrDefault(l => Key(l.Name) == name);
+                if (match != null) return (left, match.Id, match.Name);
+                if (name == Key(TaskLists.PendingName)) return (left, null, TaskLists.PendingName);
+            }
         }
         return (title, null, null);
     }

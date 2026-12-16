@@ -76,7 +76,9 @@ public sealed partial class ItemsView
         switch (command.Kind)
         {
             case VoiceKind.Add:
-                var add = VoiceAction("Add task", "voice-confirm-add", () => ConfirmVoiceAdd(command), primary: true);
+                // The destination is fixed now, as shown: opening another list before Add task does not move the task.
+                long? openList = TaskListForNew;
+                var add = VoiceAction("Add task", "voice-confirm-add", () => ConfirmVoiceAdd(command, openList), primary: true);
                 ShowVoice(heard, will, add, VoiceAction("Cancel", "voice-cancel", HideVoice));
                 add.Focus();
                 break;
@@ -92,10 +94,10 @@ public sealed partial class ItemsView
         }
     }
 
-    private void ConfirmVoiceAdd(VoiceCommand command)
+    private void ConfirmVoiceAdd(VoiceCommand command, long? openList)
     {
-        // A named Today's Pending goes there even from inside another list; no list named follows quick add.
-        long? listId = command.ListId ?? (command.ListName == TaskLists.PendingName ? PendingListId() : (long?)null);
+        // A named list wins; with none named, the list that was open when the preview was shown, else Today's Pending.
+        long listId = command.ListId ?? (command.ListName == TaskLists.PendingName ? PendingListId() : openList ?? PendingListId());
         if (AddQuick(_tab, command.Text, listId)) HideVoice();
     }
 

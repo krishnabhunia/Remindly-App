@@ -12,6 +12,9 @@ public class VoiceCommandsTests
         new TaskList { Id = 12, Name = "Home Repairs" },
         new TaskList { Id = TaskLists.PendingId, Name = TaskLists.PendingName },
         new TaskList { Id = 13, Name = "Old", DeletedAt = 5 },
+        new TaskList { Id = 14, Name = "My Work" },
+        new TaskList { Id = 15, Name = "Work" },
+        new TaskList { Id = 16, Name = "Reading List" },
     };
 
     [Theory]
@@ -42,6 +45,17 @@ public class VoiceCommandsTests
         Assert.Equal(listId, c.ListId);
         Assert.Equal(listName, c.ListName);
         Assert.Equal($"Will add “{title}” to {listName}.", VoiceCommands.Preview(c, "Anything"));
+    }
+
+    [Theory]
+    [InlineData("add call alice to my work", 14L, "My Work")]
+    [InlineData("add call alice to work", 15L, "Work")]
+    [InlineData("add call alice to the work list", 15L, "Work")]
+    [InlineData("add dune to reading list", 16L, "Reading List")]
+    public void A_list_whose_name_starts_or_ends_with_my_the_or_list_is_matched_as_said(string heard, long listId, string listName)
+    {
+        var c = VoiceCommands.Parse(heard, VoiceMode.Command, Lists);
+        Assert.Equal((listId, listName), (c.ListId!.Value, c.ListName));
     }
 
     [Fact]
