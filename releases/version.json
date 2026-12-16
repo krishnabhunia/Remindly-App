@@ -1,9 +1,9 @@
 {
-  "versionCode": 240019999,
-  "versionName": "2.40.1",
-  "apk": "Remindly_2.40.1.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.40.1/Remindly_2.40.1.apk",
-  "sha256": "cb4b47d1b4a792c78783163e34ae963600566a78ca26cba2ab39d04b29d5f7fe",
+  "versionCode": 240029999,
+  "versionName": "2.40.2",
+  "apk": "Remindly_2.40.2.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.40.2/Remindly_2.40.2.apk",
+  "sha256": "869656770809dbe621f934deb3e964e9fab8bd2ad998c214117612aea1d088e1",
   "sizeBytes": 16728153,
-  "notes": "Nothing changes in the app: it works exactly as 2.40.0 does.\nFixed\n\u2022 An automated check of the sign-in rule (\"another Google ID's records are never uploaded\") failed by chance in about 1 build out of 5, and passed when the build was run again. The stand-in cloud server used by that check now keeps what it is sent, as the real one does, so the check gives the same answer every time."
+  "notes": "Fixed\n\u2022 An installed Remindly downgrades by itself. Choose an older version in Update or downgrade, answer the question, and Remindly installs it and opens again, as the portable copy already did. Before, the installed copy only opened the version's page on GitHub and left the installing to you. Your data is still backed up first.\n\u2022 A downgrade pauses automatic checks in the installed copy too. The older version cannot update itself straight back, and no Update to v\u2026 button appears by itself. Resume updates in the Update or downgrade window turns the checks on again.\n\u2026"
 }
