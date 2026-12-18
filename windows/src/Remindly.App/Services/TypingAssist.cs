@@ -229,7 +229,7 @@ internal static class TypingAssist
         panel.Children.Add(message);
         foreach (var word in settings.PersonalDictionary.Where(w => !w.Removed))
             panel.Children.Add(Ui.Columns("*,Auto", Ui.Text(word.Word),
-                WorkspaceUi.Identify(Ui.Btn("Remove", () => Change(word.Word, true)), "dictionary-remove", $"Remove {word.Word}")));
+                WorkspaceUi.Identify(Ui.Btn("Remove", () => Change(word.Word, true)), "dictionary-remove", $"Remove {word.Word} from dictionary")));
         return panel;
     }
 }

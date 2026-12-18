@@ -461,12 +461,16 @@ public partial class MainWindow : Window
         if (e.OriginalSource == NavTabs) ShowSelected();
     }
 
+    // A synthetic PreviewKeyDown has a Key but WPF otherwise reads modifiers from the physical keyboard.
+    internal Func<ModifierKeys> ReadModifiers { get; set; } = () => Keyboard.Modifiers;
+
     /// <summary>F1 Info · Ctrl+K command bar (Command Dark) · Ctrl+1…4 menu entries (then Settings) · Ctrl+M Task / Shop · Ctrl+N new task / Learn item.</summary>
     private void OnShortcut(object sender, KeyEventArgs e)
     {
-        if (Voice.Shortcut(e.Key, Keyboard.Modifiers)) { e.Handled = true; return; }
-        if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None) { OpenInfo(); e.Handled = true; return; }
-        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        var modifiers = ReadModifiers();
+        if (Voice.Shortcut(e.Key, modifiers)) { e.Handled = true; return; }
+        if (e.Key == Key.F1 && modifiers == ModifierKeys.None) { OpenInfo(); e.Handled = true; return; }
+        if (modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.K && _shell?.FocusCommand() == true) { e.Handled = true; return; }
         if (e.Key == Key.M) { ToggleMode(); e.Handled = true; return; }
         if (e.Key == Key.N && (SelectedTab == TasksTab || SelectedTab == LearnTab || SelectedTab == TodayTab))

@@ -53,6 +53,39 @@ public class VoiceSettingsTests
         Assert.Null(change.Undo(start));
     }
 
+    [Theory]
+    [InlineData("Set voice undo to five minutes")]
+    [InlineData("Set startup delay to 5 seconds")]
+    [InlineData("Set text scale to 115 pixels")]
+    [InlineData("Set size for task names to 16%")]
+    [InlineData("Set max popups to five seconds")]
+    [InlineData("Set voice undo to 5 minutes seconds")]
+    public void MismatchedUnitsNeverApply(string spoken)
+    {
+        var start = new AppSettings { StartupPopupMode = StartupAlerts.Each };
+        var change = VoicePreferences.Parse(spoken, start)!;
+        Assert.NotNull(change.Problem);
+        Assert.Null(change.Apply(start));
+    }
+
+    [Theory]
+    [InlineData("Set voice undo to fifteen", "Set voice undo to 15 seconds")]
+    [InlineData("Set undo timer to 45s", "Set undo timer to 45 seconds")]
+    [InlineData("Set startup delay to five", "Set startup delay to 5 minutes")]
+    [InlineData("Set startup delay to right away", "Set startup delay to Right away")]
+    [InlineData("Set max popups to one", "Set max popups to 1 popup")]
+    [InlineData("Set max popups to five popups", "Set max popups to 5 popups")]
+    [InlineData("Set text scale to one hundred fifteen percent", "Set text scale to 115%")]
+    [InlineData("Set size for task names to 16px", "Set size for task names to 16 pixels")]
+    public void NumericSummariesShowTheAppliedUnits(string spoken, string expected)
+    {
+        var start = new AppSettings { StartupPopupMode = StartupAlerts.Each };
+        var change = VoicePreferences.Parse(spoken, start)!;
+        Assert.Null(change.Problem);
+        Assert.Equal(expected, change.Summary);
+        Assert.NotNull(change.Apply(start));
+    }
+
     [Fact]
     public void RestrictUnavailableChoicesAndCheckAgainBeforeApplying()
     {

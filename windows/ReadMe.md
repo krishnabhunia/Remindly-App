@@ -44,10 +44,12 @@ Four looks for the same app; switching is instant and only changes this PC (the 
 | 3 | C · Command Dark | dark sidebar with quick views and lists; Ctrl+K command bar; dense rows; Buy grouped by shop |
 | 4 | D · Today Hub | Today and Overview home tiles; rounded cards |
 
-Shortcuts in every design: Ctrl+1…4 menu entries · Ctrl+M Task ⇄ Shop · Ctrl+N new with details (Tasks / Learn).
+Shortcuts in every design include Ctrl+1…4 for menu entries, Ctrl+M for Task ⇄ Shop, Ctrl+N for a new item and Ctrl+Space for one offline voice command.
+
+Use **Settings → Voice** to see commands, move the Undo popup or choose how long it stays open. A normal command previews for one second before it runs. Permanent deletion, Empty Bin, sign-out and installation wait until the timer ends. Choose **Cancel** to stop a waiting command. Use **Settings → Typing** for spelling, simple grammar and your personal dictionary.
 Fonts for B, C and D are embedded under the SIL Open Font License 1.1 (`src/Remindly.App/Assets/Fonts/OFL-*.txt`).
 
-Stays on the phone: geofenced arrivals, call-log detection, maps, widgets, cloud sync. Bring the phone's data
+Stays on the phone: geofenced arrivals, call-log detection, maps and widgets. Linked devices can sync tasks, lists and personal dictionary changes. You can also bring the phone's data
 over with Settings → Backup → **Import a backup** (the Android `remindly-data-*.json`).
 
 ## Updates

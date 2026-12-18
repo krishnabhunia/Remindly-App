@@ -247,11 +247,11 @@ public sealed class SettingsView : Grid, IPage
                 sync.Children.Add(new ProgressBar { Value = current.Progress, Maximum = 100, Height = 6, Margin = new Thickness(0, 8, 0, 8) });
             sync.Children.Add(Ui.Row(
                 Ui.Primary(cloud.SignedIn ? "Account / Setup" : "Sign in with Google", OpenCloudWizard),
-                Ui.Btn("Sync now", async () =>
+                WorkspaceUi.Identify(Ui.Btn("Sync now", async () =>
                 {
                     try { await cloud.SyncNowAsync(); }
                     catch (Exception ex) { Ui.Info("Sync could not complete: " + ex.Message); }
-                }),
+                }), "settings-sync-now", "Sync now"),
                 Ui.Btn("Sign out", () =>
                 {
                     if (Ui.Confirm("Sign out of Google on this PC? Your local Remindly data and backups will be kept."))
@@ -285,8 +285,8 @@ public sealed class SettingsView : Grid, IPage
         // ── Backup ──
         var bk = WorkspaceUi.Identify(Section("Backup and your phone", "Import an Android backup (Settings → Backup on the phone, a remindly-data-*.json file) to bring your tasks, lists, calls and Buy items to this PC. Importing twice changes nothing; the newer copy of each record wins."), "settings-backup", "Backup and your phone");
         bk.Children.Add(Ui.Row(
-            Ui.Primary("Import a backup…", Import),
-            Ui.Btn("Export a backup…", Export),
+            WorkspaceUi.Identify(Ui.Primary("Import a backup…", Import), "settings-import-backup", "Import a backup"),
+            WorkspaceUi.Identify(Ui.Btn("Export a backup…", Export), "settings-export-backup", "Export a backup"),
             Ui.Btn("Open the data folder", () => InstallInfo.OpenUrl(AppPaths.DataRoot))));
         bk.Children.Add(Ui.Sub($"Saved automatically to {AppPaths.DataFile} · a daily copy is kept for 7 days."));
         var setAside = DataStore.SetAsideFiles();
@@ -407,8 +407,18 @@ public sealed class SettingsView : Grid, IPage
         _results.Children.Add(Card(WorkspaceUi.Identify(rows, "settings-search-results", "Search results")));
     }
 
-    /// <summary>A search result: the Bin and About open their own page; a setting opens its tab, in view and marked.</summary>
-    private void Open(SettingEntry entry)
+    internal (string Tab, string Query, double Offset) VoicePosition => (CurrentTab, _query, _scroll.VerticalOffset);
+
+    internal void RestoreVoicePosition((string Tab, string Query, double Offset) position)
+    {
+        ShowTab(position.Tab);
+        SetQuery(position.Query);
+        ApplyTab();
+        _scroll.ScrollToVerticalOffset(position.Offset);
+    }
+
+    /// <summary>Open the matching tab and bring the selected setting into view.</summary>
+    internal void Open(SettingEntry entry)
     {
         SetQuery("");
         ApplyTab();
@@ -827,6 +837,21 @@ public sealed class SettingsView : Grid, IPage
             remove.ToolTip = mine ? "Closes this window and moves this profile's folder to profiles\\_removed\\" : "Closes its window and moves its folder to profiles\\_removed\\";
             System.Windows.Automation.AutomationProperties.SetName(remove, $"Remove {profile.Name}");
             actions.Children.Add(remove);
+            // Bind the action to the profile shown when the user speaks.
+            foreach (var action in actions.Children.OfType<Button>())
+            {
+                if (action.Content is not string caption) continue;
+                string? label = caption switch
+                {
+                    "Rename" => "Rename profile ", "Colour" => "Choose colour for profile ",
+                    "Create desktop shortcut" => "Create desktop shortcut for ",
+                    "Bring to front" => "Bring to front ", "Open window" => "Open window for ",
+                    "Remove" => "Remove profile ", _ => null
+                };
+                if (label == null) continue;
+                action.Tag = profile.Copy();
+                WorkspaceUi.Identify(action, "profile-action-" + caption.Replace(" ", "-").ToLowerInvariant(), label + profile.Name);
+            }
 
             var row = new Border
             {

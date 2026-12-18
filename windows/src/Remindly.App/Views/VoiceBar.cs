@@ -7,7 +7,6 @@ namespace Remindly.App.Views;
 public sealed partial class ItemsView
 {
     private Button? _voiceButton, _quickMic, _searchMic;
-    internal string VoiceDraft => _quick.Text;
     internal long? QuickVoiceList => CurrentLocation.IsInsideList ? CurrentLocation.ListId :
         CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id;
 

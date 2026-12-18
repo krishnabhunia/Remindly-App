@@ -167,7 +167,7 @@ internal sealed partial class VoiceController
                 : mode == VoiceMode.Search ? null
                 : mode == VoiceMode.Add
                     ? VoiceTasks.Resolve(text, mode, quickListId, Correct)
-                    : VoiceSettings.Resolve(text, _main) ?? Navigate(text) ??
+                    : VoiceSettings.Resolve(text, _main) ?? ContextAction(text) ?? Navigate(text) ??
                       VoiceTasks.Resolve(text, mode, quickListId, Correct) ?? ButtonPlan(text);
         }
         catch (Exception) { plan = null; }
@@ -370,7 +370,7 @@ internal sealed partial class VoiceController
         Set Pay rent to tomorrow at nine AM · Remove the date from Pay rent
         Create a normal list called Travel · Create a recursive list called Walks every day at six AM · Reset Walks now
         Sort lists by progress · Show overdue tasks · Clear filters
-        Open Home · Open Settings and show Alerts · Turn off coloured text
+        Open Home · Open Backup · Open Settings and show Alerts · Turn off coloured text
         Set voice undo to 15 seconds · Check for updates · Undo last · Undo all
         Add Zuno to my dictionary · Remove Zuno from dictionary
         Set font for task names to Calibri · Make Work the default profile

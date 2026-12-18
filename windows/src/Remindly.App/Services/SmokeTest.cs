@@ -80,11 +80,17 @@ public static class SmokeTest
         main.Activate();
         await Idle();
         var infoBefore = Application.Current.Windows.OfType<InfoWindow>().Count();
-        main.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.F1)
-            { RoutedEvent = UIElement.PreviewKeyDownEvent });
+        var readModifiers = main.ReadModifiers;
+        try
+        {
+            main.ReadModifiers = () => System.Windows.Input.ModifierKeys.None;
+            main.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.F1)
+                { RoutedEvent = UIElement.PreviewKeyDownEvent });
+        }
+        finally { main.ReadModifiers = readModifiers; }
         await Idle();
         var opened = Application.Current.Windows.OfType<InfoWindow>().ToList();
-        Check(opened.Count == infoBefore + 1, $"F1 opens the Info window (before {infoBefore}, after {opened.Count}, modifiers {System.Windows.Input.Keyboard.Modifiers})");
+        Check(opened.Count == infoBefore + 1, "F1 opens the Info window");
         foreach (var window in opened) window.Close();
         var buildInfo = InfoWindow.BuildInfoText();
         Check(buildInfo.StartsWith("Remindly ") && buildInfo.Split('\n').Length == 2, "copy build info: " + buildInfo.Replace(Environment.NewLine, " / "));
@@ -157,13 +163,17 @@ public static class SmokeTest
 
         main.OpenProfileSettings(); await Idle();
         Check(CountId(main, "settings-profiles") == 1, "profiles: Settings has exactly one Profiles section");
-        Check(Named(main, "Remove Work") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: Work can be removed from another profile");
+        Check(Named(main, "Remove profile Work") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: Work can be removed from another profile");
         // D1 (2.24.0): any profile can be removed, the first one and this window's own too; any other can be made the default.
-        Check(Named(main, "Remove Default") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: the first profile (this window) can be removed too");
+        Check(Named(main, "Remove profile Default") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: the first profile (this window) can be removed too");
         Check(Named(main, "Make Work the default profile") is System.Windows.Controls.Button, "profiles: Work offers Make default");
         Check(Named(main, "Make Default the default profile") == null, "profiles: the default profile does not offer Make default");
         Check(Named(main, "Start Work with Windows") is System.Windows.Controls.CheckBox { IsChecked: false }, "profiles: Start with Windows is per profile and off for a new one");
         Capture(main, "settings-profiles");
+        main.Voice.Heard("Remove profile Work", VoiceMode.Command);
+        Check(main.Voice.History.Entries.SingleOrDefault() is { Held: true, Pending: true }, "Removing a profile holds sign-out and confirmation");
+        main.Voice.Heard("Undo last", VoiceMode.Command);
+        Check(main.Voice.History.Entries.Count == 0 && Profiles.Find(ProfileHub.List, "work") != null, "Cancel preserves the profile");
 
         Check(ProfileHub.Rename("default", "Personal").Ok, "profiles: the first profile can be renamed");
         await Idle();

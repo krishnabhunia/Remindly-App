@@ -36,6 +36,7 @@ public static class VoiceTasksGrammar
             (VoiceTaskAction.Pin, @"pin (.+)"),
             (VoiceTaskAction.Unpin, @"unpin (.+)"),
             (VoiceTaskAction.Share, @"share (.+)"),
+            (VoiceTaskAction.Copy, @"copy (this list)"),
             (VoiceTaskAction.Copy, @"copy (?:the )?list (.+)"),
             (VoiceTaskAction.Copy, @"copy (.+) list"),
             (VoiceTaskAction.Duplicate, @"duplicate (.+)"),

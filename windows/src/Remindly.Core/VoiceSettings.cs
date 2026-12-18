@@ -64,12 +64,15 @@ public static class VoicePreferences
         return ("", "");
     }
 
-    internal static int Number(string value)
+    // Bare values use the setting's unit. Leave mismatched suffixes intact so Number rejects them.
+    private static int InUnit(string value, string unit) =>
+        Number(Regex.Replace(value, $@"(?: |(?<=\d))(?:{unit})$", ""));
+
+    internal static int Number(string number)
     {
-        string number = Regex.Replace(value, @" (?:seconds?|minutes?|percent|pixels?|px|s)$", "");
         return number switch
         {
-            "zero" or "right away" => 0, "one" => 1, "two" => 2, "three" => 3, "four" => 4, "five" => 5,
+            "zero" => 0, "one" => 1, "two" => 2, "three" => 3, "four" => 4, "five" => 5,
             "six" => 6, "seven" => 7, "eight" => 8, "nine" => 9,
             "ten" => 10, "eleven" => 11, "twelve" => 12, "thirteen" => 13, "fourteen" => 14, "fifteen" => 15,
             "sixteen" => 16, "seventeen" => 17, "eighteen" => 18, "nineteen" => 19, "twenty" => 20,
@@ -107,14 +110,13 @@ public static class VoicePreferences
                 Restyle: true);
         }
         if (key.Length == 0 || value.Length == 0) return null;
-        var num = Number(value);
         var invalid = VoicePreference.Error("That choice isn't available. Choose a value shown in Settings.");
         VoicePreference? Pick<T>(T target, Func<AppSettings, T> read, Func<AppSettings, T, AppSettings> write,
-            bool fluent = false, bool restyle = false, Func<AppSettings, bool>? enabled = null)
+            bool fluent = false, bool restyle = false, Func<AppSettings, bool>? enabled = null, string? display = null)
         {
             bool Available(AppSettings s) => (!fluent || Designs.TextStyles(s.Design)) && (enabled?.Invoke(s) ?? true);
             return !Available(settings) ? VoicePreference.Error(fluent ? "This setting is available in Fluent." : "This option is disabled in Settings.")
-                : VoicePreference.Change($"Set {key} to {value}", read(settings), target, read, write, restyle, Available);
+                : VoicePreference.Change($"Set {key} to {display ?? value}", read(settings), target, read, write, restyle, Available);
         }
         VoicePreference? Toggle(Func<AppSettings, bool> read, Func<AppSettings, bool, AppSettings> write, bool fluent = false, bool restyle = false)
             => value is "on" or "off" ? Pick(value == "on", read, write, fluent, restyle) : invalid;
@@ -138,7 +140,9 @@ public static class VoicePreferences
             case "coloured text": case "text colours":
                 return Toggle(s => s.ColouredText, (s,v) => s with { ColouredText = v }, true, true);
             case "text scale": case "text size": case "text size for the whole app":
-                return TextStyleRules.Scales.Contains(num) ? Pick(num, s => s.TextScale, (s,v) => s with { TextScale = v }, true, true) : invalid;
+                var percent = InUnit(value, "percent");
+                return TextStyleRules.Scales.Contains(percent) ? Pick(percent, s => s.TextScale, (s,v) => s with { TextScale = v },
+                    true, true, display: $"{percent}%") : invalid;
             case "show the day a task was added": case "show added day": case "added day":
                 return Toggle(s => s.ShowAddedDay, (s,v) => s with { ShowAddedDay = v }, true);
             case "default sort for lists": case "default list sort":
@@ -179,10 +183,13 @@ public static class VoicePreferences
                 var startup = StartupAlerts.Modes.FirstOrDefault(m => Words(m.Label) == value || Words(m.Code) == value);
                 return startup == null ? invalid : Pick(startup.Code, s => s.StartupPopupMode, (s,v) => s with { StartupPopupMode = v }, enabled:s => s.StartupPopups);
             case "startup delay": case "wait after sign in":
-                return StartupAlerts.DelayChoices.Contains(num) ? Pick(num, s => s.StartupDelayMinutes, (s,v) => s with { StartupDelayMinutes = v }, enabled:s => s.StartupPopups) : invalid;
+                var minutes = value == "right away" ? 0 : InUnit(value, "minutes?|mins?");
+                return StartupAlerts.DelayChoices.Contains(minutes) ? Pick(minutes, s => s.StartupDelayMinutes, (s,v) => s with { StartupDelayMinutes = v },
+                    enabled:s => s.StartupPopups, display: StartupAlerts.DelayLabel(minutes)) : invalid;
             case "most popups at once": case "maximum popups": case "max popups":
-                return StartupAlerts.MaxChoices.Contains(num) ? Pick(num, s => s.StartupMaxPopups, (s,v) => s with { StartupMaxPopups = v },
-                    enabled:s => s.StartupPopups && s.StartupPopupMode == StartupAlerts.Each) : invalid;
+                var count = InUnit(value, "popups?");
+                return StartupAlerts.MaxChoices.Contains(count) ? Pick(count, s => s.StartupMaxPopups, (s,v) => s with { StartupMaxPopups = v },
+                    enabled:s => s.StartupPopups && s.StartupPopupMode == StartupAlerts.Each, display: count == 1 ? "1 popup" : $"{count} popups") : invalid;
             case "auto update": case "auto updates": case "automatic updates": case "automatic update checks":
                 return Toggle(s => s.UpdateAutoCheck, (s,v) => s with { UpdateAutoCheck = v });
             case "include beta updates": case "beta updates":
@@ -190,7 +197,9 @@ public static class VoicePreferences
             case "voice control": case "voice commands": case "voice":
                 return Toggle(s => s.VoiceEnabled, (s,v) => s with { VoiceEnabled = v });
             case "undo time": case "voice undo": case "voice undo time": case "undo timer":
-                return UndoTimes.Contains(num) ? Pick(num, s => s.VoiceUndoSeconds, (s,v) => s with { VoiceUndoSeconds = v }) : invalid;
+                var seconds = InUnit(value, "seconds?|secs?|s");
+                return UndoTimes.Contains(seconds) ? Pick(seconds, s => s.VoiceUndoSeconds, (s,v) => s with { VoiceUndoSeconds = v },
+                    display: $"{seconds} seconds") : invalid;
             case "popup corner": case "voice popup": case "voice popup corner": case "undo corner": case "undo popup":
                 var corner = Corners.FirstOrDefault(c => Words(c.Label) == value).Code;
                 return corner == null ? invalid : Pick(corner, s => s.VoiceCorner, (s,v) => s with { VoiceCorner = v });
@@ -218,8 +227,8 @@ public static class VoicePreferences
             if (field is not ("size" or "font size" or "colour" or "bold" or "font")) continue;
             if (!Designs.TextStyles(settings.Design)) return VoicePreference.Error("Text styles are available in Fluent.");
             TextStyle Current(AppSettings s) => TextStyleRules.Of(s.TextStyles, part.Code);
-            VoicePreference Change<T>(T after, Func<TextStyle, T> read, Func<TextStyle, T, TextStyle> write) =>
-                VoicePreference.Change($"Set {key} to {value}", read(Current(settings)), after,
+            VoicePreference Change<T>(T after, Func<TextStyle, T> read, Func<TextStyle, T, TextStyle> write, string? display = null) =>
+                VoicePreference.Change($"Set {key} to {display ?? value}", read(Current(settings)), after,
                     s => read(Current(s)), (s, v) => s with { TextStyles = TextStyleRules.With(s.TextStyles, part.Code, write(Current(s), v)) },
                     restyle: true, enabled: s => Designs.TextStyles(s.Design));
 
@@ -228,8 +237,10 @@ public static class VoicePreferences
                 case "bold" when value is "on" or "off" or "default":
                     return Change<bool?>(value == "default" ? null : value == "on", t => t.Bold, (t, v) => t with { Bold = v });
                 case "size": case "font size":
-                    if (value == "default" || TextStyleRules.Sizes.Contains(Number(value)))
-                        return Change<int?>(value == "default" ? null : Number(value), t => t.Size, (t, v) => t with { Size = v });
+                    var size = InUnit(value, "pixels?|px");
+                    if (value == "default" || TextStyleRules.Sizes.Contains(size))
+                        return Change<int?>(value == "default" ? null : size, t => t.Size, (t, v) => t with { Size = v },
+                            value == "default" ? "default" : $"{size} pixels");
                     break;
                 case "colour":
                     var colour = value == "default" ? "" : TextStyleRules.Colours.FirstOrDefault(c => Words(c.Label.Split(" (")[0]) == value).Code;

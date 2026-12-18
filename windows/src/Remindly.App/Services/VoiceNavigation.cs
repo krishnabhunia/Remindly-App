@@ -9,7 +9,7 @@ namespace Remindly.App.Services;
 
 internal sealed partial class VoiceController
 {
-    private VoicePlan Search(string query) => TaskView($"Search for “{query}”", v => v.VoiceSearch(query));
+    private VoicePlan Search(string query) => TaskView("Search", v => v.VoiceSearch(query));
 
     private VoicePlan TaskView(string label, Action<ItemsView> change, Func<bool>? available = null)
     {
@@ -18,17 +18,21 @@ internal sealed partial class VoiceController
     }
 
     private VoicePlan PagePlan(string label, TabItem page, string? tab = null,
-        Action<ItemsView>? change = null, Func<bool>? available = null)
+        Action<ItemsView>? change = null, Func<bool>? available = null, SettingEntry? anchor = null)
     {
         var before = _main.SelectedTab;
         var mode = _main.IsShop;
-        var settings = (_main.Page.Content as SettingsView)?.CurrentTab;
+        var settings = (_main.Page.Content as SettingsView)?.VoicePosition;
         return new VoicePlan(label, () =>
         {
             if (_main.SelectedTab != before || _main.IsShop != mode || available?.Invoke() == false ||
                 (page == _main.TasksTab && !AppState.Current.Phone.ShowTasks)) return null;
             _main.Go(page);
-            if (tab != null && _main.Page.Content is SettingsView view) view.ShowTab(tab);
+            if (_main.Page.Content is SettingsView view)
+            {
+                if (anchor != null) view.Open(anchor);
+                else if (tab != null) view.ShowTab(tab);
+            }
             Func<bool>? restore = change == null ? null : _main.VoiceTasksPage.ChangeView(change);
             var after = _main.SelectedTab;
             var nextTab = (_main.Page.Content as SettingsView)?.CurrentTab;
@@ -38,10 +42,57 @@ internal sealed partial class VoiceController
                     nextTab != (_main.Page.Content as SettingsView)?.CurrentTab || restore?.Invoke() == false) return false;
                 if (mode != _main.IsShop) _main.ToggleMode();
                 _main.Go(before);
-                if (settings != null && _main.Page.Content is SettingsView previous) previous.ShowTab(settings);
+                if (settings is { } position && _main.Page.Content is SettingsView previous) previous.RestoreVoicePosition(position);
                 return true;
             };
         });
+    }
+
+    private VoicePlan? ContextAction(string text)
+    {
+        var words = VoicePreferences.Words(text);
+        var label = words.StartsWith("press ") || words.StartsWith("click ") ? words[6..] : words;
+        if (_main.Page.Content is SettingsView settings)
+        {
+            if (label is "clear" or "clear search" or "clear the search" && settings.VoicePosition.Query.Length != 0)
+            {
+                var before = settings.VoicePosition;
+                return new VoicePlan("Clear Settings search", () =>
+                {
+                    if (_main.Page.Content != settings || settings.VoicePosition.Query != before.Query) return null;
+                    settings.ShowTab(before.Tab);
+                    return () =>
+                    {
+                        if (_main.Page.Content != settings || settings.CurrentTab != before.Tab ||
+                            settings.VoicePosition.Query.Length != 0) return false;
+                        settings.RestoreVoicePosition(before);
+                        return true;
+                    };
+                });
+            }
+            if (label.StartsWith("remove profile ") || label.StartsWith("rename profile ") ||
+                label == "add word" && settings.CurrentTab == SettingsTabs.Typing)
+                return ButtonPlan(text) ?? VoicePlan.Error("Open the matching Settings section and say the full button name.");
+            // A bare “Remove X” on a profile or dictionary page must never delete a task with the same name.
+            if (settings.CurrentTab is SettingsTabs.Typing or SettingsTabs.Account && words.StartsWith("remove ") &&
+                !words.StartsWith("remove task ") && VoiceTasksGrammar.Parse(text)?.Action == VoiceTaskAction.Delete)
+                return VoicePlan.Error("Say “Remove profile Work”, “Remove Zuno from dictionary” or “Remove task” and its title.");
+        }
+        if (label.StartsWith("remove profile ") || label.StartsWith("rename profile "))
+            return VoicePlan.Error("Open Settings → Account & sync to manage a profile.");
+        if (_main.SelectedTab != _main.TasksTab || _main.Page.Content is not ItemsView { CurrentLocation.IsInsideList: true } view)
+            return null;
+        string? command = label switch
+        {
+            "copy full list" or "copy list" => "copy this list",
+            "pin list" => "pin this list", "unpin list" => "unpin this list", "duplicate list" => "duplicate this list",
+            "edit list" => "edit this list", "delete list" => "delete this list",
+            "reset now" => "reset this list now", _ => null
+        };
+        if (command == null) return null;
+        var location = view.CurrentLocation;
+        return Guard(VoiceTasks.Resolve(command, VoiceMode.Command, location.ListId),
+            () => _main.Page.Content == view && view.CurrentLocation == location);
     }
 
     private VoicePlan? Navigate(string sentence)
@@ -75,6 +126,10 @@ internal sealed partial class VoiceController
         var tab = SettingsTabs.For(_main.Design).FirstOrDefault(t => VoicePreferences.Words(t.Label) == section ||
             t.Code.ToLowerInvariant() == section && section != "tasks");
         if (tab != null) return PagePlan("Open Settings → " + tab.Label, _main.SettingsTab, tab.Code);
+        var anchor = SettingsSearch.Catalogue.FirstOrDefault(entry =>
+            VoicePreferences.Words(entry.Name) == section || VoicePreferences.Words(entry.Section) == section ||
+            entry.Id == "backup" && section == "backup");
+        if (anchor != null) return PagePlan("Open Settings → " + anchor.Name, _main.SettingsTab, anchor: anchor);
         var lists = TaskLists.Live(Preferences.TaskLists);
         var matched = lists.Where(l => VoicePreferences.Words(l.Name) == name).ToList();
         if (matched.Count == 0)
@@ -135,12 +190,16 @@ internal sealed partial class VoiceController
             if (label is "empty bin" or "restore all") return VoiceTasks.Resolve(label, VoiceMode.Command, null);
         }
         if (label is "voice" or "voice command" || label.Contains("microphone")) return null;
-        if (prefix is "press " or "click " && Navigate("open " + label) is { } navigation) return navigation;
         static string Clean(string? name) => VoicePreferences.Words((name ?? "").Trim(' ', '+', '…', '.', '▾', ' '));
         bool Matches(Button b) => Clean(AutomationProperties.GetName(b)) == label ||
             Clean(b.Content as string) == label || Clean(b.ToolTip as string) == label;
         var hits = Buttons(_main.ShellHost).Where(Matches).Take(2).ToList();
-        if (hits.Count == 0) return null;
+        if (hits.Count == 0 && prefix == "open ")
+        {
+            label = prefix + label;
+            hits = Buttons(_main.ShellHost).Where(Matches).Take(2).ToList();
+        }
+        if (hits.Count == 0) return prefix is "press " or "click " ? Navigate("open " + label) : null;
         if (hits.Count > 1) return VoicePlan.Error("Several actions have that name. Say the task or list name too.");
         var button = hits[0];
         var id = AutomationProperties.GetAutomationId(button);
@@ -155,21 +214,53 @@ internal sealed partial class VoiceController
                 () => input.IsVisible && input.Text.Trim() == draft && button.IsEnabled);
         }
         if (id == "dictionary-remove")
-            return VoiceSettings.Resolve(AutomationProperties.GetName(button) + " from dictionary", _main);
+            return VoiceSettings.Resolve(AutomationProperties.GetName(button), _main);
         if (id == "quick-task-add") return VoicePlan.Error("Open Tasks to add a task by voice.");
+        bool Available() => button.IsVisible && button.IsEnabled && Matches(button) && Buttons(_main.ShellHost).Contains(button);
+        void Press() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (id.StartsWith("profile-action-") && button.Tag is Profile profile)
+        {
+            var caption = AutomationProperties.GetName(button);
+            bool CurrentProfile() => Available() && Profiles.Find(ProfileHub.List, profile.Id) is { } live &&
+                live.CreatedAt == profile.CreatedAt && live.Name == profile.Name && live.Uid == profile.Uid;
+            if (id == "profile-action-create-desktop-shortcut")
+                return new VoicePlan(caption, () =>
+                {
+                    if (!CurrentProfile() || !Ui.Confirm(caption + "?") || !WithinDeadline || !CurrentProfile()) return null;
+                    Press();
+                    return () => true;
+                });
+            // Removing a profile signs it out. Hold the entire flow, including its normal confirmation.
+            return OpenFlow(caption, Press, CurrentProfile) with { Held = id == "profile-action-remove" };
+        }
+        if (id is "settings-export-backup" or "settings-import-backup" or "settings-sync-now")
+        {
+            // A voice command may open a normal file picker. Never accept a path or grant consent by dictation.
+            if (id != "settings-sync-now") return OpenFlow("Open “" + label + "”", Press, Available);
+            var cloud = App.Cloud;
+            bool CanSync() => Available() && cloud != null && App.Cloud == cloud && cloud.LinkedToSignedIn &&
+                AppState.Current.Settings.CloudSyncSetupComplete;
+            return !CanSync() ? VoicePlan.Error("Complete account setup before syncing.") :
+                new VoicePlan("Confirm Sync now with the linked account", () =>
+                {
+                    if (!CanSync() || !Ui.Confirm("Sync now with the linked account? Confirmed transfers cannot be recalled.") ||
+                        !WithinDeadline || !CanSync()) return null;
+                    Press();
+                    return () => true;
+                });
+        }
         var name = Clean(AutomationProperties.GetName(button)) + " " + Clean(button.Content as string) + " " + label;
         if (new[] { "delete", "empty bin", "sign out", "log out", "update to", "downgrade", "remove profile", "install" }.Any(name.Contains))
             return VoicePlan.Error("Say the full command and its target to preview this action.");
         // Unknown writes must never bypass the typed handlers (or run on a different live selection).
         if (label is not ("new task" or "new list" or "new learning item" or "more" or "sort" or "filter" or
             "share" or "info" or "about" or "release notes" or "version history" or "whats new" or "back" or
-            "sign in with google" or "account / setup" or "manage profiles" or "backup" or "import" or "export")
+            "sign in with google" or "account / setup" or "manage profiles" or "change the sign in browser" or
+            "open the data folder" or "source on github" or "log file" or "releases page" or "call back" or
+            "shop" or "product" or "edit list" or "colour" or "rename" or "change")
             && !new[] { "edit ", "open ", "more options for ", "new ", "show ", "choose " }.Any(label.StartsWith))
             return VoicePlan.Error("Say the action and the task, list or setting name to preview the change.");
-        return OpenFlow("Press “" + label + "”", () =>
-        {
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        }, () => button.IsVisible && button.IsEnabled && Matches(button) && Buttons(_main.ShellHost).Contains(button));
+        return OpenFlow("Press “" + label + "”", Press, Available);
     }
 
     private VoicePlan OpenFlow(string label, Action open, Func<bool> available) => new(label, () =>

@@ -201,7 +201,7 @@ internal static class TaskWorkspaceSmoke
             await NavigationBinAbout(main, check, capture);
             await SettingsInTabs(main, check, capture);
             await SettingsSearchAndText(main, check, capture);
-            await VoiceAddAndSearch(main, check, list);
+            await VoiceAddAndSearch(main, check, list, capture);
             await TypingSmoke.RunAsync(main, check);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
@@ -226,7 +226,7 @@ internal static class TaskWorkspaceSmoke
     }
 
     // Inject recogniser output only. Use the live preview, dispatcher, controls and record inverses.
-    private static async Task VoiceAddAndSearch(MainWindow main, Action<bool, string> check, TaskList list)
+    private static async Task VoiceAddAndSearch(MainWindow main, Action<bool, string> check, TaskList list, Action<Window, string> capture)
     {
         var state = AppState.Current;
         ItemsView.CommandView = ItemsView.AllView;
@@ -267,6 +267,8 @@ internal static class TaskWorkspaceSmoke
         Click(Require<Button>(main, "voice-gear"));
         check(Require<ComboBox>(main, "voice-popup-time").Items.Count == 8 &&
               Require<ComboBox>(main, "voice-popup-corner").Items.Count == 4, "All timing and corner choices");
+        await Idle();
+        capture(main, "voice-actions");
         Click(Require<Button>(main, "voice-collapse"));
         Click(Require<Button>(main, "voice-last"));
         check(!Has("Open list sample") && Has("Voice sample"), "Compact Undo last preserves the other edit");
@@ -275,12 +277,24 @@ internal static class TaskWorkspaceSmoke
         Say("search for projects");
         var search = Require<TextBox>(view, "workspace-search");
         check(await Until(() => search.Text == "projects", 3000), "Search fills the regular search box");
+        check(voice.History.Entries.SingleOrDefault()?.Label == "Search", "The Undo popup never repeats the search phrase");
         Say("undo last");
         check(search.Text == "", "Undo restores the earlier search");
         Say("add Zuno to my dictionary");
         check(await Until(() => voice.History.Entries.FirstOrDefault()?.Pending == false, 3000) && !Has("Zuno to my dictionary"),
             "A dictionary command never creates a task");
         Say("undo last");
+        Say("open backup");
+        check(await Until(() => main.Page.Content is SettingsView { CurrentTab: SettingsTabs.Account } &&
+            Find<Button>(main, "settings-export-backup") is { IsVisible: true }, 3000), "Open Backup locates the account section");
+        Say("press export a backup");
+        check(voice.History.Entries.FirstOrDefault()?.Label.Contains("export a backup") == true,
+            "Export uses the enabled backup picker and can be cancelled before it opens");
+        Say("undo all");
+        check(main.SelectedTab == main.TasksTab, "Undo Backup returns to Tasks");
+        Say("Copy full list");
+        check(voice.History.Entries.FirstOrDefault()?.Label.Contains("Copy preview") == true, "Copy binds to the open list");
+        Say("undo all");
         Say("hello there");
         await Idle();
         check(Find<Button>(main, "voice-retry") != null && voice.History.Entries.Count == 0, "Unknown speech runs nothing");

@@ -28,6 +28,7 @@ public sealed class VoiceTasksTests
     [InlineData("Edit list Home", Op.EditList, "Home", "")]
     [InlineData("Share Home", Op.Share, "Home", "")]
     [InlineData("Copy Home list", Op.Copy, "Home", "")]
+    [InlineData("Copy this list", Op.Copy, "this list", "")]
     [InlineData("Set notes for Pay rent to call Sam", Op.Notes, "Pay rent", "call Sam")]
     [InlineData("Move Buy milk to Home", Op.Move, "Buy milk", "Home")]
     [InlineData("Move Pay rent to today", Op.Date, "Pay rent", "today")]
