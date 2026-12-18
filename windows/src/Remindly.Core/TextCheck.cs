@@ -74,6 +74,10 @@ public sealed record TextCheckResult(string Text, IReadOnlyList<TextIssue> Issue
         return text.ToString();
     }
 
+    /// <summary>Only the findings that lie in, or touch, the characters from <paramref name="start"/> to <paramref name="end"/>.</summary>
+    public TextCheckResult Within(int start, int end) =>
+        this with { Issues = Issues.Where(i => end > start ? i.Start < end && i.Start + i.Length > start : i.Start <= end && i.Start + i.Length >= start).ToList() };
+
     /// <summary>The typed text in runs, each finding marked with its kind.</summary>
     public IReadOnlyList<CheckedPart> TypedParts() => Parts(_ => false);
 
@@ -117,7 +121,8 @@ public static class TextCheck
     public const string WhyI = "“I” is a capital letter";
     public const string WhyBuy = "“buy” fits this sentence";
 
-    private readonly record struct Token(int Start, string Text, bool SentenceStart, bool AfterWord)
+    /// <param name="Whole">The hyphenated word this word is a part of ("follow-up" for "follow"), else the word itself.</param>
+    private readonly record struct Token(int Start, string Text, bool SentenceStart, bool AfterWord, string Whole)
     {
         public int End => Start + Text.Length;
     }
@@ -149,6 +154,8 @@ public static class TextCheck
                 continue;
             }
 
+            // A hyphenated word saved in the personal dictionary ("dmart-style") covers each of its parts.
+            if (w.Whole.Length != raw.Length && own.Contains(Plain(w.Whole))) continue;
             bool inList = own.Contains(lower) || own.Contains(stem) || Words.Contains(lower) || Words.Contains(stem);
             if (options.Spelling && raw.Length >= 2)
             {
@@ -239,7 +246,7 @@ public static class TextCheck
                 int from = at;
                 while (at < end && (char.IsLetter(text[at]) || (IsApostrophe(text[at]) && at + 1 < end && char.IsLetter(text[at + 1])))) at++;
                 bool afterWord = previousEnd >= 0 && previousEnd < from && OnlySpaces(text, previousEnd, from);
-                tokens.Add(new Token(from, text[from..at], sentence, afterWord));
+                tokens.Add(new Token(from, text[from..at], sentence, afterWord, Whole(text, from, at, start, end)));
                 sentence = false;
                 previousEnd = at;
             }
@@ -248,6 +255,18 @@ public static class TextCheck
             if (EndsSentence(text, start, end)) sentence = true;
         }
         return tokens;
+    }
+
+    /// <summary>The run of letters, apostrophes and hyphens around a word, without hyphens at its ends.</summary>
+    private static string Whole(string text, int from, int to, int start, int end)
+    {
+        static bool Part(char c) => char.IsLetter(c) || IsApostrophe(c) || c == '-';
+        int left = from, right = to;
+        while (left > start && Part(text[left - 1])) left--;
+        while (right < end && Part(text[right])) right++;
+        while (left < from && !char.IsLetter(text[left])) left++;
+        while (right > to && !char.IsLetter(text[right - 1])) right--;
+        return text[left..right];
     }
 
     private static bool LeftAlone(string text, int start, int end)
@@ -451,6 +470,34 @@ public static class TextCheckRules
         if (mode == CheckModes.Auto) options = options with { Unknown = false };
         var result = TextCheck.Check(text, s.PersonalDictionary, options);
         return result.Clean ? null : result;
+    }
+
+    /// <summary>
+    /// The part of <paramref name="now"/> that differs from <paramref name="before"/>: what lies between the
+    /// beginning and the end the two texts share. Empty (start = end) when words were only removed.
+    /// </summary>
+    public static (int Start, int End) ChangedSpan(string before, string now)
+    {
+        int head = 0, most = Math.Min(before.Length, now.Length);
+        while (head < most && before[head] == now[head]) head++;
+        int tail = 0;
+        while (tail < most - head && before[before.Length - 1 - tail] == now[now.Length - 1 - tail]) tail++;
+        return (head, now.Length - tail);
+    }
+
+    /// <summary>
+    /// The check of a text that is being edited: only the words the edit changed are asked about, so a word that
+    /// was kept as typed before is not asked about, or corrected at once, again. A new text is checked whole.
+    /// Null when the text did not change or nothing is found in the changed part.
+    /// </summary>
+    public static TextCheckResult? ForEdit(string? before, string? now, AppSettings s, string? design, bool placeOn)
+    {
+        string was = before ?? "", text = now ?? "";
+        if (was.Length == 0) return ForAdd(text, s, design, placeOn);
+        if (was == text || ForAdd(text, s, design, placeOn) is not { } found) return null;
+        var (start, end) = ChangedSpan(was, text);
+        var changed = found.Within(start, end);
+        return changed.Clean ? null : changed;
     }
 
     /// <summary>

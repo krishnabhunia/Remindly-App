@@ -452,7 +452,16 @@ internal static class TaskWorkspaceSmoke
                 p + "a spoken task is corrected at once and the voice bar offers Use as heard");
             await Press(view, "voice-as-heard");
             check(BarSays("“Call teh office”") && Find<Button>(view, "voice-corrected") is { IsVisible: true }, p + "Use as heard puts the heard words back");
-            await Press(view, "voice-cancel");
+            // The destination shown stays the destination: opening another list and switching the words does not move it.
+            view.OpenTaskList(list.Id);
+            await Idle();
+            await Press(view, "voice-corrected");
+            check(BarSays("“Call the office”") && BarSays(TaskLists.PendingName), p + "Use corrected keeps the destination the bar showed");
+            await Press(view, "voice-confirm-add");
+            check(TaskNamed("Call the office") is { } spoken && spoken.ListId != list.Id, p + "and the task goes there, not to the list opened meanwhile");
+            if (TaskNamed("Call the office") is { } spokenTask) state.DeleteForever(spokenTask);
+            view.ShowTaskLists();
+            await Idle();
 
             // Settings → Typing.
             main.Go(main.SettingsTab);

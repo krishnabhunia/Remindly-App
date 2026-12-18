@@ -95,6 +95,38 @@ public class TextCheckTests
         Assert.Equal("Sing the can't", Check("Sing the cant").Apply());
     }
 
+    [Fact]
+    public void A_hyphenated_word_in_the_personal_dictionary_covers_its_parts()
+    {
+        Assert.Equal(new[] { "dmart" }, Check("Visit dmart-style shops").UnknownWords.Select(i => i.Word));
+        Assert.True(Check("Visit dmart-style shops", "dmart-style").Clean);
+        Assert.True(Check("Visit Dmart-Style, then rest", "dmart-style").Clean);
+        // Only that hyphenated word: "dmart" alone is still asked about.
+        Assert.Equal(new[] { "dmart" }, Check("Visit dmart and dmart-style", "dmart-style").UnknownWords.Select(i => i.Word));
+    }
+
+    [Fact]
+    public void An_edit_is_asked_only_about_the_words_it_changed()
+    {
+        var s = new AppSettings();
+        TextCheckResult? Edit(string before, string now) => TextCheckRules.ForEdit(before, now, s, Designs.Fluent, placeOn: true);
+        Assert.Equal((13, 22), TextCheckRules.ChangedSpan("Call teh bank", "Call teh bank tomorrow"));
+        Assert.Equal((5, 5), TextCheckRules.ChangedSpan("Call teh bank", "Call bank"));
+        // "teh" was kept as typed before: adding a word after it does not ask about it again, also not at once.
+        Assert.Null(Edit("Call teh bank", "Call teh bank tomorrow"));
+        Assert.Null(TextCheckRules.ForEdit("Call teh bank", "Call teh bank tomorrow", s with { AddCheck = CheckModes.Auto }, Designs.Fluent, true));
+        Assert.Null(Edit("Call teh bank", "Call teh bank"));
+        // A new slip in the added words is asked about, and only that one.
+        var added = Edit("Call teh bank", "Call teh bank tomorow");
+        Assert.Equal(new[] { "tomorow" }, added!.Issues.Select(i => i.From));
+        Assert.Equal("Call teh bank tomorrow", added.Apply());
+        // A word that was changed is asked about; the untouched one is not.
+        Assert.Equal(new[] { "bnak" }, Edit("Call teh bank", "Call teh bnak")!.UnknownWords.Select(i => i.Word).Concat(Edit("Call teh bank", "Call teh bnak")!.Fixes.Select(i => i.From)));
+        // A text that was empty is new: it is checked whole.
+        Assert.Equal(2, Edit("", "call teh bank")!.Issues.Count);
+        Assert.Null(TextCheckRules.ForEdit("Call bank", "Call teh bank", s, Designs.Board, true));
+    }
+
     [Theory]
     [InlineData("call mom", "Call mom", TextCheck.WhyCapital)]
     [InlineData("Call mom. ask about the keys", "Call mom. Ask about the keys", TextCheck.WhyCapital)]

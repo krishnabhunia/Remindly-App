@@ -80,8 +80,10 @@ public sealed class ItemEditor : EditorWindow
         {
             // The check before saving: marks while typing, and a new answer is needed once the words change.
             SpellMarks.Attach(_title); SpellMarks.Attach(_notes);
-            _title.TextChanged += (_, _) => _checkAnswered = false;
-            _notes.TextChanged += (_, _) => _checkAnswered = false;
+            // Words typed after an answer need a new answer, and an older answer's Undo no longer fits them.
+            void Changed() { _checkAnswered = false; _typed = null; _corrected = 0; }
+            _title.TextChanged += (_, _) => Changed();
+            _notes.TextChanged += (_, _) => Changed();
         }
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
         if (item.Tab == Tab.SHOP) BuildBuy(item, state);
@@ -275,7 +277,8 @@ public sealed class ItemEditor : EditorWindow
     }
 
     private bool _checkAnswered;
-    private (string Title, string Notes)? _typed;
+    // What was typed in the fields the check corrected (null for a field it left alone), for Undo correction.
+    private (string? Title, string? Notes)? _typed;
     private int _corrected;
 
     /// <summary>
@@ -291,16 +294,21 @@ public sealed class ItemEditor : EditorWindow
         var boxes = new List<TextBox>();
         void Consider(string label, TextBox box, string now, string before)
         {
-            if (!_isNew && now == (before ?? "").Trim()) return;   // words this edit did not touch are not asked about
-            if (TextCheckRules.ForAdd(now, s, Theme.Design, s.CheckEditor) is { } found) { fields.Add(new CheckedField(label, found)); boxes.Add(box); }
+            // A new task is checked whole; an edit is asked only about the words it changed.
+            var found = _isNew ? TextCheckRules.ForAdd(now, s, Theme.Design, s.CheckEditor)
+                : TextCheckRules.ForEdit((before ?? "").Trim(), now, s, Theme.Design, s.CheckEditor);
+            if (found != null) { fields.Add(new CheckedField(label, found)); boxes.Add(box); }
         }
         Consider("Title", _title, title, _orig.Title);
         Consider("Notes", _notes, notes, _orig.Notes);
         if (fields.Count == 0) return false;
         void Use(IReadOnlyList<string> texts, int corrected)
         {
-            _typed = (title, notes);
+            string? Typed(TextBox box, string was) => boxes.IndexOf(box) is >= 0 and var n && texts[n] != was ? was : null;
+            var typed = (Typed(_title, title), Typed(_notes, notes));
             for (int i = 0; i < boxes.Count; i++) boxes[i].Text = texts[i];
+            // After the boxes: writing into them clears the earlier answer (see Changed above).
+            _typed = typed;
             _corrected = corrected;
             _checkAnswered = true;
         }
@@ -410,7 +418,7 @@ public sealed class ItemEditor : EditorWindow
             App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), () =>
             {
                 if (state.Item(id) is not { DeletedAt: null } saved) return;
-                state.Upsert(saved with { Title = typed.Title, Notes = typed.Notes });
+                state.Upsert(saved with { Title = typed.Title ?? saved.Title, Notes = typed.Notes ?? saved.Notes });
                 App.Current.Main.Snack("Correction undone. The task shows what you typed.");
             }, "Undo correction");
         }
