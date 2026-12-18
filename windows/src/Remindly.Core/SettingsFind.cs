@@ -79,6 +79,10 @@ public static class SettingsSearch
             "Save everything in one file, or bring in a backup from this PC or the phone",
             "export import restore load save file json data folder set-aside"),
 
+        new("voice", SettingsTabs.Voice, "Voice commands", "Voice input and Undo popup",
+            "Speak one command offline and choose its Undo time and corner", "microphone mic speech cancel listening Ctrl Space"),
+        new("typing", SettingsTabs.Typing, "Typing", "Auto-correct and personal dictionary",
+            "Undo a correction or keep a word unchanged", "grammar spelling autocorrect dictation words"),
         new("bin", SettingsTabs.Bin, "Own page in the menu", "Bin",
             "Deleted lists and tasks, kept 30 days", "trash delete deleted restore recycle recover remove"),
         new("about", SettingsTabs.About, "Own page in the menu", "About and updates",

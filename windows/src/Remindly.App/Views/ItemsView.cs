@@ -53,6 +53,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         _ready = true;
     }
 
+    internal TextBox VoiceInputBox => _quick;
+    internal Tab VoiceTab => _tab;
+
     private void QuickAdd()
     {
         ValidateQuickAdd();
@@ -200,7 +203,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             stack.Children.Add(Ui.Columns("*,Auto", Ui.Text(column.Label, 15, FontWeights.ExtraBold,
                 overdue ? Ui.Res("DangerBrush") : Ui.Res("InkBrush"), wrap: false), Ui.Sub(day + column.Items.Count)));
             ((Grid)stack.Children[0]).Margin = new Thickness(4, 2, 4, 10);
-            foreach (var item in column.Items) stack.Children.Add(BoardCard(item, now));
+            // Preserve the day columns, but honour an explicit voice or toolbar order inside each one.
+            var ordered = Finding && (_taskSortPicked || _taskReversed || _taskSort != null)
+                ? Groups(column.Items, now).SelectMany(g => g.Items)
+                : column.Items.AsEnumerable();
+            foreach (var item in ordered) stack.Children.Add(BoardCard(item, now));
             if (column.Items.Count == 0) stack.Children.Add(Ui.Sub("Nothing here"));
             Button footer;
             if (overdue)
@@ -211,6 +218,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
                     state.UpsertMany(column.Items.Select(i => DesktopViews.MoveToTodayAt(i, state.Now, state.Phone.DueMinuteOfDay)));
                     App.Current.Main.Snack($"{column.Items.Count} moved to today", () => state.Restore(snapshot));
                 });
+                WorkspaceUi.Identify(footer, "board-move-today", "Move all to today");
+                footer.Tag = column.Items.ToArray();
                 footer.IsEnabled = column.Items.Count > 0;
             }
             else

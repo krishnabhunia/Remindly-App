@@ -164,6 +164,8 @@ public sealed class CloudAccount : IDisposable
         AppState.Current.UpdateSettings(s => s with
         {
             CloudLinkedUid = uid,
+            // BackupAndMerge can move task data between accounts, never another ID's dictionary.
+            PersonalDictionary = check.Device == DeviceData.OtherAccount ? new() : s.PersonalDictionary,
             CloudLinkedEmail = email,
             CloudLinkChecked = true,
             CloudSyncSetupComplete = true,

@@ -106,13 +106,13 @@ public sealed class CloudSetupWindow : Window
         LoginOutcome.AskCopyOrBlank => "This Google ID has no Remindly data yet",
         LoginOutcome.AskMergeOrCloudOnly => "This Google ID already has Remindly data",
         // With several profiles the heading names this one: "Personal belongs to first.id@gmail.com".
-        LoginOutcome.StopOtherAccount => (ProfileHub.ShowsIdentity ? ProfileHub.Me.Name : "This PC's data") + " belongs to " + Owner(),
+        LoginOutcome.StopOtherAccount => (ProfileHub.ShowsIdentity ? ProfileHub.Me.Name : "This PC's data") + " belongs to " + OwnerLabel(),
         LoginOutcome.NormalSync => "This PC already belongs to this Google ID",
         LoginOutcome.CheckFailed => "Could not check this account",
         _ => "Checking this Google ID",
     };
 
-    private string Owner() => string.IsNullOrWhiteSpace(_check?.OwnerEmail) ? "another Google ID" : _check!.OwnerEmail!;
+    private string OwnerLabel() => string.IsNullOrWhiteSpace(_check?.OwnerEmail) ? "another Google ID" : _check!.OwnerEmail!;
 
     private void Render()
     {
@@ -221,7 +221,7 @@ public sealed class CloudSetupWindow : Window
                 toNew.IsEnabled = room;
                 _body.Children.Add(toNew);
                 _body.Children.Add(Option(LoginChoice.SetAsideThenLink, "Keep separate here" + (room ? "" : " (recommended)"),
-                    $"{Owner()}'s data is set aside in a backup. This PC then shows {email}'s data."));
+                    $"{OwnerLabel()}'s data is set aside in a backup. This PC then shows {email}'s data."));
                 _body.Children.Add(Option(LoginChoice.BackupAndMerge, $"Merge into {email}…",
                     "Asks once more. Cannot be undone after upload."));
                 RenderChoiceButtons();
@@ -590,7 +590,7 @@ public sealed class CloudSetupWindow : Window
         if (_check == null || _choice is not LoginChoice choice) return;
         // Merging another account's data into this one is the only step that cannot be taken back: ask once more.
         if (_check.Outcome == LoginOutcome.StopOtherAccount && choice == LoginChoice.BackupAndMerge &&
-            MessageBox.Show(this, $"Merge {Owner()}'s data on this PC into {_cloud.Email}?\n\n" +
+            MessageBox.Show(this, $"Merge {OwnerLabel()}'s data on this PC into {_cloud.Email}?\n\n" +
                 "Both accounts' records will be uploaded to this Google ID. A backup of this PC is saved first, " +
                 "but the upload cannot be undone.", "Merge two accounts", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
                 MessageBoxResult.Cancel) != MessageBoxResult.OK)

@@ -41,6 +41,13 @@ public sealed class TaskNavigationState
     public TaskLocation BackTarget => _history.TryPeek(out var location) ? location : TaskLocation.Lists;
     public TaskPageMemory Memory => _pages.GetValueOrDefault(Current) ?? new();
     public void Remember(TaskPageMemory memory) => _pages[Current] = memory;
+    public TaskNavigationState Copy()
+    {
+        var copy = new TaskNavigationState { Current = Current };
+        foreach (var pair in _pages) copy._pages.Add(pair.Key, pair.Value);
+        foreach (var location in _history.Reverse()) copy._history.Push(location);
+        return copy;
+    }
 
     public TaskPageMemory Go(TaskLocation target, TaskPageMemory memory)
     {

@@ -46,7 +46,7 @@ internal static class VoiceInput
         engine.EndSilenceTimeout = TimeSpan.FromSeconds(0.8);
         engine.RecognizeCompleted += (_, e) =>
         {
-            var text = e.Result?.Text;
+            var text = e.Cancelled || e.Error != null ? null : e.Result?.Text;
             var problem = e.Cancelled ? null
                 : e.Error != null ? NoMicrophone
                 : string.IsNullOrWhiteSpace(text) ? NothingHeard : null;
@@ -86,7 +86,7 @@ internal static class VoiceInput
     private static RecognizerInfo? Pick()
     {
         var installed = SpeechRecognitionEngine.InstalledRecognizers();
-        var culture = VoiceCommands.PickCulture(installed.Select(r => r.Culture.Name));
+        var culture = VoiceCommands.PickCulture(installed.Select(r => r.Culture.Name).Where(n => n.StartsWith("en", StringComparison.OrdinalIgnoreCase)));
         return culture == null ? null
             : installed.FirstOrDefault(r => r.Culture.Name.Equals(culture, StringComparison.OrdinalIgnoreCase));
     }

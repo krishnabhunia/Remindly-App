@@ -15,6 +15,8 @@ public static class SettingsTabs
     public const string Tasks = "TASKS";
     public const string Alerts = "ALERTS";
     public const string Account = "ACCOUNT";
+    public const string Voice = "VOICE", Typing = "TYPING";
+    public const string SecVoice = "voice", SecTyping = "typing";
     public const string Bin = "BIN";
     public const string About = "ABOUT";
     public const string Default = General;
@@ -39,6 +41,7 @@ public static class SettingsTabs
         new(Tasks, "Tasks & lists"),
         new(Alerts, "Alerts"),
         new(Account, "Account & sync"),
+        new(Voice, "Voice"), new(Typing, "Typing"),
     };
 
     private static readonly SettingsTabInfo[] InsideSettings =
@@ -72,6 +75,7 @@ public static class SettingsTabs
         SecSharing => Tasks,
         SecPopups => Alerts,
         SecAccount or SecProfiles or SecBackup => Account,
+        SecVoice => Voice, SecTyping => Typing,
         SecBin => Bin,
         SecUpdates or SecAbout => About,
         _ => General,
@@ -87,7 +91,7 @@ public static class SettingsTabs
     /// <summary>Every section a design shows, in page order. Design A has no Bin, Updates or About section here.</summary>
     public static IReadOnlyList<string> AllSections(string? design)
     {
-        var list = new List<string> { SecGeneral, SecPhone, SecAppearance, SecSharing, SecPopups, SecAccount, SecProfiles, SecBackup };
+        var list = new List<string> { SecGeneral, SecPhone, SecAppearance, SecSharing, SecPopups, SecAccount, SecProfiles, SecBackup, SecVoice, SecTyping };
         if (!Designs.OwnPages(design)) list.AddRange(new[] { SecBin, SecUpdates, SecAbout });
         return list;
     }

@@ -450,5 +450,6 @@ fun shareOrderFor(items: List<Item>, mode: String, products: List<Product>): Lis
 fun keepListData(snapshot: AppSettings, current: AppSettings): AppSettings =
     mirrorTaskListsIntoSettings(mirrorListsIntoSettings(snapshot.copy(
         shopLists = current.shopLists, taskLists = current.taskLists,
+        personalDictionary = current.personalDictionary,
         shopUntracked = current.shopUntracked      // v2.22: spend is data too; no settings page edits it
     )))

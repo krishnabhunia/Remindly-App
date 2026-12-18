@@ -47,6 +47,7 @@ public sealed class SettingsView : Grid, IPage
     /// <summary>Where a search result leads: the control's id on the page, by the id of its catalogue entry.</summary>
     private static readonly Dictionary<string, string> Anchors = new()
     {
+        ["voice"] = "settings-voice", ["typing"] = "settings-typing",
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
         ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
@@ -162,6 +163,9 @@ public sealed class SettingsView : Grid, IPage
         }
         // Each section goes to its tab (SettingsTabs.TabOf); every tab is built, and only the open one is shown.
         void Add(string section, UIElement card) => _panels[SettingsTabs.TabOf(section)].Children.Add(card);
+
+        Add(SettingsTabs.SecVoice, Card(WorkspaceUi.Identify(VoiceController.Settings(), "settings-voice", "Voice")));
+        Add(SettingsTabs.SecTyping, Card(WorkspaceUi.Identify(TypingAssist.Settings(), "settings-typing", "Typing")));
 
         // ── General ──
         var gen = Section("General", null);
@@ -1103,7 +1107,7 @@ public sealed class SettingsView : Grid, IPage
     /// button at the bottom left opens the release notes of the selected line. Nothing installs until the action
     /// button is pressed; a beta and every downgrade ask first.
     /// </summary>
-    public static async Task ShowVersionPickerAsync(Window? owner)
+    public static async Task ShowVersionPickerAsync(Window? owner, VoiceVersion? request = null, Func<bool>? stillValid = null)
     {
         if (App.Updates is not { Busy: false } coordinator) return;
         IReadOnlyList<ReleaseInfo> catalog;
@@ -1111,6 +1115,15 @@ public sealed class SettingsView : Grid, IPage
         catch (Exception ex) { Ui.Info("Could not load the versions from GitHub: " + ex.Message); return; }
 
         var current = UpdateService.CurrentDisplayVersion;
+        if (stillValid?.Invoke() == false || coordinator.Busy) return;
+        // A voice selection is resolved only after the hold, from the same verified catalogue.
+        // Do not silently replace a missing, wrong-direction or disabled beta with the newest build.
+        var requested = request?.Exact(catalog, current, AppState.Current.Settings.UpdateBeta);
+        if (request?.Version != null && requested == null)
+        {
+            Ui.Info("The requested version is unavailable for this direction or update channel. Nothing was installed.");
+            return;
+        }
         var newer = VersionWindows.Side(catalog, current, older: false);
         var olderSide = VersionWindows.Side(catalog, current, older: true);
         var window = new Window
@@ -1316,6 +1329,12 @@ public sealed class SettingsView : Grid, IPage
             catch (Exception ex) { Ui.Info("The selected version could not be installed: " + ex.Message); }
         };
         Populate();
+        if (requested != null)
+        {
+            var target = lines.Single(line => ReferenceEquals(line.Release, requested));
+            target.Pick.IsChecked = true;
+            target.Row.Loaded += (_, _) => target.Row.BringIntoView();
+        }
         window.ShowDialog();
     }
 

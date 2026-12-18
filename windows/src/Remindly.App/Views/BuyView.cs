@@ -45,6 +45,7 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
 
     /// <summary>The list open inside Buy (null = the Lists screen).</summary>
     public long? OpenListId => _open;
+    internal TextBox? VoiceInputBox { get; private set; }
 
     public void OpenList(long id)
     {
@@ -61,6 +62,7 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
 
     public void Refresh()
     {
+        VoiceInputBox = null;
         var state = AppState.Current;
         if (_open is long id && id >= 0 && state.List(id) == null) _open = null; // deleted meanwhile
         _body.Content = _open == null ? ListsScreen(state) : ListPage(state, _open.Value);
@@ -486,6 +488,19 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
         }
     }
 
+    internal static Item QuickItem(AppState state, ShopList? list, string title, Product? product = null, Item? like = null)
+    {
+        var item = state.WithNewDue(state.NewItem(Tab.SHOP, title)) with
+        {
+            ListId = list?.Id, Group = list?.Name, Personal = list?.Personal == true,
+            ProductId = product?.Id ?? like?.ProductId, Unit = product?.DefaultUnit ?? like?.Unit,
+            Quantity = like?.Quantity, ShopName = like?.ShopName, ShopId = like?.ShopId, Price = like?.Price,
+        };
+        if (list?.UsualShopId is long sid && item.ShopName == null && state.Shops.FirstOrDefault(s => s.Id == sid) is Shop us)
+            item = item with { ShopId = us.Id, ShopName = us.Name };
+        return item;
+    }
+
     /// <summary>Quick add with product suggestions, "recently bought in this list" and the other-list warning.</summary>
     private UIElement QuickAdd(AppState state, long id, ShopList? list, List<Item> listItems)
     {
@@ -498,14 +513,7 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
         {
             title = title.Trim();
             if (title.Length == 0) return;
-            var item = state.WithNewDue(state.NewItem(Tab.SHOP, title)) with
-            {
-                ListId = list?.Id, Group = list?.Name, Personal = list?.Personal == true,
-                ProductId = product?.Id ?? like?.ProductId, Unit = product?.DefaultUnit ?? like?.Unit,
-                Quantity = like?.Quantity, ShopName = like?.ShopName, ShopId = like?.ShopId, Price = like?.Price,
-            };
-            if (list?.UsualShopId is long sid && item.ShopName == null && state.Shops.FirstOrDefault(s => s.Id == sid) is Shop us)
-                item = item with { ShopId = us.Id, ShopName = us.Name };
+            var item = QuickItem(state, list, title, product, like);
             state.Upsert(item);
             App.Current.Main.Snack($"Added to {list?.Name ?? "Unsorted"}", () => state.DeleteForever(item));
             Dispatcher.BeginInvoke(() => FocusQuickAdd());
@@ -531,10 +539,11 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
             e.Handled = true;
         };
         box.Name = "QuickAddBox";
+        VoiceInputBox = box;
         var addRow = Ui.Columns("*,Auto,Auto", box,
             Ui.Btn("Add", () => { var t = box.Text; box.Clear(); Add(t); }),
             Ui.Btn("More…", () => ItemEditor.New(Tab.SHOP, list?.Id ?? ShopLists.UnsortedListId, box.Text.Trim()), "Quantity, price, shop, product, return-after…"));
-        ((Button)addRow.Children[1]).Margin = new Thickness(8, 0, 6, 0);
+        WorkspaceUi.Identify((Button)addRow.Children[1], "quick-buy-add", "Add").Margin = new Thickness(8, 0, 6, 0);
         var panel = Ui.Stack(addRow, warn, suggestions);
         panel.Margin = new Thickness(0, 0, 0, 8);
         SetDock(panel, Dock.Top);

@@ -1114,7 +1114,11 @@ object Backup {
         (m ?: emptyMap()).filter { (k, v) -> !k.isNullOrBlank() && v != null && v.isFinite() && v > 0.0 }
     }.getOrDefault(emptyMap())
 
-    fun exportSettingsJson(): String = gson.toJson(SettingsBlob(settings = SettingsStore.s.value))
+    // Transferable backups have no account identity. Words travel only through the linked
+    // account's settings exchange or an owner-checked private set-aside copy.
+    private fun exportableSettings() = SettingsStore.s.value.copy(personalDictionary = emptyList())
+
+    fun exportSettingsJson(): String = gson.toJson(SettingsBlob(settings = exportableSettings()))
 
     /**
      * v1.34 (sync groundwork, Phase 1b will use this): the settings payload that is safe to sync
@@ -1194,7 +1198,8 @@ object Backup {
         val lists = mergeShopLists(SettingsStore.s.value.shopLists, (blob.settings.shopLists ?: emptyList()))
         val taskLists = mergeTaskLists(SettingsStore.s.value.taskLists, (blob.settings.taskLists ?: emptyList()))
         SettingsStore.replace(healSettings(blob.settings).copy(tasksGroups = keepT, shopGroups = keepS, learnTopics = keepL,
-            shopLists = lists, taskLists = taskLists))
+            shopLists = lists, taskLists = taskLists,
+            personalDictionary = SettingsStore.s.value.personalDictionary))
         ShopListStore.reconcile(Stores.appContext)
         TaskListStore.reconcile(Stores.appContext)
     }
@@ -1325,7 +1330,7 @@ object Backup {
             items = ItemStore.items.value,
             places = PlaceStore.places.value,
             calls = CallStore.calls.value,
-            settings = SettingsStore.s.value
+            settings = exportableSettings()
         )
     )
 
@@ -1344,7 +1349,8 @@ object Backup {
         CallStore.replaceAll(blob.calls ?: emptyList())
         val incoming = healSettings(blob.settings ?: AppSettings())
         val taskLists = mergeTaskLists(SettingsStore.s.value.taskLists, incoming.taskLists)
-        SettingsStore.replace(incoming.copy(taskLists = taskLists))
+        SettingsStore.replace(incoming.copy(taskLists = taskLists,
+            personalDictionary = SettingsStore.s.value.personalDictionary))
         ShopListStore.reconcile(context)
         TaskListStore.reconcile(context)
         AlarmScheduler.rescheduleAll(context)

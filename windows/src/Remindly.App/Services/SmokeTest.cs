@@ -78,12 +78,13 @@ public static class SmokeTest
         await ProfileChecks(main);
 
         main.Activate();
+        await Idle();
         var infoBefore = Application.Current.Windows.OfType<InfoWindow>().Count();
         main.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.F1)
             { RoutedEvent = UIElement.PreviewKeyDownEvent });
         await Idle();
         var opened = Application.Current.Windows.OfType<InfoWindow>().ToList();
-        Check(opened.Count == infoBefore + 1, "F1 opens the Info window");
+        Check(opened.Count == infoBefore + 1, $"F1 opens the Info window (before {infoBefore}, after {opened.Count}, modifiers {System.Windows.Input.Keyboard.Modifiers})");
         foreach (var window in opened) window.Close();
         var buildInfo = InfoWindow.BuildInfoText();
         Check(buildInfo.StartsWith("Remindly ") && buildInfo.Split('\n').Length == 2, "copy build info: " + buildInfo.Replace(Environment.NewLine, " / "));

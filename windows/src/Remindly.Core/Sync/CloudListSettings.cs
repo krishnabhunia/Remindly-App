@@ -5,7 +5,7 @@ namespace Remindly.Core.Sync;
 
 public sealed record CloudListSettingsPlan(AppSettings Incoming, CloudDocument? Upload);
 
-/// <summary>Only shared list data is patched; Android preferences and unknown keys stay intact.</summary>
+/// <summary>Only shared list and dictionary data is patched. Android preferences and unknown keys stay intact.</summary>
 public static class CloudListSettings
 {
     public static CloudListSettingsPlan Reconcile(CloudDocument? document, AppSettings local, long now)
@@ -16,6 +16,8 @@ public static class CloudListSettings
             // Never claim success while list metadata is waiting for Android initialization.
             if (local.TaskLists.Count > 0 || local.ShopLists.Count > 0)
                 throw new InvalidOperationException("Cloud list settings are not initialized. Open Android Remindly with Cloud sync enabled, then select Sync now.");
+            // A PC-only dictionary can wait locally for Android's first full settings document
+            // without blocking sync of unrelated tasks, calls or places.
             return new(new AppSettings(), null);
         }
         var json = JsonNode.Parse(document.Json) as JsonObject ??
@@ -25,10 +27,16 @@ public static class CloudListSettings
         var groups = json["tasksGroups"]?.Deserialize<List<string>>(Json.Options) ?? new();
         // The phone's own preferences ride the same document; Windows follows them read-only.
         var phone = PhonePrefs.FromJson(json, "sync", Math.Max(document.UpdatedAt, json["settingsUpdatedAt"] is JsonValue v && v.TryGetValue<long>(out var at) ? at : 0));
-        var incoming = new AppSettings { TaskLists = tasks, TasksGroups = groups, ShopLists = shops, Phone = phone };
+        var words = PersonalDictionary.Merge(json["personalDictionary"]?.Deserialize<List<PersonalWord>>(Json.Options));
+        var mergedWords = PersonalDictionary.Merge(words, local.PersonalDictionary);
+        var incoming = new AppSettings { TaskLists = tasks, TasksGroups = groups, ShopLists = shops, Phone = phone, PersonalDictionary = words };
         bool newerTasks = TaskLists.HasNewer(local.TaskLists, tasks);
         bool newerShops = local.ShopLists.Any(l => !shops.Any(c => c.Id == l.Id && c.UpdatedAt >= l.UpdatedAt));
-        if (!newerTasks && !newerShops) return new(incoming, null);
+        bool newerWords = !mergedWords.SequenceEqual(words);
+        if (!newerTasks && !newerShops && !newerWords) return new(incoming, null);
+
+        if (newerWords)
+            json["personalDictionary"] = JsonSerializer.SerializeToNode(mergedWords, Json.Options);
 
         if (newerTasks)
         {

@@ -52,7 +52,7 @@ public static class LoginCheck
     public static bool HasData(RemindlyData d) =>
         d.Items.Count > 0 || (d.Calls?.Count ?? 0) > 0 || d.Places.Count > 0 || d.Shops.Count > 0 ||
         d.Products.Count > 0 || d.Cities.Count > 0 || d.Chains.Count > 0 ||
-        d.Settings.ShopLists.Count > 0 || d.Settings.TaskLists.Count > 0;
+        d.Settings.ShopLists.Count > 0 || d.Settings.TaskLists.Count > 0 || d.Settings.PersonalDictionary.Count > 0;
 
     public static DeviceData Classify(RemindlyData data, string? linkedUid, string signedInUid)
     {
@@ -160,6 +160,7 @@ public static class LoginCheck
             Settings = s with
             {
                 TaskLists = new(),
+                PersonalDictionary = new(),
                 TasksGroups = new(),
                 ShopLists = new(),
                 ShopDefaultListId = null,

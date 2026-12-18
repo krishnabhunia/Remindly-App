@@ -62,9 +62,13 @@ public partial class MainWindow : Window
     /// <summary>Holds the top-right "Update to vx.y.z" button; collapsed unless GitHub offered a newer eligible version.</summary>
     public Border UpdateSlot { get; } = new() { VerticalAlignment = VerticalAlignment.Center };
 
+    internal VoiceController Voice { get; }
+    internal ItemsView VoiceTasksPage => (ItemsView)PageFor(TasksTab);
+
     public MainWindow()
     {
         InitializeComponent();
+        Voice = new VoiceController(this);
         Title = $"Remindly {UpdateService.CurrentDisplayVersion}";
         Theme.Dress(this, ground: false, part: TextStyleRules.Base);
         SetResourceReference(BackgroundProperty, "SurfaceBrush");
@@ -78,7 +82,19 @@ public partial class MainWindow : Window
         };
         // Login check: after a set-aside an Undo still on screen holds a record of the previous Google ID and
         // would write it back into the newly linked account. Drop it, and any countdown of a removed card.
-        AppState.Current.DataSetAside += () => { HideSnack(); DoneFlow.CancelAll(); App.Reminders?.CloseAlerts(); };
+        AppState.Current.DataSetAside += () =>
+        {
+            HideSnack();
+            Voice.Clear();
+            DoneFlow.CancelAll();
+            App.Reminders?.CloseAlerts();
+            // A dictated search may also be in a cached Back entry or a restyle snapshot.
+            _places.Clear();
+            _pages.Remove(TasksTab);
+            ItemsView.CommandView = ItemsView.AllView;
+            ItemsView.ResetSortAndFilter();
+            if (SelectedTab == TasksTab) ShowSelected();
+        };
         // A countdown started or was cancelled: redraw so its card shows (or drops) the "Moving to Done" chip.
         DoneFlow.Changed += () => (Page.Content as IPage)?.Refresh();
         if (App.Updates != null) App.Updates.Changed += () => Dispatcher.BeginInvoke(RefreshUpdateBanner);
@@ -448,6 +464,7 @@ public partial class MainWindow : Window
     /// <summary>F1 Info · Ctrl+K command bar (Command Dark) · Ctrl+1…4 menu entries (then Settings) · Ctrl+M Task / Shop · Ctrl+N new task / Learn item.</summary>
     private void OnShortcut(object sender, KeyEventArgs e)
     {
+        if (Voice.Shortcut(e.Key, Keyboard.Modifiers)) { e.Handled = true; return; }
         if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None) { OpenInfo(); e.Handled = true; return; }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.K && _shell?.FocusCommand() == true) { e.Handled = true; return; }
@@ -661,6 +678,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        Voice.Clear();
         if (!App.Exiting && !App.IsSmokeTest && AppState.Current.Settings.CloseToTray)
         {
             e.Cancel = true;

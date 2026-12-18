@@ -4,6 +4,21 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.43.0 — Voice commands, Undo and personal dictionary
+
+### Added
+- Press **Ctrl+Space** for one sentence. You can open a page, work with tasks and lists, reset a Recursive list, filter and sort, or change an editable setting. See **Settings → Voice → What can I say?** for examples.
+- Undo a command in its own corner popup. Use **Undo all**, or collapse it to **Undo last**. The gear and Voice settings share four corner choices and eight durations, from 3 to 60 seconds.
+- Cancel permanent deletion, Empty Bin, update, downgrade or sign-out before the timer ends. Existing confirmation and installation steps still apply.
+- **Settings → Typing** controls offline spelling and simple grammar fixes. Undo a correction, ignore an unknown word or keep it in this profile’s dictionary. With sync on, linked devices share deliberate word additions and removals.
+
+### Changed
+- The four Windows designs now share voice input and the same list and task search. Windows recognises speech locally, preferring English (India). Remindly keeps no recordings or speech history.
+- An explicit “Add buy milk” goes to Today’s Pending even inside another list. Dictating just a title into quick add uses the selected list. A one-second preview replaces the extra Add click.
+- Android stores and syncs dictionary entries. Voice controls and automatic corrections are on Windows.
+
+<!-- closes: #80 -->
+
 ## 2.41.0 — Voice add and voice search (16-Dec-2026)
 
 Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only.

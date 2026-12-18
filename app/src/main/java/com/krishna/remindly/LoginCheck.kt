@@ -168,6 +168,8 @@ data class SetAsideBlob(
     val learnTopics: List<String> = emptyList(),
     val shopLists: List<ShopList> = emptyList(),
     val taskLists: List<TaskList> = emptyList(),
+    val personalDictionary: List<PersonalWord> = emptyList(),
+    val dictionaryOwnerUid: String? = null,
     // The settings that name the lists and groups above (icons per name, list order, default list).
     val groupIcons: Map<String, String> = emptyMap(),
     val shopGroupOrder: List<String> = emptyList(),
@@ -193,7 +195,8 @@ fun withoutListNames(s: AppSettings): AppSettings = s.copy(
  * names, and the untracked spend per month. A set-aside clears all of it (the copy keeps it), so none
  * of the first account's data rides the settings document into the second account.
  */
-fun withoutAccountData(s: AppSettings): AppSettings = withoutListNames(s).copy(shopUntracked = emptyMap())
+fun withoutAccountData(s: AppSettings): AppSettings =
+    withoutListNames(s).copy(shopUntracked = emptyMap(), personalDictionary = emptyList())
 
 /** One record as the account holds it: the wire json and the sync schema it was written with. */
 data class RemoteDoc(val json: String?, val ver: Int)
@@ -251,7 +254,7 @@ fun settingsDocUsable(schemaVer: Int, json: String?): Boolean = schemaVer >= Syn
 fun blobHasData(b: SetAsideBlob): Boolean =
     b.items.isNotEmpty() || b.calls.isNotEmpty() || b.places.isNotEmpty() || b.shops.isNotEmpty() ||
         b.cities.isNotEmpty() || b.chains.isNotEmpty() || b.products.isNotEmpty() || b.productLinks.isNotEmpty() ||
-        b.shopLists.isNotEmpty() || b.taskLists.isNotEmpty() || b.shopUntracked.isNotEmpty()
+        b.shopLists.isNotEmpty() || b.taskLists.isNotEmpty() || b.shopUntracked.isNotEmpty() || b.personalDictionary.isNotEmpty()
 
 /** "42 items, 6 call reminders and 3 lists" for the sheet, counting what is live. */
 fun countsText(b: SetAsideBlob): String {
@@ -446,6 +449,8 @@ object LoginGate {
             products = ProductStore.products.value, productLinks = ProductStore.links.value,
             tasksGroups = s.tasksGroups, shopGroups = s.shopGroups, learnTopics = s.learnTopics,
             shopLists = s.shopLists, taskLists = s.taskLists,
+            personalDictionary = s.personalDictionary,
+            dictionaryOwnerUid = if (s.personalDictionary.isEmpty()) null else linkedUid(Stores.appContext),
             groupIcons = s.groupIcons, shopGroupOrder = s.shopGroupOrder,
             shopDefaultGroup = s.shopDefaultGroup, shopDefaultListId = s.shopDefaultListId,
             shopUntracked = s.shopUntracked
@@ -621,10 +626,19 @@ object LoginGate {
                 }
                 // With the backup safe: take the account's records into the phone first (the newer change
                 // wins per record), so what is sent afterwards can never be older than what the account has.
+                val previousWords = SettingsStore.s.value.personalDictionary
+                if (check.device == DeviceData.OTHER_ACCOUNT) {
+                    if (previousWords.isNotEmpty() && SetAside.write(context, snapshot(check.ownerEmail)) == null) {
+                        notice.value = "Your dictionary could not be saved, so nothing was uploaded."
+                        return Done.NOTHING
+                    }
+                    SettingsStore.update { it.copy(personalDictionary = emptyList()) }
+                }
                 if (account != null) {
                     val merged = runCatching { SyncRepo.applyAccountRecords(context, account) }
                         .onFailure { Logger.e(context, "LOGIN", it, "the account's records could not be merged into the phone; nothing is uploaded") }
                     if (merged.isFailure) {
+                        SettingsStore.update { it.copy(personalDictionary = previousWords) }
                         notice.value = "The account's data could not be merged, so nothing was uploaded. The backup was saved."
                         return Done.NOTHING
                     }
@@ -745,6 +759,7 @@ object SetAside {
             learnTopics = b.learnTopics ?: emptyList(),
             shopLists = (b.shopLists ?: emptyList()).map(::healShopList),
             taskLists = (b.taskLists ?: emptyList()).mapNotNull { runCatching { healTaskList(it) }.getOrNull() },
+            personalDictionary = mergePersonalDictionary(b.personalDictionary),
             // Absent in copies written before these fields were kept.
             groupIcons = b.groupIcons ?: emptyMap(),
             shopGroupOrder = b.shopGroupOrder ?: emptyList(),
@@ -766,7 +781,8 @@ object SetAside {
         if (!tmp.renameTo(file)) { tmp.delete(); error("rename failed") }
         val back = parse(file.readText())
         if (back == null || back.items.size != blob.items.size || back.calls.size != blob.calls.size ||
-            back.shops.size != blob.shops.size || back.places.size != blob.places.size) {
+            back.shops.size != blob.shops.size || back.places.size != blob.places.size ||
+            back.personalDictionary != blob.personalDictionary || back.dictionaryOwnerUid != blob.dictionaryOwnerUid) {
             file.delete()
             error("read-back did not match")
         }
@@ -855,6 +871,8 @@ object SetAside {
                 mirrorListsIntoSettings(
                     s.copy(
                         groupIcons = blob.groupIcons + s.groupIcons, shopDefaultListId = default,
+                        personalDictionary = if (mayUpload(blob.dictionaryOwnerUid, LoginGate.linkedUid(context)))
+                            mergePersonalDictionary(s.personalDictionary, blob.personalDictionary) else s.personalDictionary,
                         shopUntracked = blob.shopUntracked + s.shopUntracked
                     )
                 )

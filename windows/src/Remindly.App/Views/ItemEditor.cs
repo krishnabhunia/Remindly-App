@@ -75,11 +75,12 @@ public sealed class ItemEditor : EditorWindow
         EnableUnsavedGuard();
         if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? TaskLists.PendingName)));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
-        _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
+        _title.Text = item.Title; Field("Title", TypingAssist.Field(_title)); _title.TextChanged += (_, _) => CheckDuplicate();
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
         if (item.Tab == Tab.SHOP) BuildBuy(item, state);
         if (item.Tab == Tab.LEARN) BuildLearn(item);
-        Field("Notes", _notes); _notes.Text = item.Notes;
+        WorkspaceUi.Identify(_notes, "task-editor-notes", "Notes");
+        Field("Notes", TypingAssist.Field(_notes)); _notes.Text = item.Notes;
         _priority = Combo(Priorities, PriorityNames.Label(item.Priority));
         _alert = Combo(AlertTypes, item.AlertType == "OFF" ? "Muted" : item.AlertType.Contains('R') || item.AlertType.Contains('A') ? "Ring" : "Notify");
         Field("Priority", _priority);

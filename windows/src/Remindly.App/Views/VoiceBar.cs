@@ -1,138 +1,137 @@
-using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Remindly.App.Services;
 using Remindly.Core;
 
 namespace Remindly.App.Views;
 
-/// <summary>
-/// Issue #51, part 1 (design A, Tasks): add a task and search by voice. The Voice button in the action bar and
-/// Ctrl+Space take a command ("Add …", "Search …"); the mic beside quick add takes a task; the mic beside the search
-/// box takes words to search for. The voice bar shows what was heard and what will happen before anything runs: a
-/// task is added only when Add task is pressed, and a search fills the same search box as typing.
-/// </summary>
 public sealed partial class ItemsView
 {
-    private readonly Border _voiceBar = new() { Visibility = Visibility.Collapsed };
-    private readonly TextBlock _voiceHeard = Ui.Sub("");
-    private readonly TextBlock _voiceWill = Ui.Text("", 14);
-    private readonly StackPanel _voiceButtons = Ui.Row();
     private Button? _voiceButton, _quickMic, _searchMic;
-    private int _voiceRound;
-
-    /// <summary>Voice is offered on the Tasks page of design A (round 3 layout); B, C and D follow later.</summary>
-    private bool VoiceOffered => _left && _tab == Tab.TASKS;
+    internal string VoiceDraft => _quick.Text;
+    internal long? QuickVoiceList => CurrentLocation.IsInsideList ? CurrentLocation.ListId :
+        CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id;
 
     private void BuildVoiceControls()
     {
-        if (!VoiceOffered) return;
+        if (_tab != Tab.TASKS) return;
+        void Listen(VoiceMode mode) => App.Current.Main.Voice.Listen(mode);
         _voiceButton = WorkspaceUi.Identify(Ui.Btn("Voice", () => Listen(VoiceMode.Command),
-            "Say a command: “Add …” or “Search …” (Ctrl+Space)"), "voice-command", "Voice command");
+            "Say a command (Ctrl+Space)"), "voice-command", "Voice command");
         _quickMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Add), "Say a task to add"),
             "voice-add", "Say a task to add");
         _searchMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Search), "Search by voice"),
             "voice-search", "Search by voice");
-
-        _voiceWill.TextWrapping = TextWrapping.Wrap;
-        _voiceHeard.TextWrapping = TextWrapping.Wrap;
-        _voiceButtons.Margin = new Thickness(0, 8, 0, 0);
-        var body = Ui.Stack(_voiceHeard, _voiceWill, _voiceButtons);
-        _voiceBar.Child = body;
-        WorkspaceUi.Identify(_voiceBar, "voice-bar", "Voice");
-        _voiceBar.Padding = new Thickness(10, 8, 10, 8);
-        _voiceBar.Margin = new Thickness(0, 0, 0, 10);
-        _voiceBar.CornerRadius = new CornerRadius(8);
-        _voiceBar.BorderThickness = new Thickness(1);
-        _voiceBar.BorderBrush = Ui.Res("BorderBrush");
-        _voiceBar.Background = Ui.Res("AccentSoftBrush");
-        _voiceBar.HorizontalAlignment = WorkspaceUi.Side;
-        _voiceBar.MaxWidth = 560;
     }
 
-    private async void Listen(VoiceMode mode)
+    internal void VoiceHeardForTest(string heard, VoiceMode mode) => App.Current.Main.Voice.Heard(heard, mode, QuickVoiceList);
+
+    private sealed record Filters(string? ListSort, bool ListReversed, string ListType,
+        string? TaskSort, bool TaskPicked, bool TaskReversed, string Priority, string Due);
+    private static Filters CurrentFilters => new(_listSortPick, _listReversed, _listType, _taskSortPick,
+        _taskSortPicked, _taskReversed, _taskPriority, _taskDue);
+    private static void SetFilters(Filters f) =>
+        (_listSortPick, _listReversed, _listType, _taskSortPick, _taskSortPicked, _taskReversed, _taskPriority, _taskDue) =
+        (f.ListSort, f.ListReversed, f.ListType, f.TaskSort, f.TaskPicked, f.TaskReversed, f.Priority, f.Due);
+
+    internal Func<bool> ChangeView(Action<ItemsView> change)
     {
-        if (!VoiceOffered) return;
-        if (VoiceInput.Listening) { VoiceInput.Stop(); return; }
-        int round = ++_voiceRound;
-        ShowVoice("", "Listening… " + (mode switch
+        var original = ReadMemory();
+        var navigation = _navigation.Copy();
+        var filters = CurrentFilters;
+        string scope = _searchScope;
+        change(this);
+        Refresh();
+        var after = ReadMemory();
+        var target = CurrentLocation;
+        var expectedFilters = CurrentFilters;
+        string expectedScope = _searchScope;
+        return () =>
         {
-            VoiceMode.Add => "say the task, for example “Pay rent to Home”.",
-            VoiceMode.Search => "say what to search for.",
-            _ => "say “Add” and a task, or “Search” and a word.",
-        }), VoiceAction("Stop", "voice-stop", VoiceInput.Stop));
-        var heard = await VoiceInput.ListenOnceAsync();
-        if (round != _voiceRound) return; // a newer listen or Cancel took over
-        if (heard.Problem != null) { ShowVoice("", heard.Problem, VoiceAction("Try again", "voice-retry", () => Listen(mode)), CloseAction()); return; }
-        if (heard.Text == null) { HideVoice(); return; }
-        Act(VoiceCommands.Parse(heard.Text, mode, AppState.Current.Settings.TaskLists), mode);
+            var page = App.Current.Main.VoiceTasksPage;
+            var current = page.ReadMemory();
+            if (page.CurrentLocation != target || current.Search != after.Search || current.Done != after.Done ||
+                page._searchScope != expectedScope || CurrentFilters != expectedFilters) return false;
+            // Do not overwrite a draft typed after the spoken navigation.
+            if (current.Draft != after.Draft || current.Destination != after.Destination)
+            {
+                if (target != navigation.Current) return false;
+                original = original with { Draft = current.Draft, Destination = current.Destination };
+            }
+            page._navigation = navigation;
+            CommandView = navigation.Current.QuickView;
+            page._searchScope = scope;
+            SetFilters(filters);
+            page.RestoreMemory(original);
+            page.Refresh();
+            page.SyncMenu();
+            return true;
+        };
     }
 
-    private void Act(VoiceCommand command, VoiceMode mode)
+    internal void VoiceSearch(string query)
     {
-        string heard = command.Heard.Length == 0 ? "" : $"Heard: “{command.Heard}”";
-        string defaultList = CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.PendingName;
-        string will = VoiceCommands.Preview(command, defaultList);
-        switch (command.Kind)
+        _search.Text = query;
+        _search.CaretIndex = query.Length;
+    }
+
+    internal Action<ItemsView>? ViewCommand(string words)
+    {
+        if (words is "go back" or "back") return v => v.BackInTasks();
+        if (words is "clear search") return v => v.VoiceSearch("");
+        if (words is "clear filters" or "clear filter" or "remove filters")
+            return v => { v.ClearFilters(); if (v.HasCommandFilter) v.ShowAllTasks(); };
+        if (words is "show lists only" or "show tasks only" or "show lists and tasks" or "lists only" or "tasks only")
+            return v => v._searchScope = words.EndsWith("lists only") ? TaskFind.ScopeLists :
+                words.EndsWith("tasks only") ? TaskFind.ScopeTasks : TaskFind.ScopeAll;
+
+        void Tasks(ItemsView v)
         {
-            case VoiceKind.Add:
-                // The destination is fixed now, as shown: opening another list before Add task does not move the task.
-                long? openList = TaskListForNew;
-                var add = VoiceAction("Add task", "voice-confirm-add", () => ConfirmVoiceAdd(command, openList), primary: true);
-                ShowVoice(heard, will, add, VoiceAction("Cancel", "voice-cancel", HideVoice));
-                add.Focus();
-                break;
-            case VoiceKind.Search:
-                // Searching changes nothing, so it runs at once in the same box as typing.
-                _search.Text = command.Text;
-                _search.CaretIndex = _search.Text.Length;
-                ShowVoice(heard, will, CloseAction());
-                break;
-            default:
-                ShowVoice(heard, will, VoiceAction("Try again", "voice-retry", () => Listen(mode)), CloseAction());
-                break;
+            if (v.CurrentLocation.IsOverview) v.ShowAllTasks();
+            v.VoiceSearch("");
         }
-    }
+        if (words is "show active" or "show done" or "show done tasks" or "show active tasks" or "show completed tasks")
+            return v => { Tasks(v); v.SetDoneView(!words.Contains("active")); };
 
-    private void ConfirmVoiceAdd(VoiceCommand command, long? openList)
-    {
-        // A named list wins; with none named, the list that was open when the preview was shown, else Today's Pending.
-        long listId = command.ListId ?? (command.ListName == TaskLists.PendingName ? PendingListId() : openList ?? PendingListId());
-        if (AddQuick(_tab, command.Text, listId)) HideVoice();
-    }
-
-    private void ShowVoice(string heard, string will, params Button[] buttons)
-    {
-        _voiceHeard.Text = heard;
-        _voiceHeard.Visibility = heard.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _voiceWill.Text = will;
-        _voiceButtons.Children.Clear();
-        foreach (var b in buttons) { b.Margin = new Thickness(0, 0, 8, 0); _voiceButtons.Children.Add(b); }
-        _voiceBar.Visibility = Visibility.Visible;
-    }
-
-    private void HideVoice()
-    {
-        _voiceRound++;
-        if (VoiceInput.Listening) VoiceInput.Stop();
-        _voiceBar.Visibility = Visibility.Collapsed;
-        _voiceButtons.Children.Clear();
-    }
-
-    private Button CloseAction() => VoiceAction("Close", "voice-close", HideVoice);
-
-    /// <summary>For the UI smoke test, which has no microphone: act on words as if a listen had heard them.</summary>
-    internal void VoiceHeardForTest(string heard, VoiceMode mode) => Act(VoiceCommands.Parse(heard, mode, AppState.Current.Settings.TaskLists), mode);
-
-    private static Button VoiceAction(string label, string id, Action action, bool primary = false) =>
-        WorkspaceUi.Identify(primary ? Ui.Primary(label, action) : Ui.Btn(label, action), id, label);
-
-    /// <summary>Ctrl+Space starts a voice command; Esc closes the voice bar while it is open.</summary>
-    private bool HandleVoiceShortcut(Key key, ModifierKeys modifiers)
-    {
-        if (!VoiceOffered) return false;
-        if (modifiers == ModifierKeys.Control && key == Key.Space) { Listen(VoiceMode.Command); return true; }
-        if (modifiers == ModifierKeys.None && key == Key.Escape && _voiceBar.Visibility == Visibility.Visible) { HideVoice(); return true; }
-        return false;
+        if (words.StartsWith("show ") || words.StartsWith("filter "))
+        {
+            var term = words[(words.IndexOf(' ') + 1)..];
+            if (term.StartsWith("by ")) term = term[3..];
+            var quick = QuickViews.FirstOrDefault(q => term == q.Label.ToLowerInvariant() || term == q.Label.ToLowerInvariant() + " tasks");
+            if (quick != null) return v => { v.Navigate(new TaskLocation(-1, quick.Code)); v.SetDoneView(false); };
+            if (term is "all lists" or "normal lists" or "recursive lists")
+                return v => { _listType = term == "normal lists" ? TaskFind.TypeNormal : term == "recursive lists" ? TaskFind.TypeRecursive : TaskFind.TypeAll; v.ShowTaskLists(); };
+            if (term is "tasks with priority" or "with a priority only" or "priority" or "any priority")
+                return v => { Tasks(v); _taskPriority = term == "any priority" ? TaskFind.PriorityAny : TaskFind.PriorityWith; };
+            if (term is "dated tasks" or "undated tasks" or "tasks with a due date" or "tasks without a due date" or "has a due date" or "no due date" or "any due date")
+                return v => { Tasks(v); _taskDue = term == "any due date" ? TaskFind.DueAny :
+                    term is "undated tasks" or "tasks without a due date" or "no due date" ? TaskFind.DueUndated : TaskFind.DueDated; };
+        }
+        if (!words.StartsWith("sort ") && !words.StartsWith("reverse ")) return null;
+        bool lists = words.Contains("lists") || (!words.Contains("tasks") && CurrentLocation.IsOverview);
+        bool reverse = words.StartsWith("reverse ") || words.EndsWith(" descending") || words.EndsWith(" reversed");
+        string sort = words[(words.LastIndexOf(" by ", StringComparison.Ordinal) + 4)..]
+            .Replace(" descending", "").Replace(" ascending", "").Replace(" reversed", "");
+        if (!words.Contains(" by ")) sort = "";
+        if (sort == "" && !reverse && !words.EndsWith("normal order")) return null;
+        var choices = lists ? TaskFind.ListSorts : TaskFind.TaskSorts;
+        string? code = choices.FirstOrDefault(c => c.Label.ToLowerInvariant().Split(" (")[0] == sort || c.Code.ToLowerInvariant() == sort).Code;
+        if (lists && sort == "most active") code = TaskFind.ListActive;
+        if (!lists && sort is "phone" or "as on the phone") code = TaskFind.TaskPhone;
+        if (sort.Length > 0 && code == null) return null;
+        return v =>
+        {
+            if (lists)
+            {
+                v.ShowTaskLists();
+                if (code != null) _listSortPick = code;
+                _listReversed = reverse;
+            }
+            else
+            {
+                Tasks(v);
+                if (code != null) { _taskSortPick = code == TaskFind.TaskPhone ? null : code; _taskSortPicked = true; }
+                _taskReversed = reverse;
+            }
+        };
     }
 }

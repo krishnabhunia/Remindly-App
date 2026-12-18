@@ -23,8 +23,9 @@ public sealed class ListEditor : EditorWindow
     {
         _orig = l;
         var state = AppState.Current;
+        WorkspaceUi.Identify(_name, "shop-list-editor-name", "List name");
         _name.Text = l?.Name ?? "";
-        Field("Name", _name);
+        Field("Name", TypingAssist.Field(_name));
         _icon = Combo(ShopLists.SuggestedIcons, l?.Icon ?? "🛒", editable: true);
         _icon.FontSize = 18;
         Field("Icon (pick one or type any emoji)", _icon);

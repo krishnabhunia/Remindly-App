@@ -251,6 +251,10 @@ public sealed record TaskList
 
 public sealed record AppSettings
 {
+    // Per-profile desktop preferences, never sent to the speech recogniser or cloud.
+    public bool VoiceEnabled { get; init; } = true;
+    public int VoiceUndoSeconds { get; init; } = 10;
+    public string VoiceCorner { get; init; } = "bl";
     public List<TaskList> TaskLists { get; init; } = new();
     public List<string> TasksGroups { get; init; } = new();
     public List<ShopList> ShopLists { get; init; } = new();
@@ -348,6 +352,11 @@ public sealed record AppSettings
     /// </summary>
     [System.Text.Json.Serialization.JsonPropertyName("pcPhonePrefs")]
     public PhonePrefs Phone { get; init; } = new();
+
+    // The two switches belong to this PC. Only explicit word edits travel through account sync.
+    public bool CorrectSpelling { get; init; } = true;
+    public bool CorrectGrammar { get; init; } = true;
+    public List<PersonalWord> PersonalDictionary { get; init; } = new();
 }
 
 public sealed class RemindlyData

@@ -965,6 +965,7 @@ data class AppSettings(
     val ver: Int = 44,
     // Task lists are data; the global preference and Task override choose the opening view.
     val taskLists: List<TaskList> = emptyList(),
+    val personalDictionary: List<PersonalWord> = emptyList(),
     val globalTaskListsFirst: Boolean = true,
     val tasksListsFirst: Int = -1,              // -1 inherit, 0 classic tasks, 1 lists first
     val taskListSort: String = "RECENT",        // RECENT | AZ
@@ -2077,6 +2078,7 @@ fun purgeCutoff(now: Long): Long = now - BIN_KEEP_MS
 
 @Suppress("USELESS_ELVIS")
 fun healSettings(a: AppSettings): AppSettings = a.copy(
+    personalDictionary = mergePersonalDictionary(a.personalDictionary),
     taskLists = (a.taskLists ?: emptyList()).mapNotNull { runCatching { healTaskList(it) }.getOrNull() },
     tasksListsFirst = a.tasksListsFirst.takeIf { it in -1..1 } ?: -1,
     taskListSort = a.taskListSort?.takeIf { it in setOf("RECENT", "AZ") } ?: "RECENT",

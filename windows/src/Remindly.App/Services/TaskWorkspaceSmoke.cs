@@ -122,7 +122,7 @@ internal static class TaskWorkspaceSmoke
                 search.Text = "no-match-6f28be";
                 await Idle();
                 // Design A (2.34, round 3 step 4) searches lists and tasks together and words a miss for both.
-                string miss = Designs.ButtonsLeft(design.Code) ? "Nothing matches “no-match-6f28be”" : "No matching tasks";
+                string miss = "Nothing matches “no-match-6f28be”";
                 Check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == miss), "search miss has a distinct empty state");
                 search.Clear();
                 view.OpenTaskList(list.Id);
@@ -202,6 +202,7 @@ internal static class TaskWorkspaceSmoke
             await SettingsInTabs(main, check, capture);
             await SettingsSearchAndText(main, check, capture);
             await VoiceAddAndSearch(main, check, list);
+            await TypingSmoke.RunAsync(main, check);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -224,78 +225,67 @@ internal static class TaskWorkspaceSmoke
         }
     }
 
-    /// <summary>
-    /// Issue #51, part 1: voice add and voice search in design A. The build machine has no microphone, so the words a
-    /// listen would return are handed to the page directly; everything after hearing them is the real code path.
-    /// </summary>
+    // Inject recogniser output only. Use the live preview, dispatcher, controls and record inverses.
     private static async Task VoiceAddAndSearch(MainWindow main, Action<bool, string> check, TaskList list)
     {
-        const string p = "V1 A: ";
         var state = AppState.Current;
         ItemsView.CommandView = ItemsView.AllView;
+        foreach (var design in Designs.All)
+        {
+            main.ChooseDesign(design.Code);
+            main.Go(main.TasksTab);
+            await Idle();
+            check(Find<Button>(main, "voice-command") is { IsVisible: true } &&
+                Find<Button>(main, "voice-add") is { IsVisible: true } &&
+                Find<Button>(main, "voice-search") is { IsVisible: true }, $"Voice controls in {design.Code}");
+        }
         main.ChooseDesign(Designs.Fluent);
         main.Go(main.TasksTab);
         await Idle();
-        var view = (ItemsView)main.Page.Content;
-        view.ShowTaskLists();
-        await Idle();
-        check(Find<Button>(view, "voice-command") is { IsVisible: true } && Find<Button>(view, "voice-add") is { IsVisible: true }
-                && Find<Button>(view, "voice-search") is { IsVisible: true },
-            p + "a Voice button in the action bar and a mic beside quick add and beside the search box");
-        var voiceBar = Require<Border>(view, "voice-bar");
-        check(!voiceBar.IsVisible, p + "the voice bar is hidden until a mic is used");
-
-        const string title = "V1 voice task";
-        var name = TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id).Name;
-        view.VoiceHeardForTest("add v1 voice task to the " + name + " list", VoiceMode.Command);
-        await Idle();
-        check(voiceBar.IsVisible && Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201c{title}\u201d to {name}."),
-            p + "the bar shows what was heard and what will be added");
-        check(!state.LiveItems(Tab.TASKS).Any(i => i.Title == title), p + "nothing is added before Add task is pressed");
-        Click(Require<Button>(view, "voice-confirm-add"));
-        await Idle();
-        var added = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == title);
-        check(added?.ListId == list.Id && !voiceBar.IsVisible, p + "Add task adds it to the list that was named and closes the bar");
-
-        view.VoiceHeardForTest("add v1 spoken pending task", VoiceMode.Command);
-        await Idle();
-        check(Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201cV1 spoken pending task\u201d to {TaskLists.PendingName}."),
-            p + "with no list named the task goes to Today's Pending");
-        Click(Require<Button>(view, "voice-cancel"));
-        await Idle();
-        check(!voiceBar.IsVisible && !state.LiveItems(Tab.TASKS).Any(i => i.Title == "V1 spoken pending task"), p + "Cancel adds nothing");
-
-        // The destination shown is the one used, even if another page is opened before Add task.
+        var view = main.VoiceTasksPage;
+        var voice = main.Voice;
         view.OpenTaskList(list.Id);
         await Idle();
-        view.VoiceHeardForTest("add v1 open list task", VoiceMode.Command);
+        void Say(string text, VoiceMode mode = VoiceMode.Command) => view.VoiceHeardForTest(text, mode);
+        bool Has(string title) => state.LiveItems(Tab.TASKS).Any(i => i.Title == title);
+        Say("add voice sample");
         await Idle();
-        Click(Require<Button>(view, "task-back"));
+        check(!Has("Voice sample") && Find<Border>(main, "voice-bar") is { IsVisible: true } &&
+            Descendants(main.VoicePreview).OfType<TextBlock>().Any(t => t.Text.Contains(TaskLists.PendingName)),
+            "Spoken Add previews Today's Pending even in an open list");
+        Click(Require<Button>(main, "voice-cancel"));
+        check(!Has("Voice sample") && voice.History.Entries.Count == 0, "Cancelling the preview writes nothing");
+        Say("add voice sample");
+        check(await Until(() => Has("Voice sample"), 3000) &&
+            state.LiveItems(Tab.TASKS).First(i => i.Title == "Voice sample").ListId == ItemsView.PendingListId(),
+            "One sentence adds to Today's Pending");
+        Say("open list sample", VoiceMode.Add);
+        check(await Until(() => Has("Open list sample"), 3000) &&
+            state.LiveItems(Tab.TASKS).First(i => i.Title == "Open list sample").ListId == list.Id,
+            "Bare quick dictation uses the open list");
+        check(voice.History.Entries.Count == 2 && main.VoicePopup.IsVisible, "Two independent rows");
+        Click(Require<Button>(main, "voice-gear"));
+        check(Require<ComboBox>(main, "voice-popup-time").Items.Count == 8 &&
+              Require<ComboBox>(main, "voice-popup-corner").Items.Count == 4, "All timing and corner choices");
+        Click(Require<Button>(main, "voice-collapse"));
+        Click(Require<Button>(main, "voice-last"));
+        check(!Has("Open list sample") && Has("Voice sample"), "Compact Undo last preserves the other edit");
+        Say("undo all");
+        check(!Has("Voice sample") && !main.VoicePopup.IsVisible, "Undo all returns the tasks to their initial state");
+        Say("search for projects");
+        var search = Require<TextBox>(view, "workspace-search");
+        check(await Until(() => search.Text == "projects", 3000), "Search fills the regular search box");
+        Say("undo last");
+        check(search.Text == "", "Undo restores the earlier search");
+        Say("add Zuno to my dictionary");
+        check(await Until(() => voice.History.Entries.FirstOrDefault()?.Pending == false, 3000) && !Has("Zuno to my dictionary"),
+            "A dictionary command never creates a task");
+        Say("undo last");
+        Say("hello there");
         await Idle();
-        Click(Require<Button>(view, "voice-confirm-add"));
-        await Idle();
-        check(state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "V1 open list task")?.ListId == list.Id,
-            p + "a task heard inside a list goes to that list even after going back before Add task");
-
-        view.VoiceHeardForTest("search for v1 voice", VoiceMode.Command);
-        await Idle();
-        check(Require<TextBox>(view, "workspace-search").Text == "v1 voice" && voiceBar.IsVisible, p + "a spoken search fills the same search box");
-        Click(Require<Button>(view, "voice-close"));
-        Require<TextBox>(view, "workspace-search").Clear();
-        await Idle();
-
-        view.VoiceHeardForTest("hello there", VoiceMode.Command);
-        await Idle();
-        check(voiceBar.IsVisible && Find<Button>(view, "voice-confirm-add") == null, p + "a sentence that isn't a command runs nothing");
-        check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<TextBox>(view, "workspace-search")) && !voiceBar.IsVisible,
-            p + "Esc closes the voice bar");
-
-        main.ChooseDesign(Designs.All.First(d => !Designs.ButtonsLeft(d.Code)).Code);
-        main.Go(main.TasksTab);
-        await Idle();
-        check(Find<Button>(main, "voice-command") == null, p + "designs B, C and D have no voice controls yet");
-        main.ChooseDesign(Designs.Fluent);
-        await Idle();
+        check(Find<Button>(main, "voice-retry") != null && voice.History.Entries.Count == 0, "Unknown speech runs nothing");
+        check(voice.Shortcut(Key.Escape, ModifierKeys.None) && main.VoicePreview.Content == null, "Esc forgets the preview");
+        voice.Clear();
     }
 
     /// <summary>F14 icon picker and F1 single-click names on Calls, Shops and Products.</summary>
@@ -452,7 +442,7 @@ internal static class TaskWorkspaceSmoke
 
     /// <summary>
     /// 2.34 (round 3, step 4): in design A one search finds lists and tasks, and Sort and Filter sit in the row of
-    /// buttons. Designs B, C and D keep their search and their A–Z / Recent box.
+    /// buttons. Search now covers both lists and tasks in all four designs.
     /// </summary>
     /// <summary>
     /// Round 3, step 5 (design A): the menu with Today's Pending, Bin, Settings and About and the account card;
@@ -666,14 +656,14 @@ internal static class TaskWorkspaceSmoke
             var search = Require<TextBox>(view, "workspace-search");
             var sort = Find<Button>(view, "workspace-sort");
             var filter = Find<Button>(view, "workspace-filter");
-            check((sort is { IsVisible: true }) == left && (filter is { IsVisible: true }) == left && (Find<ComboBox>(view, "list-sort") is { IsVisible: true }) == !left,
-                p + (left ? "Sort and Filter buttons replace the A–Z / Recent box" : "the A–Z / Recent box is kept"));
+            check(sort is { IsVisible: true } && filter is { IsVisible: true } && Find<ComboBox>(view, "list-sort") == null,
+                p + "Sort and Filter use the same choices as voice");
 
             // One search for lists and tasks.
             search.Text = "R1 Verify";
             await Idle();
-            check((Find<TextBlock>(view, "search-tasks-heading") != null) == left && (Find<Button>(view, $"edit-task-{item.Id}") != null) == left,
-                p + (left ? "a search on the overview also finds tasks" : "the overview search still looks at list names only"));
+            check(Find<TextBlock>(view, "search-tasks-heading") != null && Find<Button>(view, $"edit-task-{item.Id}") != null,
+                p + "a search on the overview also finds tasks");
             if (!left) { search.Clear(); await Idle(); continue; }
             if (sort == null || filter == null) continue;
             check(Descendants(view).OfType<TextBlock>().Any(t => t.Text == "Search") && !sort.IsVisible && !Require<TextBox>(view, "quick-task-title").IsVisible
@@ -1395,10 +1385,10 @@ internal static class TaskWorkspaceSmoke
                 main.ChooseDesign(design.Code);
                 main.Go(main.SettingsTab);
                 await Idle();
-                check(Labels().SequenceEqual(SettingsTabs.For(design.Code).Select(t => t.Label)) && Labels().Length == (own ? 5 : 7)
-                        && Labels().Take(5).SequenceEqual(new[] { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" }),
-                    p + (own ? "Settings has five tabs: General, Appearance, Tasks & lists, Alerts, Account & sync"
-                             : "Settings has the five tabs and then Bin and About & updates"));
+                check(Labels().SequenceEqual(SettingsTabs.For(design.Code).Select(t => t.Label)) && Labels().Length == (own ? 7 : 9)
+                        && Labels().Take(7).SequenceEqual(new[] { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync", "Voice", "Typing" }),
+                    p + (own ? "Settings has seven tabs including Voice and Typing"
+                             : "Settings has the seven tabs and then Bin and About & updates"));
                 var tabs = Require<WrapPanel>(main, "settings-tabs");
                 check(tabs.IsVisible && !Ancestors(tabs).TakeWhile(x => !ReferenceEquals(x, Page())).OfType<ScrollViewer>().Any()
                         && Ancestors(Require<StackPanel>(main, "settings-panel-general")).TakeWhile(x => !ReferenceEquals(x, Page())).OfType<ScrollViewer>().Any(),

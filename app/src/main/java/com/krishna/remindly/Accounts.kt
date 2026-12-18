@@ -1065,6 +1065,7 @@ object Accounts {
             productLinks = list("productlinks.json", Array<ProductLink>::class.java).map(::healLink),
             tasksGroups = s.tasksGroups, shopGroups = s.shopGroups, learnTopics = s.learnTopics,
             shopLists = s.shopLists, taskLists = s.taskLists,
+            personalDictionary = s.personalDictionary, dictionaryOwnerUid = account.uid,
             groupIcons = s.groupIcons, shopGroupOrder = s.shopGroupOrder,
             shopDefaultGroup = s.shopDefaultGroup, shopDefaultListId = s.shopDefaultListId,
             shopUntracked = s.shopUntracked

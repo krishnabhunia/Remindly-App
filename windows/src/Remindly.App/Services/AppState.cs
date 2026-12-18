@@ -63,6 +63,20 @@ public sealed class AppState
 
     public void Upsert(Item item) => UpsertMany(new[] { item });
 
+    internal bool ApplyVoiceChange(VoiceTasksChange change, bool undo = false)
+    {
+        if (!change.TryApply(Data, Now, undo)) return false;
+        Commit();
+        return true;
+    }
+
+    internal void CorrectVoiceText(VoiceTasksChange change, VoiceTextField field, string replacement)
+    {
+        if (!change.TryReplaceText(Data, field, replacement, Now))
+            throw new InvalidOperationException("The target changed.");
+        Commit();
+    }
+
     public void UpsertMany(IEnumerable<Item> items)
     {
         var now = Now;
@@ -579,6 +593,8 @@ public sealed class AppState
     {
         var copy = Json.Deserialize(Json.Serialize(Data))!;
         copy.ExportedAt = Now;
+        if (string.IsNullOrEmpty(copy.Settings.CloudLinkedUid))
+            copy.Settings = copy.Settings with { PersonalDictionary = new() };
         File.WriteAllText(path, Json.Serialize(copy));
     }
 
@@ -603,7 +619,7 @@ public sealed class AppState
     {
         var before = Json.Serialize(Data);
         var old = Data.Settings;
-        DataStore.MergeInto(Data, incoming, Now);
+        DataStore.MergeInto(Data, incoming, Now, fromAccountSync: true);
         Data.Settings = Data.Settings with
         {
             ShareIncludeDone = old.ShareIncludeDone,

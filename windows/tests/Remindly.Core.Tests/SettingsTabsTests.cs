@@ -8,15 +8,15 @@ namespace Remindly.Core.Tests;
 /// <summary>2.39: Settings in tabs on top (option A), opening on the tab used last.</summary>
 public class SettingsTabsTests
 {
-    private static readonly string[] Five = { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" };
+    private static readonly string[] Common = { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync", "Voice", "Typing" };
 
     [Fact]
-    public void Design_A_has_five_tabs_because_Bin_and_About_are_pages_of_their_own()
+    public void Design_A_has_seven_tabs_because_Bin_and_About_are_pages_of_their_own()
     {
-        Assert.Equal(Five, SettingsTabs.For(Designs.Fluent).Select(t => t.Label));
-        Assert.Equal(new[] { SettingsTabs.General, SettingsTabs.Appearance, SettingsTabs.Tasks, SettingsTabs.Alerts, SettingsTabs.Account },
+        Assert.Equal(Common, SettingsTabs.For(Designs.Fluent).Select(t => t.Label));
+        Assert.Equal(new[] { SettingsTabs.General, SettingsTabs.Appearance, SettingsTabs.Tasks, SettingsTabs.Alerts, SettingsTabs.Account, SettingsTabs.Voice, SettingsTabs.Typing },
             SettingsTabs.For(Designs.Fluent).Select(t => t.Code));
-        Assert.Equal(Five, SettingsTabs.For(null).Select(t => t.Label));   // an unknown design is design A
+        Assert.Equal(Common, SettingsTabs.For(null).Select(t => t.Label));   // an unknown design is design A
     }
 
     [Theory]
@@ -25,9 +25,9 @@ public class SettingsTabsTests
     [InlineData(Designs.Hub)]
     public void Designs_B_C_and_D_keep_Bin_and_About_inside_Settings_as_two_more_tabs(string design)
     {
-        Assert.Equal(Five.Concat(new[] { "Bin", "About & updates" }), SettingsTabs.For(design).Select(t => t.Label));
-        Assert.Equal(SettingsTabs.Bin, SettingsTabs.For(design)[5].Code);
-        Assert.Equal(SettingsTabs.About, SettingsTabs.For(design)[6].Code);
+        Assert.Equal(Common.Concat(new[] { "Bin", "About & updates" }), SettingsTabs.For(design).Select(t => t.Label));
+        Assert.Equal(SettingsTabs.Bin, SettingsTabs.For(design)[7].Code);
+        Assert.Equal(SettingsTabs.About, SettingsTabs.For(design)[8].Code);
     }
 
     [Fact]

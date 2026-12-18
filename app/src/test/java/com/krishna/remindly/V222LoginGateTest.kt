@@ -138,6 +138,67 @@ class V222LoginGateTest {
         assertTrue(LoginGate.deviceHasData())
     }
 
+    @Test fun dictionaryOnlyPhone_isNotEmptyAndSetAsideClearsItsWords() {
+        LoginGate.restoreLink(context, "uid-first", "first@example.org")
+        val words = listOf(PersonalWord("Zuno", 12, removed = true))
+        SettingsStore.update { it.copy(personalDictionary = words) }
+        assertTrue(LoginGate.deviceHasData())
+        val copy = SetAside.write(context, LoginGate.snapshot("first@example.org"))!!
+        assertEquals(words, SetAside.parse(copy.readText())!!.personalDictionary)
+        assertFalse(File(backupFolder(), copy.name).readText().contains("Zuno"))
+        SetAside.clearDevice(context)
+        assertTrue(SettingsStore.s.value.personalDictionary.isEmpty())
+        assertFalse(LoginGate.deviceHasData())
+        LoginGate.restoreLink(context, "uid-second", "second@example.org")
+        assertNotNull(SetAside.restore(context, copy))
+        assertTrue(SettingsStore.s.value.personalDictionary.isEmpty())
+        LoginGate.restoreLink(context, "uid-first", "first@example.org")
+        SetAside.restore(context, copy)
+        assertEquals(words, SettingsStore.s.value.personalDictionary)
+    }
+
+    @Test fun transferableBackups_neverMoveDictionaryWordsBetweenAccounts() {
+        val first = AppSettings(personalDictionary = listOf(PersonalWord("Zuno", 8)))
+        LoginGate.restoreLink(context, "uid-first", "first@example.org")
+        SettingsStore.replace(first)
+        val data = Backup.exportDataJson()
+        val legacy = Backup.exportJson()
+        assertFalse(data.contains("Zuno"))
+        assertFalse(legacy.contains("Zuno"))
+        assertFalse(Backup.exportSettingsJson().contains("Zuno"))
+        LoginGate.restoreLink(context, "uid-second", "second@example.org")
+        val second = listOf(PersonalWord("Teh", 4, removed = true))
+        SettingsStore.update { it.copy(personalDictionary = second) }
+        val injected = data.replaceFirst("{", """{"personalDictionary":[{"word":"Zuno","updatedAt":8}],""")
+        Backup.mergeData(context, Backup.parseData(injected)!!)
+        assertEquals(second, SettingsStore.s.value.personalDictionary)
+        Backup.replaceData(context, Backup.parseData(injected)!!)
+        assertEquals(second, SettingsStore.s.value.personalDictionary)
+        Backup.applySettings(Backup.SettingsBlob(settings = first))
+        assertEquals(second, SettingsStore.s.value.personalDictionary)
+        Backup.apply(context, Backup.parse(legacy)!!.copy(settings = first))
+        assertEquals(second, Backup.settingsForSync(SettingsStore.s.value).personalDictionary)
+    }
+
+    @Test fun pcDictionaryMergesIndependentlyOfPreferencesAndRetainsRemovalAfterBackupRestore() {
+        val phone = listOf(PersonalWord("Pune", 6), PersonalWord("Teh", 3))
+        SettingsStore.update { it.copy(personalDictionary = phone) }
+        val backup = Backup.parseData(Backup.exportDataJson())!!
+        val pc = listOf(PersonalWord("teh", 3, removed = true), PersonalWord("Khadki", 1))
+        settingsArrive(AppSettings(settingsUpdatedAt = 1L, personalDictionary = pc))
+        val merged = listOf(pc[1], phone[0], pc[0])
+        assertEquals(merged, SettingsStore.s.value.personalDictionary)
+        Backup.mergeData(context, backup)
+        assertEquals(merged, SettingsStore.s.value.personalDictionary)
+        val newer = SettingsStore.s.value.settingsUpdatedAt + 10L
+        settingsArrive(AppSettings(settingsUpdatedAt = newer, personalDictionary = phone))
+        assertEquals(merged, Backup.settingsForSync(SettingsStore.s.value).personalDictionary)
+        assertEquals(merged, keepListData(AppSettings(), SettingsStore.s.value).personalDictionary)
+        assertTrue(SettingsStore.s.value.settingsUpdatedAt > newer)
+        assertTrue(mergePersonalDictionary(null, listOf(null, PersonalWord("raw sentence", 2))).isEmpty())
+        assertTrue(healSettings(gson.fromJson("{}", AppSettings::class.java)).personalDictionary.isEmpty())
+    }
+
     @Test fun untrackedSpendAlone_countsAsData_soItIsNeverUploadedByAssumption() {
         SettingsStore.update { it.copy(shopUntracked = mapOf("2026-11" to 450.0)) }
         assertTrue(LoginGate.deviceHasData())

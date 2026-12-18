@@ -36,5 +36,16 @@
                         Foreground="#9FE8CF" FontWeight="Bold" Click="SnackUndo_Click" />
             </StackPanel>
         </Border>
+        <!-- Positioned over Page only. The sidebar, top navigation and update slot remain unobstructed. -->
+        <Grid x:Name="VoiceLayer" ClipToBounds="True" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ContentControl x:Name="VoicePreview" Focusable="False" HorizontalAlignment="Left"/>
+            <Border x:Name="VoicePopup" Grid.Row="1" Margin="8" CornerRadius="10" BorderThickness="1"
+                    Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="12"
+                    MaxWidth="425" Visibility="Collapsed" />
+        </Grid>
     </Grid>
 </Window>

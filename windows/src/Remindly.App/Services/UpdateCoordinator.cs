@@ -207,16 +207,44 @@ public sealed class UpdateCoordinator
         return true;
     }
 
+    // A voice check can be undone while the network is pending or after its result appears.
+    // Never undo a subsequent check, install, or change of update channel.
+    private long _checkGeneration;
+
+    internal Func<bool>? CheckByVoice()
+    {
+        if (_busy) return null;
+        var previous = Last;
+        var status = Status;
+        var stamp = AppState.Current.Settings.UpdateLastCheck;
+        var cancel = new CancellationTokenSource();
+        var check = CheckNowAsync(interactive: true, cancel.Token);
+        var generation = _checkGeneration;
+        _ = check.ContinueWith(_ => cancel.Dispose(), TaskScheduler.FromCurrentSynchronizationContext());
+        return () =>
+        {
+            if (generation != _checkGeneration || (check.IsCompleted && _busy)) return false;
+            if (!check.IsCompleted) cancel.Cancel();
+            else if (!ReferenceEquals(Last, check.Result) && !ReferenceEquals(Last, previous)) return false;
+            Last = previous;
+            AppState.Current.UpdateSettingsQuiet(x => x with { UpdateLastCheck = stamp });
+            SetStatus(status);
+            return true;
+        };
+    }
+
     /// <summary>Checks now. Automatic checks only notify; they never select/install the latest version.</summary>
-    public async Task<UpdateCheckResult?> CheckNowAsync(bool interactive)
+    public async Task<UpdateCheckResult?> CheckNowAsync(bool interactive, CancellationToken ct = default)
     {
         if (_busy) return Last;
         _busy = true;
+        ++_checkGeneration;
         SetStatus("Checking GitHub for a new version…");
         try
         {
             var beta = AppState.Current.Settings.UpdateBeta;
-            var r = await _service.CheckAsync(CancellationToken.None, beta);
+            var r = await _service.CheckAsync(ct, beta);
+            ct.ThrowIfCancellationRequested();
             if (beta != AppState.Current.Settings.UpdateBeta) { ResetChannel(); return null; }
             Last = r;
             AppState.Current.UpdateSettingsQuiet(x => x with { UpdateLastCheck = Clock.NowMs() });
@@ -231,6 +259,7 @@ public sealed class UpdateCoordinator
             }
             return r;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
         catch (Exception ex)
         {
             Log.Error("Update check failed", ex);
@@ -288,6 +317,7 @@ public sealed class UpdateCoordinator
 
     public void ResetChannel()
     {
+        ++_checkGeneration;
         Last = null;
         _pendingFile = null;
         _pendingTimer.Stop();

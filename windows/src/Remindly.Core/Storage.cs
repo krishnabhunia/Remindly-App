@@ -263,6 +263,7 @@ public static class DataStore
         var s = d.Settings ?? new AppSettings();
         s = s with
         {
+            PersonalDictionary = PersonalDictionary.Merge(s.PersonalDictionary),
             TaskLists = TaskLists.Merge(Array.Empty<TaskList>(), s.TaskLists),
             TasksGroups = s.TasksGroups ?? new(),
             ShopLists = (s.ShopLists ?? new()).Where(l => l != null).Select(ShopLists.Heal).ToList(),
@@ -370,7 +371,7 @@ public static class DataStore
 
     public static bool LooksLikeAndroid(RemindlyData blob) => blob.Shops.Count == 0 && blob.Products.Count == 0 && blob.FiredKeys.Count == 0;
 
-    public static ImportSummary MergeInto(RemindlyData current, RemindlyData incoming, long now)
+    public static ImportSummary MergeInto(RemindlyData current, RemindlyData incoming, long now, bool fromAccountSync = false)
     {
         var inc = Heal(incoming, now);
         Ids.InitTag(current.Settings.DeviceTag);
@@ -395,6 +396,10 @@ public static class DataStore
         s = s with
         {
             TaskLists = TaskLists.Merge(s.TaskLists, inc.Settings.TaskLists),
+            // Cloud sync has already checked the linked UID. File imports must prove a matching owner.
+            PersonalDictionary = fromAccountSync || (!string.IsNullOrEmpty(s.CloudLinkedUid) &&
+                s.CloudLinkedUid == inc.Settings.CloudLinkedUid)
+                ? PersonalDictionary.Merge(s.PersonalDictionary, inc.Settings.PersonalDictionary) : s.PersonalDictionary,
             TasksGroups = (s.TasksGroups ?? new()).Concat(inc.Settings.TasksGroups).Distinct().ToList(),
             ShopLists = mergedLists,
             ShopDefaultListId = s.ShopDefaultListId ?? inc.Settings.ShopDefaultListId,

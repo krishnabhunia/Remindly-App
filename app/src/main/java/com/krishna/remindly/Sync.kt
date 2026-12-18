@@ -221,6 +221,7 @@ object SyncRepo {
             SettingsStore.update { s ->
                 mirrorTaskListsIntoSettings(mirrorListsIntoSettings(s.copy(
                     shopLists = mergeShopLists(s.shopLists, remote.shopLists),     // per id, latest wins: the same merge
+                    personalDictionary = mergePersonalDictionary(s.personalDictionary, remote.personalDictionary),
                     taskLists = mergeTaskLists(s.taskLists, remote.taskLists)      // the settings exchange does later
                 )))
             }
@@ -502,9 +503,12 @@ object SyncRepo {
         // List data merges independently of the preference document's timestamp. An older
         // preferences snapshot can still carry a newer list edit or deletion.
         val taskLists = mergeTaskLists(local.taskLists, remote.taskLists)
+        val words = mergePersonalDictionary(local.personalDictionary, remote.personalDictionary)
         if (!awaited && remoteIn.settingsUpdatedAt <= local.settingsUpdatedAt) {
-            if (taskLists != local.taskLists) {
-                SettingsStore.update { current -> mirrorTaskListsIntoSettings(current.copy(taskLists = taskLists)) }
+            if (taskLists != local.taskLists || words != local.personalDictionary || words != remote.personalDictionary) {
+                SettingsStore.update { current ->
+                    mirrorTaskListsIntoSettings(current.copy(taskLists = taskLists, personalDictionary = words))
+                }
                 TaskListStore.reconcile(context)
             }
             return
@@ -513,6 +517,7 @@ object SyncRepo {
         val merged = remote.copy(
             shopLists = mergeShopLists(local.shopLists, remote.shopLists),   // v2.11 (N48): per id, latest wins
             taskLists = taskLists,
+            personalDictionary = words,
             cloudSync = local.cloudSync,                 // the toggle is per-device
             lastSyncAt = local.lastSyncAt,
             lastDataBackupAt = local.lastDataBackupAt,
@@ -533,7 +538,8 @@ object SyncRepo {
         // The account's settings are in: uploads are released (see pushSettings) before the merged result is stored.
         if (awaited && fromServer) runCatching { LoginGate.accountSettingsArrived(context) }
         // A merged result the account does not have yet is stamped newer, so it is sent back.
-        if (taskLists != remote.taskLists || merged.shopUntracked != remote.shopUntracked) SettingsStore.applyRemote(merged.copy(
+        if (taskLists != remote.taskLists || words != remote.personalDictionary ||
+            merged.shopUntracked != remote.shopUntracked) SettingsStore.applyRemote(merged.copy(
             settingsUpdatedAt = maxOf(System.currentTimeMillis(), local.settingsUpdatedAt, remote.settingsUpdatedAt)
                 .let { if (it == Long.MAX_VALUE) it else it + 1L }
         ))

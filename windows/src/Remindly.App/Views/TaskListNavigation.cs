@@ -72,7 +72,7 @@ public sealed partial class ItemsView
     private readonly Dictionary<string, RadioButton> _scopeChips = new();
 
     /// <summary>Design A's Tasks page: the round-3 search, Sort and Filter apply here.</summary>
-    private bool Finding => _left && _tab == Tab.TASKS;
+    private bool Finding => _tab == Tab.TASKS;
     private bool Searching => Finding && _search.Text.Trim().Length > 0;
 
     public ContentControl? MessageHost => _left ? _messageHost : null;
@@ -221,12 +221,15 @@ public sealed partial class ItemsView
         SetDock(_recursiveBanner, Dock.Top);
         Children.Add(_recursiveBanner);
         var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-        foreach (var child in new FrameworkElement[] { _rootTabs, _statusTabs, _search, clear, _sort })
-        { child.Margin = new Thickness(0, 0, 10, 5); toolbar.Children.Add(child); }
+        if (Finding) BuildFindButtons();
+        foreach (var child in new FrameworkElement?[] { _rootTabs, _statusTabs, _search, _searchMic, clear, _sortButton, _filterButton, _voiceButton })
+        { if (child == null) continue; child.Margin = new Thickness(0, 0, 10, 5); toolbar.Children.Add(child); }
         SetDock(toolbar, Dock.Top); Children.Add(toolbar);
+        if (Finding) { BuildSearchScope(); SetDock(_scopeRow, Dock.Top); Children.Add(_scopeRow); }
         var destinationArea = Ui.Stack(_destination, _addTo);
         destinationArea.Margin = new Thickness(10, 0, 10, 0);
-        _composer.Child = Ui.Columns("*,Auto,Auto", _quick, destinationArea, _addButton);
+        _composer.Child = TypingAssist.Field(_quick, Ui.Columns("*,Auto,Auto", _quick, destinationArea,
+            _quickMic == null ? _addButton : Ui.Row(_addButton, _quickMic)));
         _composer.Padding = new Thickness(10);
         _composer.BorderThickness = new Thickness(1);
         _composer.BorderBrush = Ui.Res("BorderBrush");
@@ -273,27 +276,36 @@ public sealed partial class ItemsView
         WorkspaceUi.WatchActionVisibility(heading, _listIcons);
         Top(heading);
 
-        // Step 4: Sort and Filter in the same row (they replace the small A–Z / Recent box of the other designs).
-        _sortButton = WorkspaceUi.Identify(Ui.Btn("Sort ▾", () => { }, "Choose the order"), "workspace-sort", "Sort");
-        _sortButton.Click += (_, _) => OpenMenu(_sortButton, SortMenu, "Sort");
-        _filterButton = WorkspaceUi.Identify(Ui.Btn("Filter ▾", () => { }, "Show only some lists or tasks"), "workspace-filter", "Filter");
-        _filterButton.Click += (_, _) => OpenMenu(_filterButton, FilterMenu, "Filter");
+        BuildFindButtons();
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = side };
         foreach (var child in new FrameworkElement?[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sortButton, _filterButton, _shareButton, _voiceButton })
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
         Top(WorkspaceUi.Identify(bar, "workspace-actions", "Actions"));
         Top(_messageHost);
-        if (VoiceOffered) Top(_voiceBar);
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
         foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _addTo })
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
-        _composer.Child = add;
+        _composer.Child = TypingAssist.Field(_quick, add);
         Top(_composer);
         Top(_recursiveBanner);
 
-        // While searching: Show — Lists and tasks / Lists only / Tasks only.
+        BuildSearchScope();
+        Top(_scopeRow);
+    }
+
+    private void BuildFindButtons()
+    {
+        _sortButton = WorkspaceUi.Identify(Ui.Btn("Sort ▾", () => { }, "Choose the order"), "workspace-sort", "Sort");
+        _sortButton.Click += (_, _) => OpenMenu(_sortButton, SortMenu, "Sort");
+        _filterButton = WorkspaceUi.Identify(Ui.Btn("Filter ▾", () => { }, "Show only some lists or tasks"), "workspace-filter", "Filter");
+        _filterButton.Click += (_, _) => OpenMenu(_filterButton, FilterMenu, "Filter");
+    }
+
+    private void BuildSearchScope()
+    {
+        // Use the same scopes for dictated and typed searches in each Windows design.
         var show = Ui.Sub("Show:");
         show.VerticalAlignment = VerticalAlignment.Center;
         show.Margin = new Thickness(0, 0, 10, 0);
@@ -307,7 +319,7 @@ public sealed partial class ItemsView
             _scopeChips[code] = chip;
             _scopeRow.Children.Add(chip);
         }
-        Top(WorkspaceUi.Identify(_scopeRow, "search-scope", "Show"));
+        WorkspaceUi.Identify(_scopeRow, "search-scope", "Show");
     }
 
     /// <summary>
@@ -334,6 +346,8 @@ public sealed partial class ItemsView
         if (!searching) return;
         foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton, _listIcons })
             hidden.Visibility = Visibility.Collapsed;
+        _editListButton.Visibility = Visibility.Collapsed;
+        if (!_left) return;
         _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = false;
         _titleButton.ToolTip = null;
         _titlePencil.Visibility = Visibility.Collapsed;
@@ -367,7 +381,7 @@ public sealed partial class ItemsView
     {
         if (_tab != Tab.TASKS) return;
         // Design A: a page opened by moving forward starts without a search; Back returns to the results.
-        RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
+        RestoreMemory(_navigation.GoWithoutSearch(target, ReadMemory()));
         CommandView = target.QuickView;
         Refresh();
         SyncMenu();
@@ -466,7 +480,7 @@ public sealed partial class ItemsView
             _destination.Visibility = tasks && !location.IsInsideList && !location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _addTo.Visibility = _destination.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             _addTo.Text = !tasks ? "Adds to Learn" : location.IsInsideList ? "Adds to " + TaskScopeTitle("this list") : "Adds to " + TaskLists.PendingName;
-            if (_left) UpdateFinding(location, tasks);
+            if (_left || Finding) UpdateFinding(location, tasks);
             PopulateDestinations();
             if (_restoreView is { } restore)
                 _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == restore.Destination) ?? _destination.Items[0];
@@ -530,7 +544,7 @@ public sealed partial class ItemsView
     public bool HandleWorkspaceShortcut(Key key, ModifierKeys modifiers, IInputElement? focused = null)
     {
         focused ??= Keyboard.FocusedElement;
-        if (HandleVoiceShortcut(key, modifiers)) return true;
+        if (App.Current.Main.Voice.Shortcut(key, modifiers)) return true;
         if (modifiers == ModifierKeys.Control && key == Key.F) { _search.Focus(); _search.SelectAll(); return true; }
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.C && CurrentLocation.ShowTaskControls)
         { TaskShareActions.QuickCopy(ShareSource, TaskShareScope.All); return true; }
@@ -560,7 +574,7 @@ public sealed partial class ItemsView
     {
         var source = ShareSource();
         // The approved panel belongs to Tasks. Learn keeps its existing Share menu.
-        bool icons = Finding;
+        bool icons = Finding && _left;
         var menu = icons ? WorkspaceUi.RoundMenu("share-icon-panel", 420) : new ContextMenu();
         void Add(string id, string title, string? right, bool enabled, Action action, string glyph, string tone)
         {
@@ -1180,7 +1194,7 @@ public sealed class TaskListEditor : EditorWindow
             _icons.Children.Add(chip);
         }
         WorkspaceUi.Identify(_icons, "task-list-icons", "List icon");
-        Field("List name", _name); Field("Icon", _icons);
+        Field("List name", TypingAssist.Field(_name)); Field("Icon", _icons);
         BuildTypeAndColour(list);
         _pinned.Margin = new Thickness(0, 10, 0, 0);
         Form.Children.Add(_pinned);
