@@ -42,7 +42,7 @@ public static class FeaturesDoc
     }
 }
 
-/// <summary>A version's section of windows/CHANGELOG.md (embedded at build time).</summary>
+/// <summary>A version's section of the embedded current or archived Windows changelog.</summary>
 public sealed record ChangelogSection(string Version, string Title, string Body);
 
 public static class ChangelogDoc
@@ -109,7 +109,7 @@ public static class MarkdownLite
     }
 }
 
-/// <summary>The copies of docs/FEATURES.md and windows/CHANGELOG.md built into Remindly.Core.</summary>
+/// <summary>The feature table and current/archived Windows release notes embedded into Remindly.Core.</summary>
 public static class InfoResources
 {
     public static string Read(string name)
@@ -122,7 +122,8 @@ public static class InfoResources
 
     public static string FeaturesMarkdown => Read("FEATURES.md");
 
-    public static string ChangelogMarkdown => Read("CHANGELOG.md");
+    // Archiving the source file must not remove old versions from the in-app release history.
+    public static string ChangelogMarkdown => Read("CHANGELOG.md") + "\n\n" + Read("CHANGELOG-2.41-and-earlier.md");
 
     /// <summary>The feature table, or an empty list if the embedded file cannot be read.</summary>
     public static List<FeatureRow> Features()

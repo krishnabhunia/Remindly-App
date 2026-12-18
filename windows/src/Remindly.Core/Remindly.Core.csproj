@@ -19,6 +19,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../docs/FEATURES.md" LogicalName="FEATURES.md" />
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <EmbeddedResource Include="../../CHANGELOG-2.41-and-earlier.md" LogicalName="CHANGELOG-2.41-and-earlier.md" />
   </ItemGroup>
 
   <!-- Firebase client configuration is injected from the existing GitHub Actions secret.
