@@ -7,8 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as SysSettings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -56,9 +54,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.SwapVert
@@ -142,8 +140,6 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Mic
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority as GmsPriority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -158,7 +154,6 @@ import kotlin.math.roundToInt
 @Composable
 fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
              personalFilter: Boolean, setPersonalFilter: (Boolean) -> Unit,
-             onOpenShops: () -> Unit = {},
              onOpenSettings: () -> Unit = {},
              // v2.05 (N38): the Buy Now view — a filter over ACTIVE scoped to the shop that last
              // triggered a geofence. Null shop = not armed; isDone stays false while it is shown.
@@ -260,13 +255,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     var pinResetOpen by remember { mutableStateOf(false) }
     var forgotNeedsGoogle by remember { mutableStateOf(false) }
 
-    val forgotLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(res.data)
-        runCatching { task.getResult(ApiException::class.java) }
-            .onSuccess { pinResetOpen = true }
-    }
+    val recoveryScope = rememberCoroutineScope()
 
     // v1.40 bug#1/#2: exclude soft-deleted items so the "active · done" header counts only
     // what's actually in the list.
@@ -350,8 +339,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     shareGroup?.let { (gName, gItems) ->
         ShareListSheet(
             tab = tab, listName = gName, items = gItems,
-            isLocked = { it.personal && !personalUnlocked },
-            pal = pal
+            isLocked = { it.personal && !personalUnlocked }
         ) { shareGroup = null }
     }
     if (showSharedHub) SharedHubSheet(tab, pal) { showSharedHub = false }
@@ -436,7 +424,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                     // v2.04 (N36): ☰ = the mode drawer on every top-level list screen (both modes).
                     // v2.11 (N48): inside a list it is ← back to the Lists screen.
                     if (onBackToLists != null) IconButton(onClick = onBackToLists) {
-                        Icon(Icons.Filled.ArrowBack, "Back to lists", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to lists", tint = Color.White)
                     } else ModeDrawerButton()
                 },
                 trailing = {
@@ -459,7 +447,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                                 onLongClick = { listShareSheet.value = true }
                             ),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.Chat, "Send to WhatsApp", tint = Color.White, modifier = Modifier.size(18.dp)) }   // WhatsApp: tap = send, long-press = preview
+                    ) { Icon(Icons.AutoMirrored.Filled.Chat, "Send to WhatsApp", tint = Color.White, modifier = Modifier.size(18.dp)) }   // WhatsApp: tap = send, long-press = preview
                     Box {
                         IconButton(onClick = { overflowOpen = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Color.White) }
                         androidx.compose.material3.DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
@@ -1061,8 +1049,13 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             "Personal items",
             onDismiss = { showPinDialog = false },
             onForgot = {
-                if (GoogleSync.email(context) != null) {
-                    forgotLauncher.launch(GoogleSync.signInIntent(context))
+                val expected = GoogleSync.email(context)
+                if (expected != null) {
+                    recoveryScope.launch {
+                        GoogleSync.choose(context, expected = expected, onSuccess = { email, _ ->
+                            if (GoogleSync.email(context).equals(email, true)) pinResetOpen = true
+                        }, onFailure = { message -> if (message != null) Accounts.notice.value = message })
+                    }
                 } else {
                     forgotNeedsGoogle = true
                 }
@@ -2567,7 +2560,12 @@ fun ShopCompleteDialog(
 @Composable
 private fun CalendarPane(days: Int, isDone: Boolean, modifier: Modifier, onCount: (Int?) -> Unit = {}) {
     val context = LocalContext.current
-    var events by remember(days, isDone) { mutableStateOf<List<CalEvent>?>(null) }
+    val settings by SettingsStore.s.collectAsState()
+    val profile by Accounts.state.collectAsState()
+    val signedUid by SyncAuth.uid.collectAsState()
+    val owner = Triple(profile.active, signedUid, Accounts.epoch)
+    val selected = settings.calendarAccount
+    var events by remember(days, isDone, owner, selected) { mutableStateOf<List<CalEvent>?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     // v1.54: watch the calendar provider so the list updates itself while it is on screen —
@@ -2600,12 +2598,14 @@ private fun CalendarPane(days: Int, isDone: Boolean, modifier: Modifier, onCount
     }
 
     // v1.50: Active reads forward, Done reads the same span backwards.
-    LaunchedEffect(days, isDone, refreshTick) {
-        events = withContext(Dispatchers.IO) {
+    LaunchedEffect(days, isDone, refreshTick, owner, selected) {
+        val result = withContext(Dispatchers.IO) {
             // v1.56 Plan B: cloud first (bypasses device sync); provider read is the fallback.
             CalCloud.fetch(context, days, past = isDone)
                 ?: (if (isDone) CalSync.readPast(context, days) else CalSync.readNext(context, days))
         }
+        if (Accounts.epoch == owner.third && selected == SettingsStore.s.value.calendarAccount &&
+            signedUid == owner.second) events = result
         refreshing = false
     }
     Column(modifier) {

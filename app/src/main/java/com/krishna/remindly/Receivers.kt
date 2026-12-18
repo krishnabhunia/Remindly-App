@@ -232,7 +232,7 @@ object Alerts {
 
         // v1.57 1.2: a SET of channels — A(larm card), R(ing sound-only), N(otification).
         // A takes sound precedence over R; N can accompany either; empty = silent (logged).
-        val types = typesOverride ?: resolveAlertTypes(item, SettingsStore.s.value)
+        val types = typesOverride ?: resolveAlertTypes(item)
         if (types.isEmpty()) {
             Logger.e(context, "ALERT", null, "silent: empty type set for ${item.title}"); return
         }
@@ -299,7 +299,6 @@ object Alerts {
         if (!canNotify(context)) return
         val general = pending.filter { !it.personal }
         val personalCount = pending.size - general.size
-        val scoped = if (groupFilter.isEmpty()) "" else " · " + groupFilter.joinToString(", ")
         val lines = buildString {
             general.take(8).forEachIndexed { i, it ->
                 if (i > 0) append("\n")

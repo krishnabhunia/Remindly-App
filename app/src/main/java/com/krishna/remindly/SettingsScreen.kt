@@ -35,7 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -113,7 +113,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -122,8 +121,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.sp
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.common.api.ApiException
+import androidx.activity.result.IntentSenderRequest
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,34 +161,28 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
     // Google state
     var googleEmail by remember { mutableStateOf(GoogleSync.email(context)) }
     var googleMsg by remember { mutableStateOf<String?>(null) }
-    var resetAfterSignIn by remember { mutableStateOf(false) }
     // v2.22: "Sign out" on the failed-check sheet happens outside this page; follow it.
     val gateSignOuts by LoginGate.signedOut.collectAsState()
     val gateSignOutsAtOpen = remember { LoginGate.signedOut.value }   // only sign-outs AFTER this page opened count
     LaunchedEffect(gateSignOuts) { if (gateSignOuts != gateSignOutsAtOpen) { googleEmail = null; googleMsg = "Signed out." } }
 
-    val signInLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(res.data)
-        try {
-            val acct = task.getResult(ApiException::class.java)
-            googleEmail = acct.email
-            googleMsg = "Signed in as ${acct.email}"
-            // v1.35: also establish a Firebase Auth session so cloud sync can attach to /users/{uid}.
-            // Account switcher (design D4): the ID that signed in decides — the active account is refreshed, a saved
-            // one is switched to, a new one gets its own folder (or takes this phone's unlinked data through the login check).
-            Accounts.onGoogleSignedIn(context, acct.email, acct.idToken)
-            if (resetAfterSignIn) { resetAfterSignIn = false; pinResetOpen = true }
-        } catch (e: ApiException) {
-            googleMsg = when (e.statusCode) {
-                12501, 12502 -> null // cancelled
-                7 -> "No internet connection — try again."
-                10 -> "Google Cloud setup isn't finished yet. Follow GOOGLE-SETUP.md (add the SHA-1 + package to an Android OAuth client), then retry."
-                else -> "Sign-in failed (code ${e.statusCode})."
-            }
-            resetAfterSignIn = false
+    fun signIn(resetPin: Boolean = false) {
+        val expected = if (resetPin) GoogleSync.email(context) ?: return else null
+        scope.launch {
+            GoogleSync.choose(context, expected = expected, onSuccess = { email, token ->
+                if (resetPin) {
+                    if (GoogleSync.email(context).equals(email, true)) pinResetOpen = true
+                } else {
+                    Accounts.onGoogleSignedIn(context, email, token)
+                }
+            }, onFailure = { googleMsg = it })
         }
+    }
+    val signedUid by SyncAuth.uid.collectAsState()
+    LaunchedEffect(signedUid) {
+        googleEmail = GoogleSync.email(context)
+        if (googleEmail != null) googleMsg = "Signed in as $googleEmail"
+        else if (googleMsg?.startsWith("Signed in as ") == true) googleMsg = null
     }
 
     var exportTarget by remember { mutableStateOf("DATA") }
@@ -1141,8 +1134,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                         }
                         if (googleEmail != null) {
                             TextButton(onClick = {
-                                resetAfterSignIn = true
-                                signInLauncher.launch(GoogleSync.signInIntent(context))
+                                signIn(resetPin = true)
                             }) { Text("Reset via Google", color = SettingsAccent, fontWeight = FontWeight.Bold) }
                         }
                     }
@@ -1339,7 +1331,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                                 Text(bc.display, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                 Text("Calls", style = MaterialTheme.typography.labelSmall, color = InkHint)
                             }
-                            TextButton(onClick = { CallEngine.restore(context, bc.copy(deletedAt = null)) }) { Text("Restore") }
+                            TextButton(onClick = { CallEngine.restore(bc.copy(deletedAt = null)) }) { Text("Restore") }
                             TextButton(onClick = { CallEngine.deleteForever(context, bc) }) { Text("Delete", color = OverdueRed) }
                         }
                     }
@@ -1415,7 +1407,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
             // -------------------------------------------------- v1.22 item 6: one clock for the app
             // v1.79 (N4): wa.me needs a full international number. This replaces the hardcoded
             // "91" that waNumber() used to prepend to every 10-digit number.
-            if (vis("wa")) SettingsSection("WhatsApp", { Icon(Icons.Filled.Chat, null, tint = sectionTint("google")) },
+            if (vis("wa")) SettingsSection("WhatsApp", { Icon(Icons.AutoMirrored.Filled.Chat, null, tint = sectionTint("google")) },
                 expanded = openKey == "wa", onToggle = { toggleKey("wa") }) {
                 Text(
                     "A reminder with a message gets a Send WhatsApp button. Tapping it opens the chat " +
@@ -1469,7 +1461,6 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 ) { i ->
                     SettingsStore.update { s -> s.copy(swipeDistancePct = when (i) { 0 -> 25; 2 -> 50; else -> 35 }) }
                 }
-                val dens = LocalDensity.current
                 val widthDp = LocalConfiguration.current.screenWidthDp - 24
                 val mm = remember(settings.swipeDistancePct, widthDp) {
                     // 1 dp = 1/160 inch = 0.15875 mm
@@ -1525,7 +1516,6 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                     }
                 }
                 val chosenId = settings.calendarTargetId
-                val target = remember(chosenId, settings.calendarSync) { if (chosenId > 0L) CalSync.targetInfo(context) else null }
                 val anyTab = settings.calSyncTasks || settings.calSyncShop || settings.calSyncLearn || settings.calSyncCalls
                 var showCalPick by remember { mutableStateOf(false) }
 
@@ -1584,7 +1574,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                                             .fillMaxWidth().clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 // Picking an account selects ALL its calendars (default-all).
-                                                SettingsStore.update { it.copy(calendarAccount = a, calendarIds = emptySet(), calendarNone = false) }
+                                                SettingsStore.update { it.copy(calendarAccount = a, calendarIds = emptySet(), calendarCloudIds = emptySet(), calendarNone = false) }
                                                 step2Account = a
                                             }.padding(vertical = 10.dp)
                                         ) {
@@ -1646,16 +1636,47 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                                     // v1.57: Plan-B narrowing. These CLOUD calendars are what the
                                     // direct Google read uses; the rows above only affect the
                                     // offline provider fallback. Empty = all.
-                                    var cloudCals by remember(acct) { mutableStateOf<List<Pair<String, String>>?>(null) }
-                                    LaunchedEffect(acct) {
-                                        cloudCals = withContext(Dispatchers.IO) { CalCloud.listCalendars(context) }
+                                    val owner = remember(acct, settings.calendarAccount, signedUid, Accounts.epoch) {
+                                        CalCloud.owner(context)?.takeIf { it.email.equals(acct, true) }
+                                    }
+                                    var cloudCals by remember(owner) { mutableStateOf<List<Pair<String, String>>?>(null) }
+                                    var pendingConsent by remember { mutableStateOf<CalCloud.Owner?>(null) }
+                                    suspend fun loadCloudCalendars(expected: CalCloud.Owner) {
+                                        val rows = withContext(Dispatchers.IO) { CalCloud.listCalendars(context, expected) }
+                                        if (CalCloud.owner(context) == expected) cloudCals = rows.orEmpty()
+                                    }
+                                    // Only the foreground calendar picker may request read-only access.
+                                    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+                                        val pending = pendingConsent
+                                        pendingConsent = null
+                                        if (pending != null && pending == owner && pending == CalCloud.owner(context))
+                                            scope.launch { loadCloudCalendars(pending) }
+                                    }
+                                    LaunchedEffect(owner) {
+                                        if (owner == null) {
+                                            cloudCals = emptyList()
+                                            return@LaunchedEffect
+                                        }
+                                        try {
+                                            val access = GoogleSync.calendarAccess(context, owner.email).await()
+                                            if (CalCloud.owner(context) != owner) return@LaunchedEffect
+                                            val intent = access.pendingIntent
+                                            if (intent != null) {
+                                                pendingConsent = owner
+                                                consent.launch(IntentSenderRequest.Builder(intent).build())
+                                            } else loadCloudCalendars(owner)
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            cloudCals = emptyList()
+                                        }
                                     }
                                     Spacer(Modifier.padding(4.dp))
                                     Text("Cloud Calendars (direct Google read)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                     when (val cc = cloudCals) {
                                         null -> Text("Checking Google\u2026", style = MaterialTheme.typography.labelSmall, color = InkHint)
                                         else -> if (cc.isEmpty()) Text(
-                                            "Cloud list unavailable (sign-in, scope or console) — the direct read uses ALL calendars until this works.",
+                                            "Cloud calendars unavailable. Remindly will use the calendars selected on this phone.",
                                             style = MaterialTheme.typography.labelSmall, color = InkHint
                                         ) else {
                                             val cSel = settings.calendarCloudIds
@@ -1828,11 +1849,11 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 Spacer(Modifier.padding(3.dp))
                 if (googleEmail == null) {
                     Text(
-                        "Sign in to back up your data into your Google Drive's private app folder, restore it on a new phone, and unlock Forgot-PIN recovery. Nothing is shared — the backup is visible only to Remindly.",
+                        "Sign in to sync Remindly across your devices and enable Forgot-PIN recovery. Calendar access is requested separately.",
                         style = MaterialTheme.typography.bodySmall, color = InkSubtle
                     )
                     Button(
-                        onClick = { signInLauncher.launch(GoogleSync.signInIntent(context)) },
+                        onClick = { signIn() },
                         colors = ButtonDefaults.buttonColors(containerColor = SettingsAccent)
                     ) {
                         Icon(Icons.Filled.AccountCircle, null, tint = Color.White)
@@ -1870,10 +1891,12 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                         "For a manual offline copy, use Backup & Restore below (export/import a file).",
                         style = MaterialTheme.typography.labelSmall, color = InkHint
                     )
-                    // Design D4: "Sign out of <name>". The account's data stays in its own folder on the phone and
-                    // leaves the screen, so its reminders stay silent until it is switched back to. Asked first.
-                    val signOutName = activeAccount(Accounts.state.collectAsState().value)?.name
-                    var confirmSignOut by remember { mutableStateOf(false) }
+                }
+                // A lost Firebase session must never prevent leaving an active local profile.
+                val localProfile = activeAccount(Accounts.state.collectAsState().value)
+                if (googleEmail != null || localProfile != null) {
+                    val signOutName = localProfile?.name
+                    var confirmSignOut by remember(localProfile?.uid) { mutableStateOf(false) }
                     TextButton(onClick = { if (signOutName != null) confirmSignOut = true else {
                         if (Accounts.signOutActive(context)) { googleEmail = null; googleMsg = "Signed out." }
                     } }) { Text(if (signOutName != null) "Sign out of $signOutName" else "Sign out", color = OverdueRed, fontWeight = FontWeight.Bold) }

@@ -3,10 +3,12 @@ package com.krishna.remindly
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.text.DateFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Pure-logic unit tests — recurrence engine, alert matrix, inherit resolvers.
@@ -15,6 +17,8 @@ import java.time.ZoneId
 class ModelUnitTest {
 
     private val zone: ZoneId = ZoneId.systemDefault()
+    // English (India) uses am/pm and English (US) uses AM/PM. Keep exact comparisons in both.
+    private val periods = DateFormatSymbols.getInstance(Locale.getDefault(Locale.Category.FORMAT)).amPmStrings
 
     private fun at(y: Int, m: Int, d: Int, h: Int = 10, min: Int = 0): Long =
         LocalDateTime.of(y, m, d, h, min).atZone(zone).toInstant().toEpochMilli()
@@ -410,11 +414,12 @@ class ModelUnitTest {
         val f24 = timeFormatterFor("H24", false)
         fun s(ms: Long, f: java.time.format.DateTimeFormatter) =
             java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime().format(f)
-        assertEquals("12:00 AM", s(at(0, 0), f12))
+        val (am, pm) = periods
+        assertEquals("12:00 $am", s(at(0, 0), f12))
         assertEquals("00:00", s(at(0, 0), f24))
-        assertEquals("12:00 PM", s(at(12, 0), f12))
+        assertEquals("12:00 $pm", s(at(12, 0), f12))
         assertEquals("12:00", s(at(12, 0), f24))
-        assertEquals("6:05 PM", s(at(18, 5), f12))
+        assertEquals("6:05 $pm", s(at(18, 5), f12))
         assertEquals("18:05", s(at(18, 5), f24))
         // follow-phone honours the device flag
         assertEquals(s(at(18, 5), f24), s(at(18, 5), timeFormatterFor("PHONE", true)))
@@ -474,20 +479,23 @@ class ModelUnitTest {
     @Test fun v124_timeFormat_reachesEveryHelper() {
         val zone = ZoneId.systemDefault()
         fun at(h: Int, m: Int) = LocalDate.now().atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val (am, pm) = periods
+        fun checkTime(ms: Long, expected: String) {
+            assertEquals(expected, formatTime(ms))
+            assertEquals("${formatDate(ms)}, $expected", formatDateTime(ms))
+        }
         val saved = TIME_FORMAT
         try {
             // 24-hour: nothing anywhere may print AM or PM
             TIME_FORMAT = "H24"
-            assertTrue(formatTime(at(18, 5)).contains("18:05"))
-            assertEquals(false, formatDateTime(at(18, 5)).contains("PM"))
-            assertEquals(false, formatDateTime(at(9, 5)).contains("AM"))
-            assertTrue(formatDateTime(at(0, 0)).contains("00:00"))
+            checkTime(at(18, 5), "18:05")
+            checkTime(at(9, 5), "09:05")
+            checkTime(at(0, 0), "00:00")
             // 12-hour
             TIME_FORMAT = "H12"
-            assertTrue(formatTime(at(18, 5)).contains("6:05 PM"))
-            assertTrue(formatDateTime(at(18, 5)).contains("PM"))
-            assertTrue(formatDateTime(at(0, 0)).contains("12:00 AM"))
-            assertTrue(formatDateTime(at(12, 0)).contains("12:00 PM"))
+            checkTime(at(18, 5), "6:05 $pm")
+            checkTime(at(0, 0), "12:00 $am")
+            checkTime(at(12, 0), "12:00 $pm")
             // the date half survives either way
             assertTrue(formatDateTime(at(12, 0)).contains(LocalDate.now().year.toString()))
         } finally {

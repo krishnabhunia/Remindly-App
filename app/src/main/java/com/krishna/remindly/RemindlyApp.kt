@@ -28,7 +28,7 @@ class RemindlyApp : Application() {
             LoginGate.applyUpgradeLink(this)       // v2.22: once — a phone that was already syncing keeps its account
             // Account switcher (design D4): Firebase may only be signed in as the active account. When it is signed
             // in as another ID, nothing starts until the active account's own session is back.
-            if (Accounts.sessionMatchesActive(this)) {
+            if (Accounts.sessionMatchesActive()) {
                 SyncRepo.startIfEnabled(this)      // persisted Firebase session
                 ShareStore.startIfSignedIn(this)   // v1.87 (N17): sharing rides auth, not the sync toggle
             }

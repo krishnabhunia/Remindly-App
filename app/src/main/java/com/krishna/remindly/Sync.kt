@@ -55,7 +55,7 @@ object SyncAuth {
     // (exchangeGooglesSession): there its answer is checked against the account it was asked for. The unchecked
     // `linkFromGoogle` that stood here was removed so that no unguarded sign-in path is left to call.
 
-    fun signOut(context: Context) {
+    fun signOut() {
         runCatching { auth()?.signOut() }
         uid.value = null
         SyncRepo.stop()
@@ -231,7 +231,7 @@ object SyncRepo {
             mergeRecord(context, d.json, d.ver, Item::class.java) { items[it.id] }?.let { runCatching { healItem(it) }.getOrNull() }
         })
         val calls = CallStore.calls.value.associateBy { it.id }
-        applyCalls(context, records.calls.mapNotNull { d ->
+        applyCalls(records.calls.mapNotNull { d ->
             mergeRecord(context, d.json, d.ver, CallReminder::class.java) { calls[it.id] }?.let { runCatching { healCall(it) }.getOrNull() }
         })
         val places = PlaceStore.places.value.associateBy { it.id }
@@ -364,7 +364,7 @@ object SyncRepo {
             { applyItems(context, it) }, { pushItems(context, ItemStore.items.value, startupPass = true) })
         regs += listen(context, r, "calls", CallReminder::class.java, cloudCalls, { CallStore.calls.value },
             { it.id }, { stampOf(it.updatedAt, it.createdAt) }, ::healCall,
-            { applyCalls(context, it) }, { pushCalls(context, CallStore.calls.value, startupPass = true) })
+            { applyCalls(it) }, { pushCalls(context, CallStore.calls.value, startupPass = true) })
         regs += listen(context, r, "places", GeoPlace::class.java, cloudPlaces, { PlaceStore.places.value },
             { it.id }, { it.updatedAt }, ::healPlace,
             { applyPlaces(context, it) }, { pushPlaces(context, PlaceStore.places.value, startupPass = true) })
@@ -443,7 +443,7 @@ object SyncRepo {
         }
     }
 
-    private fun applyCalls(context: Context, incoming: List<CallReminder>) {
+    private fun applyCalls(incoming: List<CallReminder>) {
         val cur = CallStore.calls.value.associateBy { it.id }.toMutableMap()
         var changed = false
         incoming.forEach { inc ->

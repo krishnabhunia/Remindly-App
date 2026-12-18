@@ -86,7 +86,6 @@ fun ShareListSheet(
     listName: String,
     items: List<Item>,
     isLocked: (Item) -> Boolean,
-    pal: TabPalette,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current

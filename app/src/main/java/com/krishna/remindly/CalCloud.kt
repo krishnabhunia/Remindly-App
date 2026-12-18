@@ -1,9 +1,8 @@
 package com.krishna.remindly
 
 import android.content.Context
-import com.google.android.gms.auth.GoogleAuthUtil
-import com.google.android.gms.auth.UserRecoverableAuthException
-import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,19 +27,35 @@ import java.util.TimeZone
  */
 object CalCloud {
 
-    const val SCOPE = "oauth2:https://www.googleapis.com/auth/calendar.readonly"
+    internal data class Owner(val uid: String, val email: String, val epoch: Int)
+
+    internal fun ownerFor(uid: String?, email: String?, selected: String?, epoch: Int): Owner? =
+        if (uid.isNullOrBlank() || email.isNullOrBlank() || !email.equals(selected, true)) null
+        else Owner(uid, email, epoch)
+
+    internal fun owner(context: Context): Owner? = ownerFor(
+        SyncAuth.current(), GoogleSync.email(context), SettingsStore.s.value.calendarAccount, Accounts.epoch
+    )
+
+    private fun accessToken(context: Context, expected: Owner): String? {
+        if (owner(context) != expected) return null
+        val access = Tasks.await(GoogleSync.calendarAccess(context, expected.email), 20, TimeUnit.SECONDS)
+        if (access.hasResolution() || owner(context) != expected) return null
+        return access.accessToken
+    }
 
     /** Events for the window, or null when the cloud path is unavailable (caller falls back). */
     fun fetch(context: Context, days: Int, past: Boolean): List<CalEvent>? {
-        val account = GoogleSignIn.getLastSignedInAccount(context)?.account ?: run {
-            Logger.e(context, "CALREAD", null, "cloud: not signed in — provider fallback")
+        val account = owner(context) ?: run {
+            Logger.e(context, "CALREAD", null, "cloud: no matching signed-in account — provider fallback")
             return null
         }
         return try {
-            val token = GoogleAuthUtil.getToken(context, account, SCOPE)
+            val token = accessToken(context, account) ?: return null
             val (from, to) = calendarWindowBounds(System.currentTimeMillis(), days, past)
             val ids = calendarIds(token) ?: return null
             // v1.57: honour the picker's cloud narrowing (empty = all; Select None = nothing).
+            if (owner(context) != account) return null
             val st = SettingsStore.s.value
             if (st.calendarNone) {
                 Logger.e(context, "CALREAD", null, "cloud: Select None — 0 events")
@@ -50,12 +65,13 @@ object CalCloud {
             if (use.isEmpty() && ids.isNotEmpty())
                 Logger.e(context, "CALREAD", null, "cloud: selection matches 0 of ${ids.size} calendars — re-pick in settings")
             val out = mutableListOf<CalEvent>()
-            use.forEach { id -> events(token, id, from, to)?.let(out::addAll) ?: return null }
+            use.forEach { id ->
+                if (owner(context) != account) return null
+                events(token, id, from, to)?.let(out::addAll) ?: return null
+            }
+            if (owner(context) != account) return null
             Logger.e(context, "CALREAD", null, "cloud: ${out.size} events from ${use.size} calendar(s) [${if (past) "PAST" else "ACTIVE"}]")
             out.sortedBy { it.start }
-        } catch (e: UserRecoverableAuthException) {
-            Logger.e(context, "CALREAD", e, "cloud: authorization needed — open Google Account settings and sign in again; provider fallback")
-            null
         } catch (e: Exception) {
             Logger.e(context, "CALREAD", e, "cloud fetch failed — provider fallback")
             null
@@ -63,11 +79,11 @@ object CalCloud {
     }
 
     /** v1.57: cloud calendar list (id → name) for the picker; null when unavailable. */
-    fun listCalendars(context: Context): List<Pair<String, String>>? {
-        val account = GoogleSignIn.getLastSignedInAccount(context)?.account ?: return null
+    internal fun listCalendars(context: Context, account: Owner): List<Pair<String, String>>? {
         return try {
-            val token = GoogleAuthUtil.getToken(context, account, SCOPE)
+            val token = accessToken(context, account) ?: return null
             val body = get(token, "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=50&fields=items(id,summary)") ?: return null
+            if (owner(context) != account) return null
             val items = JSONObject(body).optJSONArray("items") ?: return emptyList()
             (0 until items.length()).mapNotNull { i ->
                 items.optJSONObject(i)?.let { o ->

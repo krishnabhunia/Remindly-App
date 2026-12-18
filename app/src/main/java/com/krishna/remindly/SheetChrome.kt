@@ -66,8 +66,8 @@ object SystemBars {
             val decor = activity.window.decorView
             val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
-                runCatching {
-                    val insets = ViewCompat.getRootWindowInsets(decor) ?: return@runCatching
+                runCatching readInsets@{
+                    val insets = ViewCompat.getRootWindowInsets(decor) ?: return@readInsets
                     val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom / density
                     val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                     val imeUp = insets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0

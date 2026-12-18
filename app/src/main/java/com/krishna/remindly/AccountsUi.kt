@@ -1,8 +1,7 @@
 package com.krishna.remindly
 
-import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /*
@@ -150,41 +147,19 @@ fun AccountHost() {
     var confirmFor by remember { mutableStateOf<SavedAccount?>(null) }
     val accent = SettingsAccent
 
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(res.data)
-        try {
-            val acct = task.getResult(ApiException::class.java)
-            Accounts.onGoogleSignedIn(context, acct.email, acct.idToken)
-        } catch (e: ApiException) {
-            Accounts.onChooserCancelled(context)
-            when (e.statusCode) {
-                12501, 12502 -> Unit    // closed without choosing
-                7 -> Accounts.notice.value = "No internet connection. Try again."
-                else -> {
-                    Logger.e(context, "ACCOUNT", e, "Google's account chooser failed (code ${e.statusCode})")
-                    Accounts.notice.value = "Google sign-in failed (code ${e.statusCode}). Nothing was changed."
-                }
-            }
-        }
-    }
-
-    fun startAdd(ctx: Context) {
-        // Google's chooser only appears when no ID is selected in its client, so that is cleared first.
-        runCatching {
-            GoogleSync.client(ctx).signOut().addOnCompleteListener {
-                runCatching { chooser.launch(GoogleSync.signInIntent(ctx)) }
-                    .onFailure { Logger.e(ctx, "ACCOUNT", it, "Google's account chooser could not be opened") }
-            }
-        }.onFailure {
-            Logger.e(ctx, "ACCOUNT", it, "Google's account chooser could not be opened")
-            Accounts.notice.value = "Google's account chooser could not be opened."
+    val scope = rememberCoroutineScope()
+    fun chooseAccount(email: String? = null) {
+        scope.launch {
+            GoogleSync.choose(context, expected = email, returning = email != null,
+                onSuccess = { selected, token -> Accounts.onGoogleSignedIn(context, selected, token) },
+                onFailure = { message -> if (message != null) Accounts.notice.value = message })
         }
     }
 
     // A request from Settings ("Add another Google ID") lands here, where the chooser lives.
     val addSeen = remember { mutableStateOf(addRequested) }
     LaunchedEffect(addRequested) {
-        if (addRequested != addSeen.value) { addSeen.value = addRequested; startAdd(context) }
+        if (addRequested != addSeen.value) { addSeen.value = addRequested; chooseAccount() }
     }
 
     // 4 · the line after a switch, and every other result, is one line.
@@ -195,12 +170,11 @@ fun AccountHost() {
         Accounts.notice.value = null
     }
 
-    // Google refused the silent sign-in of a saved ID: its own chooser, one extra tap.
+    // Request a saved identity only in the foreground. The result must match the selected email.
     LaunchedEffect(needsChooser) {
         val email = needsChooser ?: return@LaunchedEffect
         Accounts.needsChooser.value = null
-        runCatching { chooser.launch(Accounts.googleClientFor(context, email).signInIntent) }
-            .onFailure { Logger.e(context, "ACCOUNT", it, "Google's account chooser could not be opened for a saved ID") }
+        chooseAccount(email)
     }
 
     fun requestSwitch(a: SavedAccount) {
@@ -276,7 +250,7 @@ fun AccountHost() {
             EditorActionRow(
                 accent = accent,
                 onCancel = { AccountUi.sheetOpen.value = false },
-                onSave = { AccountUi.sheetOpen.value = false; startAdd(context) },
+                onSave = { AccountUi.sheetOpen.value = false; chooseAccount() },
                 saveEnabled = !busy && canAddAccount(file),
                 saveLabel = if (file.accounts.isEmpty()) "Sign in" else "Add Google ID",
                 cancelLabel = "Close"

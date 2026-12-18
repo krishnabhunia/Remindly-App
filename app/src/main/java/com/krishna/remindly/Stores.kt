@@ -1014,7 +1014,7 @@ object Logger {
         var t: Throwable? = thr
         val seen = HashSet<Throwable>()
         while (t != null && seen.add(t)) {
-            t.stackTrace?.firstOrNull { it.className.startsWith("com.krishna.remindly") }?.let { f ->
+            t.stackTrace.firstOrNull { it.className.startsWith("com.krishna.remindly") }?.let { f ->
                 val cls = f.className.substringAfterLast('.').substringBefore('$')
                 return "$cls.${f.methodName} (${f.fileName ?: "?"}:${f.lineNumber})"
             }
@@ -1110,8 +1110,13 @@ object Backup {
     }
 
     /** Amounts from a file: only finite, positive numbers under a non-blank month key are kept. */
-    fun healSpend(m: Map<String, Double>?): Map<String, Double> = runCatching {
-        (m ?: emptyMap()).filter { (k, v) -> !k.isNullOrBlank() && v != null && v.isFinite() && v > 0.0 }
+    fun healSpend(m: Map<out String?, Double?>?): Map<String, Double> = runCatching {
+        buildMap<String, Double> {
+            m?.forEach { (month, amount) ->
+                if (!month.isNullOrBlank() && amount != null && amount.isFinite() && amount > 0.0)
+                    put(month, amount)
+            }
+        }
     }.getOrDefault(emptyMap())
 
     // Transferable backups have no account identity. Words travel only through the linked
@@ -1195,8 +1200,8 @@ object Backup {
         val keepS = SettingsStore.s.value.shopGroups
         val keepL = SettingsStore.s.value.learnTopics
         // v2.11 (N48): lists are DATA (items point at them) — a settings import merges them, never drops mine.
-        val lists = mergeShopLists(SettingsStore.s.value.shopLists, (blob.settings.shopLists ?: emptyList()))
-        val taskLists = mergeTaskLists(SettingsStore.s.value.taskLists, (blob.settings.taskLists ?: emptyList()))
+        val lists = mergeShopLists(SettingsStore.s.value.shopLists, blob.settings.shopLists.orEmpty())
+        val taskLists = mergeTaskLists(SettingsStore.s.value.taskLists, blob.settings.taskLists.orEmpty())
         SettingsStore.replace(healSettings(blob.settings).copy(tasksGroups = keepT, shopGroups = keepS, learnTopics = keepL,
             shopLists = lists, taskLists = taskLists,
             personalDictionary = SettingsStore.s.value.personalDictionary))
@@ -1215,22 +1220,26 @@ object Backup {
         }
     }.getOrNull()
 
+    // Gson can assign JSON null to a Kotlin non-null field. Normalize optional fields
+    // before copy() checks them, but keep rejecting null items/places in legacy backups.
+    private fun importedSettings(raw: AppSettings?): AppSettings = healSettings(raw ?: AppSettings())
+
     fun parseData(json: String): DataBlob? = runCatching {
         gson.fromJson(json, DataBlob::class.java)?.let { b ->
             b.copy(
-                items = (b.items ?: emptyList()).map(::healItem),
-                calls = (b.calls ?: emptyList()).map(::healCall),
-                places = (b.places ?: emptyList()).map(::healPlace),
-                tasksGroups = b.tasksGroups ?: emptyList(),
-                shopGroups = b.shopGroups ?: emptyList(),
-                learnTopics = b.learnTopics ?: emptyList(),
-                shopLists = (b.shopLists ?: emptyList()).map(::healShopList),
-                taskLists = (b.taskLists ?: emptyList()).mapNotNull { runCatching { healTaskList(it) }.getOrNull() }
+                items = b.items.orEmpty().map(::healItem),
+                calls = b.calls.orEmpty().map(::healCall),
+                places = b.places.orEmpty().map(::healPlace),
+                tasksGroups = b.tasksGroups.orEmpty(),
+                shopGroups = b.shopGroups.orEmpty(),
+                learnTopics = b.learnTopics.orEmpty(),
+                shopLists = b.shopLists.orEmpty().map(::healShopList),
+                taskLists = b.taskLists.orEmpty().mapNotNull { runCatching { healTaskList(it) }.getOrNull() }
             )
         }
     }.getOrNull()
     fun parseSettings(json: String): SettingsBlob? = runCatching {
-        gson.fromJson(json, SettingsBlob::class.java)?.let { it.copy(settings = healSettings(it.settings ?: AppSettings())) }
+        gson.fromJson(json, SettingsBlob::class.java)?.let { it.copy(settings = importedSettings(it.settings)) }
     }.getOrNull()
 
     /** v1.9 auto-backup: at most once per 24 h, keep the newest 7. */
@@ -1336,10 +1345,11 @@ object Backup {
 
     /** Returns the parsed blob, or null if the file is not a Remindly backup. */
     fun parse(json: String): BackupBlob? = runCatching {
-        val blob = gson.fromJson(json, BackupBlob::class.java)
-        if (blob?.items == null || blob.places == null) null else blob.copy(
-            items = blob.items.map(::healItem), places = blob.places.map(::healPlace),
-            calls = blob.calls?.map(::healCall) ?: emptyList(), settings = healSettings(blob.settings ?: AppSettings())
+        val blob = gson.fromJson(json, BackupBlob::class.java) ?: return@runCatching null
+        blob.copy(
+            items = requireNotNull(blob.items).map(::healItem),
+            places = requireNotNull(blob.places).map(::healPlace),
+            calls = blob.calls.orEmpty().map(::healCall), settings = importedSettings(blob.settings)
         )
     }.getOrNull()
 
@@ -1347,7 +1357,7 @@ object Backup {
         ItemStore.replaceAll(blob.items)
         PlaceStore.replaceAll(blob.places)
         CallStore.replaceAll(blob.calls ?: emptyList())
-        val incoming = healSettings(blob.settings ?: AppSettings())
+        val incoming = importedSettings(blob.settings)
         val taskLists = mergeTaskLists(SettingsStore.s.value.taskLists, incoming.taskLists)
         SettingsStore.replace(incoming.copy(taskLists = taskLists,
             personalDictionary = SettingsStore.s.value.personalDictionary))

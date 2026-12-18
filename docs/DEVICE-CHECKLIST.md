@@ -18,6 +18,10 @@ V7 ☐ Type a spelling error, undo its correction and ignore an unknown word. Ad
 V8 ☐ Sync an added word and its removal with a linked Android phone. Check another profile and another account never receive it.
 V9 ☐ With a test account, preview sign-out and an available update or downgrade. Cancel each before expiry and verify nothing changed.
 
+V10 ☐ On Android, sign in with two test accounts. Switch, cancel, then retry. Verify each profile retains its own data. Check PIN recovery refuses the wrong account and local sign-out is available after a session expires.
+V11 ☐ Allow read-only Google Calendar access for one account. Switch while loading. Check that the previous account’s calendars disappear. Decline consent and check the device calendar fallback.
+V12 ☐ Move the running Windows app between displays at 100% and 150% scaling. Open the Voice popup and a reminder. Check text, icons and hit targets on both displays.
+
 ## Z. PHONE AND PC STAY IN STEP (2.27.1, issue #23) — one phone + one Windows PC, same Google ID
 
 Code- and test-verified (engine against an in-memory Firestore and the Firestore emulator; Android rules in

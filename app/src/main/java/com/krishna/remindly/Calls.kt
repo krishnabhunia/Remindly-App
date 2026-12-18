@@ -467,7 +467,7 @@ object CallEngine {
                 val nxt = if (r.repeatMode != "OFF") nextOccurrenceCall(r, System.currentTimeMillis()) else null
                 markCleared(app, r, "Marked done")
                 Ack.show(nxt?.let { "Done · returns " + formatDayTime(it) } ?: "Marked done") {
-                    CallStore.get(r.id)?.takeIf { it.done }?.let { startRevive(app, it) }
+                    CallStore.get(r.id)?.takeIf { it.done }?.let { startRevive(it) }
                 }
             }
             return
@@ -522,7 +522,7 @@ object CallEngine {
         TodayWidget.refresh(context)
     }
 
-    fun startRevive(context: Context, r: CallReminder) {
+    fun startRevive(r: CallReminder) {
         scope.launch {
             Fx.reviveOut(r.id)
             CallStore.upsert(r.copy(done = false, doneAt = null, clearedNote = null))
@@ -547,7 +547,7 @@ object CallEngine {
     }
 
     /** v1.5: undo for instant deletes — puts the reminder back exactly as it was. */
-    fun restore(context: Context, r: CallReminder) {
+    fun restore(r: CallReminder) {
         CallStore.upsert(r)
     }
 
@@ -672,7 +672,7 @@ object CallEngine {
     fun fireDetection(context: Context, r: CallReminder, force: String? = null) {
         val s = SettingsStore.s.value
         if (!alertsEnabledFor(null, s)) { Logger.e(context, "CALLS", null, "detection suppressed — alerts off"); return }
-        when (force ?: resolveCallTypes(r, s)) {
+        when (force ?: resolveCallTypes(r)) {
             "A" -> AlarmService.start(context, AlarmService.MODE_CALL, r.id, "call")
             "R" -> AlarmService.start(context, AlarmService.MODE_CALL, r.id, "call", ringOnly = true)
             else -> Alerts.fireCallNotification(context, r)

@@ -90,7 +90,7 @@ fun pushPurchase(history: List<PricePoint>, point: PricePoint): List<PricePoint>
 fun pendingTodayCount(items: List<Item>, tab: Tab, startOfTomorrow: Long): Int =
     items.count {
         it.tab == tab && !it.done && it.deletedAt == null &&
-            it.dueAt != null && it.dueAt!! < startOfTomorrow
+            it.dueAt != null && it.dueAt < startOfTomorrow
     }
 
 /** v1.41 Feature 1: bottom-nav tab visibility (index 0..4; 4 = Settings, always visible). */
@@ -274,7 +274,7 @@ data class Shop(
 }
 
 fun healShop(s: Shop): Shop = s.copy(
-    name = s.name ?: "",
+    name = s.name.orEmpty(),
     arriveTypes = normalizeAlertTypes(s.arriveTypes),
     area = s.area?.trim()?.takeIf { it.isNotBlank() },
     radius = snapRadius(if (s.radius > 0f) s.radius else 150f)
@@ -290,7 +290,7 @@ data class City(
     val deletedAt: Long? = null
 )
 
-fun healCity(c: City): City = c.copy(name = (c.name ?: "").trim())
+fun healCity(c: City): City = c.copy(name = c.name.orEmpty().trim())
 
 /** A shop chain (brand). Branches are Shops carrying chainId; the chain itself has no geofence. */
 data class Chain(
@@ -300,7 +300,7 @@ data class Chain(
     val deletedAt: Long? = null
 )
 
-fun healChain(c: Chain): Chain = c.copy(name = (c.name ?: "").trim())
+fun healChain(c: Chain): Chain = c.copy(name = c.name.orEmpty().trim())
 
 /** A catalogued product the buy list can reference. */
 data class Product(
@@ -314,7 +314,7 @@ data class Product(
 )
 
 fun healProduct(p: Product): Product = p.copy(
-    name = (p.name ?: "").trim(),
+    name = p.name.orEmpty().trim(),
     category = p.category?.trim()?.takeIf { it.isNotBlank() },
     defaultUnit = p.defaultUnit?.trim()?.takeIf { it.isNotBlank() }
 )
@@ -1847,7 +1847,7 @@ fun callBasis(c: CallReminder, done: Boolean): Long =
     if (done) c.doneAt ?: c.createdAt
     // v1.20 item 3: recurring calls group under the current occurrence day (moving at
     // midnight); one-offs keep their missed/added day.
-    else if (c.repeatMode != "OFF" && c.recurAt != null) c.recurAt ?: c.lastMissedAt ?: c.createdAt
+    else if (c.repeatMode != "OFF" && c.recurAt != null) c.recurAt
     else c.lastMissedAt ?: c.createdAt
 
 fun <T> buildYearGroups(
@@ -2081,7 +2081,7 @@ fun healSettings(a: AppSettings): AppSettings = a.copy(
     personalDictionary = mergePersonalDictionary(a.personalDictionary),
     taskLists = (a.taskLists ?: emptyList()).mapNotNull { runCatching { healTaskList(it) }.getOrNull() },
     tasksListsFirst = a.tasksListsFirst.takeIf { it in -1..1 } ?: -1,
-    taskListSort = a.taskListSort?.takeIf { it in setOf("RECENT", "AZ") } ?: "RECENT",
+    taskListSort = a.taskListSort.orEmpty().takeIf { it in setOf("RECENT", "AZ") } ?: "RECENT",
     // v2.02 (N33): provider + limit coats (null String on pre-37 JSON; limit within the free cap).
     mapProvider = mapProviderNormalized(a.mapProvider),
     geoLimit = a.geoLimit.coerceIn(0, freeCapFor(a.indiaBilling)),
@@ -2095,8 +2095,8 @@ fun healSettings(a: AppSettings): AppSettings = a.copy(
     // v2.11 (N48): null List/Strings on pre-43 JSON; every list record is healed too.
     shopLists = (a.shopLists ?: emptyList()).mapNotNull { runCatching { healShopList(it) }.getOrNull() },
     buyOpensOn = if (a.buyOpensOn == "CLASSIC") "CLASSIC" else "LISTS",
-    buyListSort = a.buyListSort?.takeIf { it in setOf("RECENT", "AZ", "CUSTOM") } ?: "RECENT",
-    buyInnerSort = a.buyInnerSort?.takeIf { it in setOf("SHOP", "CATEGORY", "PRIORITY", "DATE", "NONE") } ?: "SHOP",
+    buyListSort = a.buyListSort.orEmpty().takeIf { it in setOf("RECENT", "AZ", "CUSTOM") } ?: "RECENT",
+    buyInnerSort = a.buyInnerSort.orEmpty().takeIf { it in setOf("SHOP", "CATEGORY", "PRIORITY", "DATE", "NONE") } ?: "SHOP",
     shareWaApp = if (a.shareWaApp == "BUSINESS") "BUSINESS" else "WHATSAPP",
     shareHeadingSuffix = a.shareHeadingSuffix ?: ":-",
     shopDefaultGroup = a.shopDefaultGroup ?: "",
@@ -2289,11 +2289,11 @@ fun callRuleLabel(r: Pair<Char, Int>): String =
 const val ALERT_MUTED = "OFF"
 fun isMuted(item: Item): Boolean = item.alertType == ALERT_MUTED
 
-fun resolveAlertTypes(item: Item, s: AppSettings): String =
+fun resolveAlertTypes(item: Item): String =
     if (item.alertType == ALERT_MUTED) "" else item.alertType.takeIf { it == "A" || it == "R" || it == "N" } ?: "N"
 
 /** v1.68: a call's detection channel = its own letter. */
-fun resolveCallTypes(r: CallReminder, s: AppSettings): String =
+fun resolveCallTypes(r: CallReminder): String =
     r.alertType.takeIf { it == "A" || it == "R" || it == "N" } ?: "N"
 
 

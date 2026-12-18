@@ -132,7 +132,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Stores.init(this)
         SystemBars.install(this)   // v2.01 (N32): real nav-bar/IME geometry for every bottom sheet
-        val openTab = intent?.getIntExtra("openTab", 0) ?: 0
         // v2.05 (N37/N38): an arrival alert opens Shop mode → Buy → the Buy Now view for that shop.
         runCatching {
             if (intent?.getStringExtra("openMode") == "SHOP") {
@@ -160,7 +159,7 @@ class MainActivity : ComponentActivity() {
                 val setAsides by LoginGate.setAsideEpoch.collectAsState()
                 androidx.compose.runtime.key(setAsides) {
                     NotifyCard()   // v1.81 (Q15): shown when a Notify tap asked for an item
-                    MainScaffold(openTab)
+                    MainScaffold()
                 }
                 LoginCheckHost()   // v2.22: the login-check sheets (cases B, D, F, G), wherever the person is
                 AccountHost()      // account switcher (design D4): Switch account, the confirmation, Missed while away
@@ -185,7 +184,7 @@ private data class NavEntry(val label: String, val icon: @Composable () -> Unit,
  * Settings choice), and card swipes move the items themselves.
  */
 @Composable
-fun MainScaffold(initialTab: Int) {
+fun MainScaffold() {
     val context = LocalContext.current
     val settings by SettingsStore.s.collectAsState()
     var selectedTab by rememberSaveable { mutableIntStateOf(UiStore.s.value.lastTab.coerceIn(0, 4)) }
@@ -580,14 +579,14 @@ fun MainScaffold(initialTab: Int) {
         ) {
             if (shopMode) when (selectedShopTab) {
                 // v2.04: ☰ = mode drawer everywhere; each tab's ⚙ opens ITS OWN settings page (N35).
-                0 -> ListSection(Tab.SHOP, onOpenShops = { openGear("BUY") }) { openGear("BUY") }
+                0 -> ListSection(Tab.SHOP) { openGear("BUY") }
                 1 -> ShopsScreen(onOpenGear = { openGear("SHOPS") })
                 2 -> ProductsScreen(onOpenGear = { openGear("PRODUCTS") })
                 else -> SettingsScreen()      // the General settings page, same as Task mode
             } else when (selectedTab) {
                 0 -> ListSection(Tab.TASKS) { openGear("TASKS") }
                 // Index 1 is never visible in Task mode; kept total — routes to Shop mode if ever hit.
-                1 -> ListSection(Tab.SHOP, onOpenShops = { requestModeFlip("SHOP", thenShopTab = 1) }) { openGear("BUY") }
+                1 -> ListSection(Tab.SHOP) { openGear("BUY") }
                 2 -> ListSection(Tab.LEARN) { openGear("LEARN") }
                 3 -> CallSection { openGear("CALLS") }
                 else -> SettingsScreen()
@@ -794,7 +793,7 @@ private fun AckChip(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: () -> Unit = {}) {
+private fun ListSection(tab: Tab, onOpenSettings: () -> Unit = {}) {
     val context = LocalContext.current
     var isDone by remember { mutableStateOf(UiStore.doneFor(tab.name)) }
     LaunchedEffect(isDone) { UiStore.setDone(tab.name, isDone) }
@@ -861,7 +860,6 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
             tab, isDone = v == ListView.DONE,
             onSwitchDone = { isDone = it; view = if (it) ListView.DONE else ListView.ACTIVE },
             personalFilter = personalFilter, setPersonalFilter = { personalFilter = it },
-            onOpenShops = onOpenShops,
             onOpenSettings = onOpenSettings,
             view = v,
             onSwitchView = { nv -> view = nv; isDone = nv == ListView.DONE },

@@ -1,5 +1,6 @@
 using Remindly.App.Services;
 using Remindly.Core;
+using Forms = System.Windows.Forms;
 
 namespace Remindly.App;
 
@@ -60,6 +61,16 @@ public static class Program
 {
     [STAThread]
     public static int Main(string[] args)
+    {
+        // Set the process mode before WPF initializes or any tray or dialog handles exist.
+        Forms.Application.SetHighDpiMode(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 15063)
+            ? Forms.HighDpiMode.PerMonitorV2 : Forms.HighDpiMode.PerMonitor);
+        return Run(args);
+    }
+
+    // Keep WPF references out of the entry point so its module initializer cannot set system DPI first.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int Run(string[] args)
     {
         var opts = StartOptions.Parse(args);
         if (opts.DataDir != null)

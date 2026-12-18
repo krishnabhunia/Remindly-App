@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -146,7 +146,7 @@ fun ShopsScreen(onOpenGear: () -> Unit) {
             leading = {
                 // v2.04 (N36): ☰ on the top-level page, ← inside a city / the chains list.
                 if (page != PAGE_CITIES) IconButton(onClick = { page = PAGE_CITIES; openCityId = null }) {
-                    Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                 } else ModeDrawerButton()
             },
             trailing = {

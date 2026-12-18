@@ -1,8 +1,6 @@
 package com.krishna.remindly
 
 import android.content.Context
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CoroutineScope
@@ -80,11 +78,11 @@ const val NO_ACCOUNT_NAME = "This phone"
 /** Gson leaves absent fields null and lets anything through: make the file safe to use. */
 fun healAccounts(raw: AccountsFile?): AccountsFile {
     val r = raw ?: return AccountsFile()
-    @Suppress("USELESS_ELVIS", "UNNECESSARY_SAFE_CALL")
-    val list = (r.accounts ?: emptyList()).filter { it != null && !it.uid.isNullOrBlank() }.map {
+    val records: List<SavedAccount?>? = r.accounts
+    val list = records.orEmpty().filterNotNull().filter { !it.uid.isNullOrBlank() }.map {
         SavedAccount(
-            uid = it.uid.trim(), email = (it.email ?: "").trim(), name = (it.name ?: "").trim(), colour = it.colour ?: "",
-            folder = safeFolder(it.folder ?: ""), linked = it.linked, pausedAt = it.pausedAt, needsCloudRead = it.needsCloudRead
+            uid = it.uid.trim(), email = it.email.orEmpty().trim(), name = it.name.orEmpty().trim(), colour = it.colour.orEmpty(),
+            folder = safeFolder(it.folder.orEmpty()), linked = it.linked, pausedAt = it.pausedAt, needsCloudRead = it.needsCloudRead
         )
     }.distinctBy { it.uid }
     val named = ArrayList<SavedAccount>()
@@ -93,8 +91,7 @@ fun healAccounts(raw: AccountsFile?): AccountsFile {
         val colour = a.colour.takeIf { c -> ACCOUNT_COLOURS.any { it.equals(c, true) } } ?: nextAccountColour(named)
         named += a.copy(name = name, colour = colour)
     }
-    @Suppress("UNNECESSARY_SAFE_CALL", "USELESS_ELVIS")
-    val active = (r.active ?: "").takeIf { key -> named.any { it.uid == key } } ?: ""
+    val active = r.active.orEmpty().takeIf { key -> named.any { it.uid == key } } ?: ""
     val rootTaken = named.any { it.folder.isEmpty() }
     // The no-account data can never share a folder with an account.
     val local = when {
@@ -442,7 +439,7 @@ object Accounts {
     val notice = MutableStateFlow<String?>(null)
     /** Set after switching back to an account whose reminders came due meanwhile. */
     val missed = MutableStateFlow<MissedSummary?>(null)
-    /** The e-mail of a saved ID whose silent sign-in Google refused: the screen opens Google's chooser for it. */
+    /** The saved ID for which AccountHost should request a credential in the foreground. */
     val needsChooser = MutableStateFlow<String?>(null)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -479,16 +476,17 @@ object Accounts {
     /** Signs Firebase in with a Google ID token; answers the uid and e-mail, or null when it failed. */
     @Volatile internal var firebaseSignIn: (Context, String, (String?, String?) -> Unit) -> Unit = ::realFirebaseSignIn
     @Volatile internal var firebaseSignOut: (Context) -> Unit = { ctx -> runCatching { FirebaseAuth.getInstance().signOut() }.onFailure { Logger.e(ctx, "ACCOUNT", it, "Firebase sign-out failed") } }
-    /** Asks Google for a token of a saved ID without showing anything; null = Google wants the chooser. */
-    @Volatile internal var silentToken: (Context, String, (String?) -> Unit) -> Unit = ::realSilentToken
-    /** Google's own "last signed-in account" on this phone: its address and the ID token it holds (may be stale or absent). */
+    /** A short-lived credential for the current UID can roll back a failed account transition. */
+    @Volatile internal var silentToken: (Context, String, (String?) -> Unit) -> Unit = { _, email, done -> done(GoogleSync.recentToken(email)) }
+    /** Firebase restores the session across restarts. A transient Google credential may be available during an account transition. */
     @Volatile internal var googleLastEmail: (Context) -> String? = { GoogleSync.email(it) }
-    @Volatile internal var googleLastToken: (Context) -> String? = { GoogleSignIn.getLastSignedInAccount(it)?.idToken }
+    @Volatile internal var googleLastToken: (Context) -> String? = { GoogleSync.recentToken() }
     /**
      * Counts every change of session the user asks for (a switch, a renewal, a sign-out). An exchange that start-up
      * began on its own is stale once one of these has been asked for after it, even when no folder was swapped.
      */
-    @Volatile private var sessionAsks = 0
+    @Volatile internal var sessionAsks = 0
+        private set
     @Volatile internal var googleSignOut: (Context) -> Unit = { ctx -> GoogleSync.signOut(ctx) }
 
     private fun realFirebaseSignIn(context: Context, idToken: String, done: (String?, String?) -> Unit) {
@@ -498,25 +496,6 @@ object Accounts {
                 .addOnFailureListener { Logger.e(context, "ACCOUNT", it, "Firebase sign-in for the account failed"); done(null, null) }
         }.onFailure { Logger.e(context, "ACCOUNT", it, "Firebase sign-in for the account threw"); done(null, null) }
     }
-
-    private fun realSilentToken(context: Context, email: String, done: (String?) -> Unit) {
-        runCatching {
-            googleClientFor(context, email).silentSignIn()
-                .addOnSuccessListener { done(it.idToken?.takeIf { t -> t.isNotBlank() }) }
-                .addOnFailureListener { Logger.e(context, "ACCOUNT", it, "Google refused the silent sign-in of ${shortEmail(email)}; its account chooser is used"); done(null) }
-        }.onFailure { Logger.e(context, "ACCOUNT", it, "silent sign-in threw"); done(null) }
-    }
-
-    /** Google's sign-in client aimed at one saved ID (silent sign-in, or its chooser with that ID in front). */
-    fun googleClientFor(context: Context, email: String) = GoogleSignIn.getClient(
-        context,
-        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/calendar.readonly"))
-            .requestIdToken(GoogleSync.WEB_CLIENT_ID)
-            .setAccountName(email)
-            .build()
-    )
 
     // ---------------------------------------------------------------- folders
 
@@ -569,19 +548,11 @@ object Accounts {
             !canAddAccount(file) -> {
                 Logger.e(app, "ACCOUNT", null, "a sixth Google ID was refused: ${accountCountLabel(file)} saved")
                 notice.value = "$MAX_ACCOUNTS of $MAX_ACCOUNTS Google IDs are saved on this phone. Remove one in Settings → Google Account to add another."
-                if (active() != null) restoreGoogleSession(app) else runCatching { googleSignOut(app) }
+                if (active() == null) runCatching { googleSignOut(app) }
             }
             file.active.isEmpty() -> refreshSession(app, idToken)      // first ID for this phone's own data: the login check decides
             else -> activate(app, null, email, idToken, add = true)
         }
-    }
-
-    /** The Google chooser was closed without choosing: Google's own "last account" goes back to the active ID. */
-    fun onChooserCancelled(context: Context) = restoreGoogleSession(context.applicationContext)
-
-    private fun restoreGoogleSession(context: Context) {
-        val email = active()?.email?.takeIf { it.isNotBlank() } ?: return
-        silentToken(context, email) { /* only Google's "last signed-in account" matters here */ }
     }
 
     /**
@@ -595,7 +566,7 @@ object Accounts {
         sessionAsks++
         val startedIn = epoch
         val wanted = state.value.active
-        firebaseSignIn(context, idToken) { uid, _ ->
+        firebaseSignIn(context, idToken) { uid, signedEmail ->
             try {
                 // Second line, not reachable while [busy] is held: the account changed although nothing should have.
                 if (epoch != startedIn || state.value.active != wanted) {
@@ -605,6 +576,13 @@ object Accounts {
                     return@firebaseSignIn
                 }
                 if (uid == null) { notice.value = "Could not sign in. Check the connection and try again."; return@firebaseSignIn }
+                if (wanted.isNotEmpty() && uid != wanted) {
+                    firebaseSignOut(context)
+                    SyncAuth.uid.value = null
+                    notice.value = "The signed-in account did not match the active profile."
+                    return@firebaseSignIn
+                }
+                GoogleSync.verified(uid, signedEmail, idToken)
                 SyncAuth.uid.value = uid
                 busy.value = false
                 runCatching { SyncRepo.startIfEnabled(context) }
@@ -615,7 +593,7 @@ object Accounts {
 
     // ---------------------------------------------------------------- switching
 
-    /** "Switch" on a saved account: Google is asked silently first; if it refuses, the screen opens its chooser. */
+    /** A switch without a matching session asks AccountHost for the saved Google identity. */
     fun switchTo(context: Context, uid: String) {
         val app = context.applicationContext
         val target = findAccount(state.value, uid) ?: return
@@ -651,7 +629,6 @@ object Accounts {
                 if (signedUid == null) {
                     Logger.e(context, "ACCOUNT", null, "switch stopped at sign-in (${shortEmail(email)}); staying on the current account")
                     resume(context)
-                    restoreGoogleSession(context)
                     notice.value = "Could not switch: Google sign-in for $email failed. Nothing was changed."
                     return@firebaseSignIn
                 }
@@ -686,6 +663,7 @@ object Accounts {
                     }
                     return@firebaseSignIn
                 }
+                GoogleSync.verified(signedUid, signedEmail, idToken)
                 SyncAuth.uid.value = signedUid
                 val target = activeAccount(state.value)
                 notice.value = "Now on " + (target?.let(::accountLabel) ?: email)
@@ -760,6 +738,7 @@ object Accounts {
             runCatching { firebaseSignOut(app) }
             SyncAuth.uid.value = null
             runCatching { LoginGate.onSignedOut() }
+            GoogleSync.forget()
             runCatching { googleSignOut(app) }
             notice.value = if (leaving != null && findAccount(state.value, leaving.uid) != null)
                 "Signed out of ${leaving.name}. Its data stays saved on this phone; switch back to it any time."
@@ -1076,10 +1055,10 @@ object Accounts {
 
     /**
      * App start: Firebase may only be signed in as the active account. A session of any other ID (a switch that was
-     * cut off, Google's own "last account" pointing elsewhere) is never refreshed and never checked against this
+     * cut off, for example) is never refreshed and never checked against this
      * account's data; the active account's own session is asked for silently instead.
      */
-    fun sessionMatchesActive(context: Context): Boolean {
+    fun sessionMatchesActive(): Boolean {
         val a = active() ?: return true
         val firebaseUid = SyncAuth.current() ?: return true
         return firebaseUid == a.uid
@@ -1124,12 +1103,12 @@ object Accounts {
                 }
             }
             google != null && google.equals(a.email, ignoreCase = true) -> exchangeGooglesSession(app, mustBe = a.uid, ::stillWanted)
-            else -> Unit    // signed out, or Google's last account is another ID: the saved Firebase session (if any) is used as it is
+            else -> Unit    // Firebase restores its own session. No background account chooser.
         }
     }
 
     /**
-     * Start-up: the ID token Google still holds for its "last account" is exchanged for a Firebase session
+     * Only an available, still-current credential can be exchanged for a Firebase session
      * ([mustBe] = the only ID that may come out of it; null on a phone with no account, where the login check
      * decides). Was SyncAuth.linkFromGoogle, which used its answer whatever had happened meanwhile.
      */
@@ -1160,16 +1139,17 @@ object Accounts {
         if (active() == null) {
             runCatching { firebaseSignOut(app) }
             SyncAuth.uid.value = null
-        } else if (!sessionMatchesActive(app)) ensureSession(app)
+        } else if (!sessionMatchesActive()) ensureSession(app)
     }
 
     internal fun resetForTest(context: Context) {
+        GoogleSync.forget()
         AccountStore.resetForTest(context)
         busy.value = false; notice.value = null; missed.value = null; needsChooser.value = null
         cloudReadFor = null; catchUpOwed = null; threadEpoch.remove()
         firebaseSignIn = ::realFirebaseSignIn
-        silentToken = ::realSilentToken
-        googleLastEmail = { GoogleSync.email(it) }; googleLastToken = { GoogleSignIn.getLastSignedInAccount(it)?.idToken }
+        silentToken = { _, email, done -> done(GoogleSync.recentToken(email)) }
+        googleLastEmail = { GoogleSync.email(it) }; googleLastToken = { GoogleSync.recentToken() }
         sessionAsks = 0
         firebaseSignOut = { }
         googleSignOut = { }

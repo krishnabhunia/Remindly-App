@@ -101,7 +101,6 @@ private class TodayFactory(private val context: Context) : RemoteViewsService.Re
         // v1.20 item 4: items are all-day (overdue next day); calls keep their clock.
         val overdue = if (row.isCall) row.at <= System.currentTimeMillis()
             else isOverdueDay(row.at, System.currentTimeMillis())
-        val t = Instant.ofEpochMilli(row.at).atZone(ZoneId.systemDefault())
         // v1.24 item 4: the widget follows the global Time Format too.
         val time = formatTime(row.at)
         rv.setTextViewText(

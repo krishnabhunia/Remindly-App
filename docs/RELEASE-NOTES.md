@@ -1,3 +1,10 @@
+# Remindly 2.43.0 — Voice, typing and account updates
+
+- Use voice commands, timed Undo and offline spelling fixes in all four Windows designs. See the [Windows changelog](../windows/CHANGELOG.md) for shortcuts and controls.
+- Personal dictionary changes sync between linked devices. Each profile keeps its own words.
+- Android now uses Credential Manager for Google sign-in. Switching saved accounts may ask you to choose one again. Local sign-out stays available if the session expires.
+- Read-only Google Calendar access has its own consent prompt. Remindly checks the selected account before showing a cloud result. Device calendars remain available with permission.
+
 # Remindly 2.28.0 — 3 Dec 2026
 
 **Windows: choose the browser for Google sign-in, or copy a sign-in link that works in any browser.**

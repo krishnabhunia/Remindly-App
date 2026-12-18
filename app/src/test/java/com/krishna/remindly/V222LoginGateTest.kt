@@ -24,7 +24,7 @@ import java.io.File
  * Google IDs stays a device check (DEVICE-CHECKLIST section LC).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [RequestCodeAlarmManager::class])
 class V222LoginGateTest {
 
     private lateinit var context: Context
@@ -128,7 +128,7 @@ class V222LoginGateTest {
 
     private fun oneTask(id: Long = 41L) = Item(id = id, tab = Tab.TASKS, title = "Pay rent", dueAt = System.currentTimeMillis() + 3_600_000L)
 
-    private fun codes(): List<Int> = shadowOf(am).scheduledAlarms.map { shadowOf(it.operation).requestCode }
+    private fun codes(): List<Int> = am.scheduledRequestCodes()
 
     // ---------------------------------------------------------------- what "empty" means
 

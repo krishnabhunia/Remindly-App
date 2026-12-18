@@ -37,6 +37,9 @@ public static class SmokeTest
         main.WindowStartupLocation = WindowStartupLocation.Manual;
         main.Left = 0; main.Top = 0; main.Width = 1200; main.Height = 820;
         main.Show(); await Idle();
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 15063))
+            Check(System.Windows.Forms.Application.HighDpiMode == System.Windows.Forms.HighDpiMode.PerMonitorV2,
+                "The Windows UI uses PerMonitorV2 DPI awareness");
         var groceries = state.Lists.First(l => l.Name == "Groceries");
         Check(state.Settings.Design == Designs.Fluent, "design A is the default");
         foreach (var design in Designs.All)

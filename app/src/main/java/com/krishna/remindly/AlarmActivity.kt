@@ -68,7 +68,6 @@ class AlarmActivity : ComponentActivity() {
         val mode = intent.getStringExtra(AlarmService.EXTRA_MODE) ?: AlarmService.MODE_ITEM
         val itemId = intent.getLongExtra(AlarmService.EXTRA_ITEM_ID, 0L)
         val kind = intent.getStringExtra(AlarmService.EXTRA_KIND) ?: ""
-        val place = intent.getStringExtra(AlarmService.EXTRA_PLACE) ?: ""
 
         val act = this
         setContent {
@@ -158,7 +157,6 @@ private fun ItemAlarmScreen(itemId: Long, kind: String) {
     val context = LocalContext.current
     val activity = context as Activity
     val item = ItemStore.get(itemId)
-    val pal = palFor(item?.tab)
 
     Column(
         modifier = Modifier

@@ -104,7 +104,7 @@ fun ListTextShareSheet(name: String, items: List<Item>, pal: TabPalette, isLocke
 
     if (toRemindly) {
         // N17: a frozen copy to another Remindly user (needs Google sign-in; the sheet explains).
-        ShareListSheet(tab = Tab.SHOP, listName = name, items = items.filter { !it.done && it.deletedAt == null }, isLocked = isLocked, pal = pal) {
+        ShareListSheet(tab = Tab.SHOP, listName = name, items = items.filter { !it.done && it.deletedAt == null }, isLocked = isLocked) {
             toRemindly = false; onDismiss()
         }
         return

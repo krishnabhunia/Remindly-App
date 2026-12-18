@@ -13,6 +13,7 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 - **Settings → Typing** controls offline spelling and simple grammar fixes. Undo a correction, ignore an unknown word or keep it in this profile’s dictionary. With sync on, linked devices share deliberate word additions and removals.
 
 ### Changed
+- Windows now sets per-monitor scaling before opening any windows or tray menus.
 - The four Windows designs now share voice input and the same list and task search. Windows recognises speech locally, preferring English (India). Remindly keeps no recordings or speech history.
 - An explicit “Add buy milk” goes to Today’s Pending even inside another list. Dictating just a title into quick add uses the selected list. A one-second preview replaces the extra Add click.
 - Android stores and syncs dictionary entries. Voice controls and automatic corrections are on Windows.

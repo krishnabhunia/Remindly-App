@@ -10,14 +10,13 @@ class V168Test {
     private fun item(t: String) = Item(id = 9, title = "x", tab = Tab.TASKS, alertType = t)
 
     @Test fun itemLetterWins() {
-        val s = AppSettings()
-        assertEquals("A", resolveAlertTypes(item("A"), s))
-        assertEquals("R", resolveAlertTypes(item("R"), s))
-        assertEquals("N", resolveAlertTypes(item("N"), s))
+        assertEquals("A", resolveAlertTypes(item("A")))
+        assertEquals("R", resolveAlertTypes(item("R")))
+        assertEquals("N", resolveAlertTypes(item("N")))
     }
 
     @Test fun junkFallsBackToNotify() {
-        assertEquals("N", resolveAlertTypes(item("Z"), AppSettings()))
+        assertEquals("N", resolveAlertTypes(item("Z")))
     }
 
     @Test fun ringBand() {

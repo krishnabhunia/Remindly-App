@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
  * the type-18 alarm survives the cancel. Run and recorded in the BACKLOG for this release.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [RequestCodeAlarmManager::class])
 class V184SchedulerTest {
 
     private lateinit var context: Context
@@ -34,8 +34,7 @@ class V184SchedulerTest {
         shadowOf(am).scheduledAlarms.clear()
     }
 
-    private fun scheduledCodes(): List<Int> =
-        shadowOf(am).scheduledAlarms.map { shadowOf(it.operation).requestCode }
+    private fun scheduledCodes(): List<Int> = am.scheduledRequestCodes()
 
     // ---------------- THE bug: the Quiet re-fire must die with cancelForItem ----------------
 

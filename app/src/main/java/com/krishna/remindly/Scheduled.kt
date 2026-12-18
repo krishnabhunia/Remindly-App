@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,7 +105,7 @@ fun ScheduledAlertsScreen(onBack: () -> Unit) {
             title = "Scheduled alerts",
             subtitle = "${all.size} armed" + (if (flagged > 0) " · $flagged need attention" else " · all reachable"),
             pal = SettingsPal,
-            leading = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White) } }
+            leading = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) } }
         )
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -243,7 +243,7 @@ private fun performDelete(context: android.content.Context, row: SchedRow, full:
         SchedSource.CALLS -> {
             val r = row.callId?.let { CallStore.get(it) } ?: return null
             CallEngine.delete(context, r)
-            "Deleted “${r.display}” + all alerts" to { CallEngine.restore(context, r.copy(deletedAt = null)); AlarmScheduler.rescheduleAll(context) }
+            "Deleted “${r.display}” + all alerts" to { CallEngine.restore(r.copy(deletedAt = null)); AlarmScheduler.rescheduleAll(context) }
         }
         SchedSource.SHOP_ARRIVAL -> {
             val sh = row.shopId?.let { ShopStore.get(it) } ?: return null
@@ -282,7 +282,7 @@ private fun performDelete(context: android.content.Context, row: SchedRow, full:
         DeleteKind.DELETE_CALL -> {
             val r = row.callId?.let { CallStore.get(it) } ?: return null
             CallEngine.delete(context, r)
-            "Deleted “${r.display}”" to { CallEngine.restore(context, r.copy(deletedAt = null)); AlarmScheduler.rescheduleAll(context) }
+            "Deleted “${r.display}”" to { CallEngine.restore(r.copy(deletedAt = null)); AlarmScheduler.rescheduleAll(context) }
         }
         DeleteKind.SILENCE_SHOP -> {
             val sh = row.shopId?.let { ShopStore.get(it) } ?: return null

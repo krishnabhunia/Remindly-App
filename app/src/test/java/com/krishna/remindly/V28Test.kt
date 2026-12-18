@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
  * The sheets, swipe and Undo bar are device checks (section U).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [RequestCodeAlarmManager::class])
 class V28Test {
 
     private lateinit var context: Context
@@ -37,7 +37,7 @@ class V28Test {
         ItemStore.replaceAll(emptyList()); CallStore.replaceAll(emptyList())
     }
 
-    private fun codes(): List<Int> = shadowOf(am).scheduledAlarms.map { shadowOf(it.operation).requestCode }
+    private fun codes(): List<Int> = am.scheduledRequestCodes()
     private fun codesFor(id: Long, types: List<Int>) = types.map { AlarmScheduler.requestCode(id, it) }
 
     // ---------------------------------------------------------------- the invariant (the point of N44)
@@ -105,7 +105,7 @@ class V28Test {
 
     @Test fun mutedItem_isSilentAndAbsentFromScheduledAlerts() {
         val m = Item(id = 45L, tab = Tab.TASKS, title = "m", dueAt = now + 3600_000L, alertType = ALERT_MUTED)
-        assertEquals("", resolveAlertTypes(m, AppSettings()))
+        assertEquals("", resolveAlertTypes(m))
         assertEquals("Muted", alertTypeLabel(ALERT_MUTED))
         assertTrue(scheduledRows(listOf(m), emptyList(), emptyList(), emptyList(), AppSettings(), now).isEmpty())
         val live = m.copy(alertType = "N")

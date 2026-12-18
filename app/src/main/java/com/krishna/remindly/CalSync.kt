@@ -254,7 +254,7 @@ object CalSync {
         val v = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calId)
             put(CalendarContract.Events.TITLE, item.title)
-            put(CalendarContract.Events.DESCRIPTION, "Remindly · ${item.tab.title}" + (item.notes?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""))
+            put(CalendarContract.Events.DESCRIPTION, "Remindly · ${item.tab.title}" + (item.notes.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""))
             put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
             if (allDay) {
                 put(CalendarContract.Events.ALL_DAY, 1)

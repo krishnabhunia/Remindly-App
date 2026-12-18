@@ -37,7 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
@@ -388,7 +388,7 @@ fun CallPage(isDone: Boolean, onSwitchDone: (Boolean) -> Unit, onOpenSettings: (
                                                 vPad = densOfPct(settings.densityPct).outerV,
                                                 deleteEnabled = gest.revSwipeDelete,
                                                 onComplete = { grp.forEach { CallEngine.startComplete(context, it) } },
-                                                onRevive = { grp.forEach { CallEngine.startRevive(context, it) } },
+                                                onRevive = { grp.forEach { CallEngine.startRevive(it) } },
                                                 onDelete = { performCallDelete(context, r) { confirmSwipeDelete = it } },
                                                 modifier = Modifier.animateItemPlacement()
                                             ) {
@@ -464,7 +464,7 @@ private fun LabelPill(labels: String, overdue: Boolean, source: CallSource) {
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Icon(
-            if (source == CallSource.AUTO) Icons.Filled.CallMissed else Icons.Filled.Edit,
+            if (source == CallSource.AUTO) Icons.AutoMirrored.Filled.CallMissed else Icons.Filled.Edit,
             null, tint = fg, modifier = Modifier.size(12.dp)
         )
         Spacer(Modifier.width(4.dp))
@@ -544,7 +544,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
     val dens = densOfPct(s.densityPct)
     // v1.20 items 2+3: one card can carry several records for the same contact and day.
     val records = remember(r, peers) { listOf(r) + peers }
-    val labels = remember(records) { records.map { callBaseLabel(it) }.distinct().joinToString(" · ") }
+    val callLabels = remember(records) { records.map { callBaseLabel(it) }.distinct().joinToString(" · ") }
     val overdue = !isDoneList && records.any { callOverdue(it, false, System.currentTimeMillis()) }
 
     FxCard(id = r.id, pal = pal, modifier = modifier, vPad = dens.outerV) {
@@ -555,7 +555,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                     checked = isDoneList || endsAt != null,
                     onCheckedChange = { checked ->
                         if (isDoneList) {
-                            if (!checked) CallEngine.startRevive(context, r)
+                            if (!checked) CallEngine.startRevive(r)
                         } else {
                             if (checked) CallEngine.startComplete(context, r) else CallEngine.cancelPending(r.id)
                         }
@@ -600,7 +600,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                         ) {
                             Text(
                                 listOfNotNull(
-                                    labels, r.clearedNote, r.doneAt?.takeIf { cf.dateTime }?.let { formatTime(it) }
+                                    callLabels, r.clearedNote, r.doneAt?.takeIf { cf.dateTime }?.let { formatTime(it) }
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ShopInk
@@ -621,7 +621,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            LabelPill(labels, overdue, r.source)
+                            LabelPill(callLabels, overdue, r.source)
                             Text(
                                 stampText,
                                 style = MaterialTheme.typography.bodySmall,
@@ -635,7 +635,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                LabelPill(labels, overdue, r.source)
+                                LabelPill(callLabels, overdue, r.source)
                                 Text(
                                     stampText,
                                     style = MaterialTheme.typography.bodySmall,
@@ -697,7 +697,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                             if (gesturesFor(SettingsStore.s.value, null).deleteStyle == "CONFIRM") confirmDelete = true
                             else {
                                 CallEngine.delete(context, r)
-                                Ack.show("Deleted") { CallEngine.restore(context, r) }
+                                Ack.show("Deleted") { CallEngine.restore(r) }
                             }
                         }
                     }
@@ -720,7 +720,7 @@ private fun CallCard(r: CallReminder, pal: TabPalette, isDoneList: Boolean, modi
                             if (gesturesFor(SettingsStore.s.value, null).deleteStyle == "CONFIRM") confirmDelete = true
                             else {
                                 CallEngine.delete(context, r)
-                                Ack.show("Deleted") { CallEngine.restore(context, r) }
+                                Ack.show("Deleted") { CallEngine.restore(r) }
                             }
                         }
                     }
@@ -1087,7 +1087,7 @@ private fun performCallDelete(
     if (gesturesFor(SettingsStore.s.value, null).deleteStyle == "CONFIRM") askConfirm(r)
     else {
         CallEngine.delete(context, r)
-        Ack.show("Deleted") { CallEngine.restore(context, r) }
+        Ack.show("Deleted") { CallEngine.restore(r) }
     }
 }
 

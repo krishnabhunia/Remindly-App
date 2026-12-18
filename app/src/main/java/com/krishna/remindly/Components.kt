@@ -38,7 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -792,7 +792,7 @@ fun SwipeMoveRow(
             when (shown) {
                 SwipeOutcome.DELETE -> Icon(Icons.Filled.Delete, "Delete", tint = Color.White)
                 SwipeOutcome.MOVE ->
-                    if (isDoneList) Icon(Icons.Filled.Undo, "Back to Active", tint = Color.White)
+                    if (isDoneList) Icon(Icons.AutoMirrored.Filled.Undo, "Back to Active", tint = Color.White)
                     else Icon(Icons.Filled.Check, "Complete", tint = Color.White)
                 SwipeOutcome.NONE -> {}
             }
@@ -1005,7 +1005,7 @@ private fun ItemChipList(item: Item, pal: TabPalette, isDoneList: Boolean) {
             if (style == "TEXT") MetaChip(alertTypeLabel(item.alertType), fg.copy(alpha = 0.14f), fg)
             else MetaChip("", fg.copy(alpha = 0.14f), fg) {
                 Icon(
-                    if (item.alertType == "A") Icons.Filled.Alarm else Icons.Filled.VolumeUp,
+                    if (item.alertType == "A") Icons.Filled.Alarm else Icons.AutoMirrored.Filled.VolumeUp,
                     alertTypeLabel(item.alertType), tint = fg, modifier = Modifier.size(14.dp)
                 )
             }
@@ -1168,7 +1168,7 @@ private fun ExpandedDetails(
         Row(modifier = Modifier.padding(top = 2.dp)) {
             if (isDoneList) {
                 TextButton(onClick = onUndo) {
-                    Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp), tint = pal.accent)
+                    Icon(Icons.AutoMirrored.Filled.Undo, null, modifier = Modifier.size(16.dp), tint = pal.accent)
                     Spacer(Modifier.width(4.dp))
                     Text("Undo", color = pal.accent, fontWeight = FontWeight.Bold)
                 }
@@ -1317,7 +1317,7 @@ fun DateTimeField(
         // v1.8 crash fix: brand-new picker state on EVERY open — never reuse across openings.
         key(showDate, value) {
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = value?.let { toUtcDateMillis(it) } ?: toUtcDateMillis(System.currentTimeMillis())
+            initialSelectedDateMillis = toUtcDateMillis(value ?: System.currentTimeMillis())
         )
         DatePickerDialog(
             onDismissRequest = { showDate = false },

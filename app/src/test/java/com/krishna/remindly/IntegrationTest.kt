@@ -149,10 +149,10 @@ class IntegrationTest {
         ItemStore.upsert(item.copy(deletedAt = System.currentTimeMillis()))
         assertTrue(ItemStore.items.value.first { it.id == 9L }.deletedAt != null)
         // live filter used by lists/widgets/digest excludes it
-        assertEquals(0, filterLive(ItemStore.items.value) { it.deletedAt }.count { (it as Item).id == 9L })
+        assertEquals(0, filterLive(ItemStore.items.value) { it.deletedAt }.count { it.id == 9L })
         // restore
         ItemStore.upsert(ItemStore.items.value.first { it.id == 9L }.copy(deletedAt = null))
-        assertEquals(1, filterLive(ItemStore.items.value) { it.deletedAt }.count { (it as Item).id == 9L })
+        assertEquals(1, filterLive(ItemStore.items.value) { it.deletedAt }.count { it.id == 9L })
         // purge: stamp far in the past then apply the sweep condition
         ItemStore.upsert(ItemStore.items.value.first { it.id == 9L }.copy(deletedAt = 1L))
         val cut = purgeCutoff(System.currentTimeMillis())

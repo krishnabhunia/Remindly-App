@@ -23,7 +23,7 @@ import java.io.File
  * seams; real sign-ins with two Google IDs stay a device check (DEVICE-CHECKLIST section AS).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [RequestCodeAlarmManager::class])
 class V224AccountSwitchTest {
 
     private lateinit var context: Context
@@ -32,7 +32,7 @@ class V224AccountSwitchTest {
     private var silentWorks = true
     private val uids = mapOf("first.id@gmail.com" to "uid-first", "second.id@gmail.com" to "uid-second")
 
-    private fun codes(): List<Int> = shadowOf(am).scheduledAlarms.map { shadowOf(it.operation).requestCode }
+    private fun codes(): List<Int> = am.scheduledRequestCodes()
     private fun dueCode(id: Long) = AlarmScheduler.requestCode(id, AlarmScheduler.TYPE_DUE)
     private fun task(id: Long, title: String, inMs: Long = 3_600_000L) =
         Item(id = id, tab = Tab.TASKS, title = title, dueAt = System.currentTimeMillis() + inMs)
@@ -87,6 +87,43 @@ class V224AccountSwitchTest {
     }
 
     private fun addSecond() = Accounts.onGoogleSignedIn(context, "second.id@gmail.com", token("second.id@gmail.com"))
+
+    @Test fun localSignOutWorksAfterLosingTheFirebaseSession() {
+        SyncAuth.testUid = null
+        SyncAuth.testEmail = null
+        SyncAuth.uid.value = null
+        assertEquals("uid-first", Accounts.active()?.uid)
+        assertTrue(Accounts.signOutActive(context))
+        assertNull(Accounts.active())
+        assertTrue(titles().isEmpty())
+        assertFalse(codes().contains(dueCode(41)))
+        assertTrue(Accounts.state.value.accounts.any { it.uid == "uid-first" })
+    }
+
+    @Test fun switchingAccountsClearsCalendarOwnershipAndRestoresTheOriginalSelectionOnReturn() {
+        SettingsStore.update { it.copy(calendarAccount = "first.id@gmail.com", calendarIds = setOf(114L),
+            calendarTargetId = 114L, calendarCloudIds = setOf("personal-calendar")) }
+        addSecond()
+        assertNull(SettingsStore.s.value.calendarAccount)
+        assertEquals(0L, SettingsStore.s.value.calendarTargetId)
+        assertTrue(SettingsStore.s.value.calendarIds.isEmpty())
+        assertTrue(SettingsStore.s.value.calendarCloudIds.isEmpty())
+        Accounts.switchTo(context, "uid-first")
+        assertEquals("first.id@gmail.com", SettingsStore.s.value.calendarAccount)
+        assertEquals(setOf(114L), SettingsStore.s.value.calendarIds)
+        assertEquals(setOf("personal-calendar"), SettingsStore.s.value.calendarCloudIds)
+    }
+
+    @Test fun onlyTheActiveUidCanRestoreARecentGoogleSession() {
+        Accounts.onGoogleSignedIn(context, "first.id@gmail.com", token("first.id@gmail.com"))
+        assertNotNull(GoogleSync.recentToken())
+        assertNull(GoogleSync.recentToken("second.id@gmail.com"))
+        addSecond()
+        assertNull(GoogleSync.recentToken("first.id@gmail.com"))
+        assertEquals(token("second.id@gmail.com"), GoogleSync.recentToken())
+        assertTrue(Accounts.signOutActive(context))
+        assertNull(GoogleSync.recentToken())
+    }
 
     // ---------------------------------------------------------------- upgrade: nothing moves
 
@@ -347,7 +384,7 @@ class V224AccountSwitchTest {
         val rent = ItemStore.get(41)!!.copy(done = true, doneAt = System.currentTimeMillis())
         ItemStore.upsert(rent)
         val looper = shadowOf(android.os.Looper.getMainLooper())
-        CallEngine.startRevive(context, call)                  // "Undo" on a done call reminder…
+        CallEngine.startRevive(call)                           // "Undo" on a done call reminder…
         Engine.startRevive(context, rent)                      // …and on a done task
         looper.idle()
         assertTrue("negative control: both cards are animating", Fx.reviving.value.containsAll(listOf(41L, 42L)))
@@ -367,7 +404,7 @@ class V224AccountSwitchTest {
         // Negative control: the animation itself still ends in the write.
         val call = CallReminder(id = 42, number = "+91 98300 12345", name = "Asha", source = CallSource.MANUAL, done = true, doneAt = System.currentTimeMillis())
         CallStore.upsert(call)
-        CallEngine.startRevive(context, call)
+        CallEngine.startRevive(call)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
         assertFalse(CallStore.get(42)!!.done)
     }

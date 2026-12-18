@@ -196,7 +196,11 @@ fun withoutListNames(s: AppSettings): AppSettings = s.copy(
  * of the first account's data rides the settings document into the second account.
  */
 fun withoutAccountData(s: AppSettings): AppSettings =
-    withoutListNames(s).copy(shopUntracked = emptyMap(), personalDictionary = emptyList())
+    withoutListNames(s).copy(
+        shopUntracked = emptyMap(), personalDictionary = emptyList(),
+        calendarAccount = null, calendarIds = emptySet(), calendarCloudIds = emptySet(),
+        calendarNone = false, calendarTargetId = 0L, calendarSync = false
+    )
 
 /** One record as the account holds it: the wire json and the sync schema it was written with. */
 data class RemoteDoc(val json: String?, val ver: Int)

@@ -209,7 +209,7 @@ fun ShopListsScreen(
                     )
                 }
                 if (settings.buyShowUnsorted && unsorted.isNotEmpty()) item(key = "unsorted") {
-                    UnsortedCard(unsorted.count { !it.done }, unsorted.size, pal) { onOpenList(UNSORTED_LIST_ID) }
+                    UnsortedCard(unsorted.count { !it.done }, unsorted.size) { onOpenList(UNSORTED_LIST_ID) }
                 }
             }
         }
@@ -338,7 +338,7 @@ private fun ListCard(
 }
 
 @Composable
-private fun UnsortedCard(open: Int, all: Int, pal: TabPalette, onOpen: () -> Unit) {
+private fun UnsortedCard(open: Int, all: Int, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .border(1.5.dp, InkFaint, RoundedCornerShape(14.dp))
