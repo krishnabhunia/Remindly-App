@@ -201,6 +201,7 @@ internal static class TaskWorkspaceSmoke
             await NavigationBinAbout(main, check, capture);
             await SettingsInTabs(main, check, capture);
             await SettingsSearchAndText(main, check, capture);
+            await VoiceAddAndSearch(main, check, list);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -221,6 +222,80 @@ internal static class TaskWorkspaceSmoke
             ItemsView.CommandView = ItemsView.AllView;
             main.ChooseDesign(Designs.Fluent);
         }
+    }
+
+    /// <summary>
+    /// Issue #51, part 1: voice add and voice search in design A. The build machine has no microphone, so the words a
+    /// listen would return are handed to the page directly; everything after hearing them is the real code path.
+    /// </summary>
+    private static async Task VoiceAddAndSearch(MainWindow main, Action<bool, string> check, TaskList list)
+    {
+        const string p = "V1 A: ";
+        var state = AppState.Current;
+        ItemsView.CommandView = ItemsView.AllView;
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+        var view = (ItemsView)main.Page.Content;
+        view.ShowTaskLists();
+        await Idle();
+        check(Find<Button>(view, "voice-command") is { IsVisible: true } && Find<Button>(view, "voice-add") is { IsVisible: true }
+                && Find<Button>(view, "voice-search") is { IsVisible: true },
+            p + "a Voice button in the action bar and a mic beside quick add and beside the search box");
+        var voiceBar = Require<Border>(view, "voice-bar");
+        check(!voiceBar.IsVisible, p + "the voice bar is hidden until a mic is used");
+
+        const string title = "V1 voice task";
+        var name = TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id).Name;
+        view.VoiceHeardForTest("add v1 voice task to the " + name + " list", VoiceMode.Command);
+        await Idle();
+        check(voiceBar.IsVisible && Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201c{title}\u201d to {name}."),
+            p + "the bar shows what was heard and what will be added");
+        check(!state.LiveItems(Tab.TASKS).Any(i => i.Title == title), p + "nothing is added before Add task is pressed");
+        Click(Require<Button>(view, "voice-confirm-add"));
+        await Idle();
+        var added = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == title);
+        check(added?.ListId == list.Id && !voiceBar.IsVisible, p + "Add task adds it to the list that was named and closes the bar");
+
+        view.VoiceHeardForTest("add v1 spoken pending task", VoiceMode.Command);
+        await Idle();
+        check(Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201cV1 spoken pending task\u201d to {TaskLists.PendingName}."),
+            p + "with no list named the task goes to Today's Pending");
+        Click(Require<Button>(view, "voice-cancel"));
+        await Idle();
+        check(!voiceBar.IsVisible && !state.LiveItems(Tab.TASKS).Any(i => i.Title == "V1 spoken pending task"), p + "Cancel adds nothing");
+
+        // The destination shown is the one used, even if another page is opened before Add task.
+        view.OpenTaskList(list.Id);
+        await Idle();
+        view.VoiceHeardForTest("add v1 open list task", VoiceMode.Command);
+        await Idle();
+        Click(Require<Button>(view, "task-back"));
+        await Idle();
+        Click(Require<Button>(view, "voice-confirm-add"));
+        await Idle();
+        check(state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "V1 open list task")?.ListId == list.Id,
+            p + "a task heard inside a list goes to that list even after going back before Add task");
+
+        view.VoiceHeardForTest("search for v1 voice", VoiceMode.Command);
+        await Idle();
+        check(Require<TextBox>(view, "workspace-search").Text == "v1 voice" && voiceBar.IsVisible, p + "a spoken search fills the same search box");
+        Click(Require<Button>(view, "voice-close"));
+        Require<TextBox>(view, "workspace-search").Clear();
+        await Idle();
+
+        view.VoiceHeardForTest("hello there", VoiceMode.Command);
+        await Idle();
+        check(voiceBar.IsVisible && Find<Button>(view, "voice-confirm-add") == null, p + "a sentence that isn't a command runs nothing");
+        check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<TextBox>(view, "workspace-search")) && !voiceBar.IsVisible,
+            p + "Esc closes the voice bar");
+
+        main.ChooseDesign(Designs.All.First(d => !Designs.ButtonsLeft(d.Code)).Code);
+        main.Go(main.TasksTab);
+        await Idle();
+        check(Find<Button>(main, "voice-command") == null, p + "designs B, C and D have no voice controls yet");
+        main.ChooseDesign(Designs.Fluent);
+        await Idle();
     }
 
     /// <summary>F14 icon picker and F1 single-click names on Calls, Shops and Products.</summary>

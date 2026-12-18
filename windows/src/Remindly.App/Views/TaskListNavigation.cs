@@ -202,6 +202,7 @@ public sealed partial class ItemsView
         _addButton = WorkspaceUi.Identify(Ui.Btn("Add task", QuickAdd), "quick-task-add", "Add task");
         _composer.Margin = new Thickness(0, 0, 0, 12);
 
+        BuildVoiceControls();
         if (_left) LayoutLeft(clear); else LayoutClassic(clear);
     }
 
@@ -247,7 +248,8 @@ public sealed partial class ItemsView
         bool right = WorkspaceUi.ButtonsRight;
         _messageHost.HorizontalAlignment = side;
         _scopeRow.HorizontalAlignment = side;
-        var searchRow = Ui.Row(_search, clear);
+        var searchRow = _searchMic != null ? Ui.Row(_search, _searchMic, clear) : Ui.Row(_search, clear);
+        if (_searchMic != null) _searchMic.Margin = new Thickness(0, 0, 8, 0);
         searchRow.HorizontalAlignment = side;
         _search.Width = 380;
         _search.Margin = new Thickness(0, 0, 8, 0);
@@ -277,15 +279,16 @@ public sealed partial class ItemsView
         _filterButton = WorkspaceUi.Identify(Ui.Btn("Filter ▾", () => { }, "Show only some lists or tasks"), "workspace-filter", "Filter");
         _filterButton.Click += (_, _) => OpenMenu(_filterButton, FilterMenu, "Filter");
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = side };
-        foreach (var child in new FrameworkElement[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sortButton, _filterButton, _shareButton })
-        { child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
+        foreach (var child in new FrameworkElement?[] { _overviewTaskButton, _primaryButton, _rootTabs, _statusTabs, _sortButton, _filterButton, _shareButton, _voiceButton })
+        { if (child == null) continue; child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
         Top(WorkspaceUi.Identify(bar, "workspace-actions", "Actions"));
         Top(_messageHost);
+        if (VoiceOffered) Top(_voiceBar);
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
-        foreach (var child in new FrameworkElement[] { _quick, _destination, _addButton, _addTo })
-        { child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
+        foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _addTo })
+        { if (child == null) continue; child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
         _composer.Child = add;
         Top(_composer);
         Top(_recursiveBanner);
@@ -527,6 +530,7 @@ public sealed partial class ItemsView
     public bool HandleWorkspaceShortcut(Key key, ModifierKeys modifiers, IInputElement? focused = null)
     {
         focused ??= Keyboard.FocusedElement;
+        if (HandleVoiceShortcut(key, modifiers)) return true;
         if (modifiers == ModifierKeys.Control && key == Key.F) { _search.Focus(); _search.SelectAll(); return true; }
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.C && CurrentLocation.ShowTaskControls)
         { TaskShareActions.QuickCopy(ShareSource, TaskShareScope.All); return true; }

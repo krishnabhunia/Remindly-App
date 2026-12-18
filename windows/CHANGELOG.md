@@ -4,6 +4,25 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.41.0 — Voice add and voice search (16-Dec-2026)
+
+Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only.
+Designs B, C and D, the Android app, the other voice commands, the Undo popup and auto-correct come in later parts.
+
+### Added
+- **Voice** button in the row of buttons on the Tasks page, and **Ctrl+Space**: say "Add" and a task, or "Search"
+  and a word. "Add pay rent to Home" or "Add pay rent to the Home list" adds to that list; with no list named the
+  task goes where quick add puts it: the open list, or Today's Pending. "Remind me to …" and "New task …" also add.
+- A **mic beside quick add**: say just the task ("Buy milk to Groceries"). A **mic beside the search box**: say what
+  to search for; the words go into the same search box and show the same Lists / Tasks results.
+- A **voice bar** under the buttons shows what was heard and what will happen. A task is added only when you press
+  **Add task** (or Enter); **Cancel** or Esc adds nothing. A sentence that isn't a command runs nothing and says what
+  you can say, with **Try again**.
+
+### How speech is recognised
+- On this PC and offline, with the speech recogniser Windows installs with a speech language: English (India)
+  first, then other English. If none is installed, or there is no microphone, the bar says what to change in
+  Windows Settings. Nothing that is spoken is recorded, saved, logged or sent anywhere.
 ## 2.40.2 — An installed copy downgrades by itself; "Pinned" only after a downgrade (16-Dec-2026)
 
 ### Fixed

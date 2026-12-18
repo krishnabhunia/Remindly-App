@@ -31,4 +31,5 @@ public static class Glyphs
     public const string Copy = "";
     public const string Cloud = "\uE753";
     public const string Pin = "\uE718";
+    public const string Microphone = "\uE720";
 }
