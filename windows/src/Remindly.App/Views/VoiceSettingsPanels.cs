@@ -6,10 +6,7 @@ using Remindly.Core;
 
 namespace Remindly.App.Views;
 
-/// <summary>
-/// Adds the Voice and Typing sections to the Settings page's named extension panels. SettingsView owns tab
-/// navigation and rebuilding; these panels own only their controls. Register once during application startup.
-/// </summary>
+/// <summary>Builds the Voice and Typing extension panels without replacing the existing Settings sections.</summary>
 internal static class VoiceSettingsPanels
 {
     private static bool _installed;
@@ -18,16 +15,33 @@ internal static class VoiceSettingsPanels
     {
         if (_installed) return;
         _installed = true;
-        EventManager.RegisterClassHandler(typeof(StackPanel), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, e) =>
-        {
-            if (sender is not StackPanel panel || !ReferenceEquals(sender, e.OriginalSource) || panel.Children.Count != 0) return;
-            switch (AutomationProperties.GetAutomationId(panel))
-            {
-                case "settings-panel-voice": panel.Children.Add(Voice()); break;
-                case "settings-panel-typing": panel.Children.Add(Typing()); break;
-            }
-        }));
         TypingAssist.Install();
+    }
+
+    /// <summary>
+    /// Settings.Refresh replaces its panel objects, including collapsed tabs. Populate those logical children
+    /// on the owner's layout pass rather than waiting for a collapsed panel's Loaded event. At most nine direct
+    /// panel children are examined; populated panels are untouched, preserving their edits and keyboard focus.
+    /// </summary>
+    public static void Watch(MainWindow main)
+    {
+        void Fill(object? sender, EventArgs e)
+        {
+            if (main.Page.Content is not SettingsView view) return;
+            var scroll = view.Children.OfType<ScrollViewer>().FirstOrDefault();
+            if (scroll?.Content is not StackPanel root) return;
+            foreach (var panel in root.Children.OfType<StackPanel>())
+            {
+                if (panel.Children.Count != 0) continue;
+                switch (AutomationProperties.GetAutomationId(panel))
+                {
+                    case "settings-panel-voice": panel.Children.Add(Voice()); break;
+                    case "settings-panel-typing": panel.Children.Add(Typing()); break;
+                }
+            }
+        }
+        main.LayoutUpdated += Fill;
+        main.Closed += (_, _) => main.LayoutUpdated -= Fill;
     }
 
     public static FrameworkElement Voice()

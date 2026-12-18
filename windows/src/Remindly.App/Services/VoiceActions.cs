@@ -34,8 +34,10 @@ internal static class VoiceActions
                     if (named != null) RequireList(named);
                     return Commit((items, lists, now) =>
                     {
-                        var settings = TaskLists.EnsurePending(state.Settings with { TaskLists = lists }, now);
-                        lists.Clear(); lists.AddRange(settings.TaskLists);
+                        // EnsurePending may return the same settings/list when Pending already exists.
+                        // Copy before mutating the working list, otherwise Clear would erase both references.
+                        var ensured = TaskLists.EnsurePending(state.Settings with { TaskLists = lists }, now).TaskLists.ToList();
+                        lists.Clear(); lists.AddRange(ensured);
                         var destination = named ?? TaskLists.Pending(lists)!;
                         items.Add(item with { Title = title, ListId = destination.Id, Group = destination.Name });
                     });
@@ -362,7 +364,6 @@ internal sealed class VoiceMutation
             int index = lists.FindIndex(l => l.Id == after.Id);
             if (!oldLists.TryGetValue(after.Id, out var before))
             {
-                // The standing Pending list is infrastructure, not a user-created list to remove on Undo add.
                 if (after.Id == TaskLists.PendingId || index < 0 || lists[index].DeletedAt != null) continue;
                 if (!VoiceRecordPatch<TaskList>.SameValue(lists[index], after) || items.Any(i => i.Tab == Tab.TASKS && i.DeletedAt == null && i.ListId == after.Id))
                 { conflict = true; continue; }

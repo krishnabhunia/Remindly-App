@@ -49,6 +49,7 @@ public partial class App : Application
 
         var main = new MainWindow();
         MainWindow = main;
+        VoiceSettingsPanels.Watch(main);
         _ = VoiceWorkspace.For(main);
         if (!IsSmokeTest) Cloud?.StartExistingAccount();
 
@@ -68,23 +69,16 @@ public partial class App : Application
             onActivate: () => Dispatcher.BeginInvoke(() => ShowMain()),
             onExit: () => Dispatcher.BeginInvoke(() =>
             {
-                // Setup or an update in another profile is closing every window: note that this profile was open
-                // (and whether it was hidden), so the same set comes back afterwards.
                 NoteForReopen();
                 ExitApp("asked to exit (Setup / --exit / another profile)");
             }));
 
-        // The registry Run entry is the truth for "Start with Windows" (Setup's task writes it too); it starts every
-        // profile marked for it. An existing entry is rewritten so it follows a portable exe that was moved.
         ProfileHub.SyncStartWithWindows();
         bool autostart = ProfileHub.Me.StartWithWindows;
         if (autostart != AppState.Current.Settings.StartWithWindows)
             AppState.Current.UpdateSettingsQuiet(s => s with { StartWithWindows = autostart });
 
-        // The profile list knows which Google ID each profile holds, so the same ID is refused in a second profile.
         SyncProfileAccount();
-        // The ID is given up only when the saved sign-in is really gone (sign-out). While a sign-in is under way the
-        // app is "not signed in" for a moment with the session still saved; a cancelled attempt must not free the ID.
         if (Cloud != null) Cloud.Changed += () => { if (Profiles.ShouldReleaseAccount(Cloud.Auth?.Session != null)) ProfileHub.ReleaseAccount(); };
         ProfileHub.StartWatching();
         _ = Task.Run(() => ProfileStore.PurgeRemoved(DateTime.Now));
@@ -108,7 +102,6 @@ public partial class App : Application
         catch (Exception ex) { Log.Error("This profile could not be noted for reopening after the update", ex); }
     }
 
-    /// <summary>Records the Google ID held by this profile at startup.</summary>
     private static void SyncProfileAccount()
     {
         try
@@ -137,7 +130,6 @@ public partial class App : Application
         w.Focus();
     }
 
-    /// <summary>Saves and closes everything (tray Exit, Setup's --exit, an update about to be applied).</summary>
     public void ExitApp(string why)
     {
         if (Exiting) return;
@@ -155,7 +147,6 @@ public partial class App : Application
         Shutdown(0);
     }
 
-    /// <summary>Task or Shop mode within the current design — the accent follows, like the Android app.</summary>
     public static void ApplyMode(string mode) => Theme.Apply(Theme.Design, mode);
 
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

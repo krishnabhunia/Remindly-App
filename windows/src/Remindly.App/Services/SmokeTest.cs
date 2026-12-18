@@ -65,7 +65,6 @@ public static class SmokeTest
                     Capture(main, prefix + "view-" + view.Code.ToLowerInvariant());
                 }
                 ItemsView.CommandView = ItemsView.AllView; main.Go(main.TasksTab);
-                // Quick add must use an explicit open task list, not silently create an Unsorted task.
                 var projects = TaskLists.Live(state.Settings.TaskLists).First(l => l.Name == "Projects");
                 ((ItemsView)main.Page.Content).OpenTaskList(projects.Id);
                 Shells.CommandAdd(main, "Added from the command bar");
@@ -74,9 +73,7 @@ public static class SmokeTest
         }
         main.ChooseDesign(Designs.Fluent); await Idle();
         Check(main.Design == Designs.Fluent, "back to design A");
-
         await ProfileChecks(main);
-
         main.Activate();
         var infoBefore = Application.Current.Windows.OfType<InfoWindow>().Count();
         main.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.F1)
@@ -87,7 +84,6 @@ public static class SmokeTest
         foreach (var window in opened) window.Close();
         var buildInfo = InfoWindow.BuildInfoText();
         Check(buildInfo.StartsWith("Remindly ") && buildInfo.Split('\n').Length == 2, "copy build info: " + buildInfo.Replace(Environment.NewLine, " / "));
-
         main.Go(main.TabFor(Tab.SHOP)); main.Buy.OpenList(groceries.Id); await Idle();
         Capture(main, "buy-list-groceries"); state.UpdateSettings(s => s with { ListInnerGroup = "SHOP" }); await Idle();
         Capture(main, "buy-list-by-shop"); main.Buy.OpenList(ShopLists.BuyNowListId); await Idle();
@@ -103,7 +99,6 @@ public static class SmokeTest
         Check(state.RestartList(groceries.Id) >= 1, "restart list");
         var gym = state.LiveItems(Tab.TASKS).First(i => i.RepeatMode == "DAILY");
         Check(state.Complete(gym).StartsWith("Done · returns"), "complete a recurring task");
-
         await ShowAndCapture(() => ItemEditor.New(Tab.TASKS), "editor-task-new");
         await ShowAndCapture(() => ItemEditor.Edit(state.LiveItems(Tab.SHOP).First()), "editor-buy-item");
         await ShowAndCapture(() => ItemEditor.Edit(state.LiveItems(Tab.LEARN).First()), "editor-learn-item");
@@ -115,7 +110,6 @@ public static class SmokeTest
         await ShowAndCapture(() => ProductEditor.OpenFor(state.Products.First()), "editor-product");
         var alert = new AlertWindow(new DueAlert(AlertKind.ITEM, gym.Id, state.Now, "Gym", "Tasks · leg day", "smoke", Ring: true), 0);
         alert.Show(); await Idle(); Capture(alert, "alert-card"); alert.Close();
-        // Approved design SP1: Dismiss + 32 px ✕ in both popup layouts, and the Windows start-up summary card.
         Check(HasId(alert, "alert-dismiss") && HasId(alert, "alert-close"), "popup layout B: Dismiss and the large close button");
         var layoutBefore = state.Settings.PopupLayout;
         state.UpdateSettingsQuiet(x => x with { PopupLayout = PopupLayouts.Row });
@@ -135,11 +129,9 @@ public static class SmokeTest
         summary.Close();
         Check(Reminders.Due(state.Data, state.Now, new HashSet<string>()).Count >= 1, "due alerts computed");
         Check(File.Exists(AppPaths.DataFile), "data saved");
-
-        await TaskWorkspaceSmoke.Run(main, Check, Capture);
+        await TaskWorkspaceSmoke.Run(main, (ok, message) => SettingsTabRegression.Check(main, ok, message, Check), Capture);
     }
 
-    /// <summary>Design D3 — Windows profiles: chip, title, Settings → Profiles (once), the dialogs, the cap, the reminder card.</summary>
     private static async Task ProfileChecks(MainWindow main)
     {
         var plainTitle = $"Remindly {Core.Updates.UpdateService.CurrentDisplayVersion}";
@@ -147,33 +139,27 @@ public static class SmokeTest
         Check(main.Title == plainTitle, "profiles: with one profile the window title is unchanged: " + main.Title);
         Check(!ProfileHub.ShowsIdentity, "profiles: no profile identity (stripe, tray dot, card label) with one profile");
         await ShowAndCapture(ProfileUi.OpenAdd, "profile-add");
-
         var work = ProfileHub.Add("Work", null, startWithWindows: false);
         await Idle();
         Check(work.Ok && work.Profile is { Id: "work", StartWithWindows: false }, "profiles: Work added, not starting with Windows");
         Check(main.Title == plainTitle + " — Default", "profiles: with two profiles the title names the profile: " + main.Title);
         Check(!ProfileHub.Add("work", null, false).Ok, "profiles: a second profile called Work is refused");
-
         main.OpenProfileSettings(); await Idle();
         Check(CountId(main, "settings-profiles") == 1, "profiles: Settings has exactly one Profiles section");
         Check(Named(main, "Remove Work") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: Work can be removed from another profile");
-        // D1 (2.24.0): any profile can be removed, the first one and this window's own too; any other can be made the default.
         Check(Named(main, "Remove Default") is System.Windows.Controls.Button { IsEnabled: true }, "profiles: the first profile (this window) can be removed too");
         Check(Named(main, "Make Work the default profile") is System.Windows.Controls.Button, "profiles: Work offers Make default");
         Check(Named(main, "Make Default the default profile") == null, "profiles: the default profile does not offer Make default");
         Check(Named(main, "Start Work with Windows") is System.Windows.Controls.CheckBox { IsChecked: false }, "profiles: Start with Windows is per profile and off for a new one");
         Capture(main, "settings-profiles");
-
         Check(ProfileHub.Rename("default", "Personal").Ok, "profiles: the first profile can be renamed");
         await Idle();
         Check(main.Title == plainTitle + " — Personal" && Named(main, "Profile Personal") is System.Windows.Controls.Button, "profiles: chip and title follow a rename");
         await ShowAndCapture(() => new RenameProfileWindow(ProfileHub.Me).Open(), "profile-rename");
-
         var card = new AlertWindow(new DueAlert(AlertKind.ITEM, 1, AppState.Current.Now, "Gym", "Tasks · leg day", "smoke-profile", Ring: false), 0);
         card.Show(); await Idle();
         Check(Named(card, "Profile Personal") != null, "profiles: a reminder card names its profile once a second one exists");
         Capture(card, "alert-card-profile"); card.Close();
-
         foreach (var name in new[] { "Home", "Side", "Club" }) ProfileHub.Add(name, null, false);
         await Idle();
         Check(ProfileHub.List.Count == 5 && !Profiles.CanAdd(ProfileHub.List), "profiles: five profiles is the cap");
@@ -181,7 +167,6 @@ public static class SmokeTest
         await ShowAndCapture(ProfileUi.OpenLimit, "profile-limit");
         await ShowAndCapture(() => new PromptWindow("Update Remindly", "Update with several profiles open",
             "Personal and Work will save, close, update and reopen. Profiles hidden in the tray come back hidden.", "Update now", "Later").Ask(), "profile-update-all");
-
         Check(ProfileHub.SetDefault("work").Ok && Profiles.DefaultOf(ProfileHub.List).Id == "work", "profiles: Work made the default");
         main.OpenProfileSettings(); await Idle();
         Check(Named(main, "Make Personal the default profile") is System.Windows.Controls.Button, "profiles: Personal offers Make default once Work is the default");

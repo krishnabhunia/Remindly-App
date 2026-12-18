@@ -1,35 +1,41 @@
 # Issue #51 — v2.42.0 implementation draft
 
-## Source and release contract
+## Baseline and release contract
 
-The development branch starts from the exact v2.40.2 commit `e010dfbd3ed98c86ce2480c7452fb78070af7d99`. The basic voice parser, microphone glyph, System.Speech reference and task-toolbar hooks from reviewed main `fae7e9cb33772e581e1294acb15886e7488929e7` are carried forward explicitly. Existing release-feed metadata is preserved; it is not a fabricated v2.42.0 binary. The source target is 2.42.0. PR builds use the existing automatic beta numbering; stable publication remains a main-branch operation after review and merge.
+Branch `cgpt-issue-51-v2.42.0` starts at the exact v2.40.2 commit `e010dfbd3ed98c86ce2480c7452fb78070af7d99`. The basic voice parser, microphone glyph, System.Speech reference and task-toolbar hooks from reviewed main `fae7e9cb33772e581e1294acb15886e7488929e7` were integrated explicitly. Existing release-feed metadata is preserved, not rewritten to invent a v2.42 binary. The source target is 2.42.0; the existing combined workflow assigns PR beta versions. Stable publication remains a main-branch operation after review and merge.
 
-This is a draft, not a claim that every requirement of #51 is complete. Do not close the issue or release as stable until the outstanding checks below are resolved.
+This PR is a draft and does not close all of #51. Do not release it as stable before the outstanding requirements and checks below are resolved.
 
-## Implemented in the Windows source
+## Implemented Windows source
 
-- Fluent Tasks: offline, one-shot English recognition with en-IN preferred; Voice, quick-add/search microphones and Ctrl+Space. No cloud recognition fallback, wake word, audio recorder or saved command history.
-- Strict command parsing for task add/rename/delete/done/active/move/date, list creation/rename/delete/restore/reset, search, navigation, sorting, filtering and supported settings switches/choices. Ambiguous names and stale records are rejected instead of guessed.
-- An unnamed spoken task always targets Today's Pending, even while another list is open. This intentionally supersedes the open-list default and confirmation-only flow of 2.41.
-- Heard/intended preview before execution. Each command has its own monotonic deadline; allowed Undo durations are 3, 5, 7, 10, 15, 30, 45 and 60 seconds.
-- Window-local corner popup, individual Undo/Cancel, Undo all, collapse to Undo last, four corners and gear options. The default is bottom-left inside the page, not over the navigation menu.
-- Permanent task deletion, Empty Bin, update/downgrade and sign-out are held until expiry. Closing/hiding the window, disabling voice or changing accounts cancels pending callbacks rather than executing them.
-- Task/list Undo uses field-level conditional reversal with fresh synchronization timestamps. Unrelated later edits survive. A conflicting later change to the same field is kept and reported; undo newer commands first to reverse a chain of dependent edits.
-- Update commands retain the existing exact-version picker and its confirmations. Checking for updates can undo navigation, not an already-sent network request.
-- Separate Voice/Typing settings, offline conservative spelling/simple grammar, old-to-new correction previews, Undo correction, native spelling suggestions and a protected personal dictionary.
+- Fluent Tasks: offline, one-shot English recognition with en-IN preferred, Voice and quick-add/search microphones, Ctrl+Space. No cloud recognition fallback, wake word, audio recorder or saved command history.
+- Strict task add/rename/delete/done/active/move/date commands; Normal/Recursive list creation, rename/delete/restore/reset; search, navigation, sorting, filtering and supported settings switches/choices. Ambiguous names and stale records are rejected.
+- An unnamed spoken task always targets Today's Pending, even while another list is open. This supersedes the open-list default and confirmation-only flow of 2.41.
+- Heard/intended preview before execution; independent monotonic deadlines beginning when understood; 3, 5, 7, 10, 15, 30, 45 or 60 seconds.
+- Window-local corner popup, individual Undo/Cancel, Undo all, collapse to Undo last, four corners and gear options. Default bottom-left is inside the page, not over the navigation menu.
+- Permanent task deletion, Empty Bin, update/downgrade and sign-out are held until expiry. Closing/hiding the window, disabling voice and account changes cancel pending callbacks rather than executing them.
+- Task/list Undo is field-level conditional reversal with fresh synchronization timestamps. Unrelated later edits survive; a conflicting later edit to the same field is kept and reported. Undo newer dependent commands first.
+- Update commands retain the existing exact-version picker and confirmations. Undo of an update check restores navigation, not an already-sent network request.
+- Separate searchable Voice/Typing settings tabs, conservative offline spelling/simple grammar, old-to-new previews, correction Undo, native spelling suggestions and a protected personal dictionary. Session Ignore remains in memory, not in the on-disk spelling lexicon.
 
-## Incomplete / release blockers
+## Outstanding requirements / release blockers
 
-- Personal dictionary words are currently saved only in this Windows profile. The approved phone synchronization is not implemented. Do not describe it as synced.
-- Voice controls remain Windows Fluent/Tasks-first. Android voice and designs B/C/D are not implemented; macOS remains the repository's existing placeholder.
-- Permanent list deletion by voice and complex text-entry/color/font-editor settings are not covered by the strict switch/choice command bridge.
-- Real microphone permission, missing-recognizer and en-IN accuracy checks require Windows hardware. UI layout, high-DPI, keyboard access, recognition cancellation and cloud round-trip behavior still need device verification.
-- Native Windows/.NET builds cannot run in the editing container. CI results, rather than the presence of tests, determine build readiness.
+- Personal dictionary words are saved only in this Windows profile. Approved phone synchronization is not implemented and is not described as working in the UI.
+- Windows Fluent/Tasks-first only: Android voice and designs B/C/D voice controls are not implemented. macOS remains the repository's existing placeholder.
+- Permanent list deletion by voice and complex text-entry/color/font editor settings are not covered by the switch/choice bridge.
+- Real microphone permission, missing-recognizer and en-IN accuracy checks require Windows hardware. High-DPI, keyboard access, microphone cancellation and cloud round trips require device acceptance.
+- The exact latest commit must pass the full combined CI workflow before a usable beta package is claimed. Passing core tests and compiling the executable are not sufficient by themselves.
 
-## Tests and review
+## Automated coverage and observed results
 
-Core regression tests cover timer boundaries, independent countdowns, held actions, cancellation on shutdown, at-most-once execution, reverse-order Undo all, capacity, parser families, list ambiguity, Indian date ordering, typo/dictionary rules, conditional field reversal and independent navigation snapshots. Existing basic parser tests are retained. Settings-tab tests now include Voice and Typing.
+Core regression tests cover independent timers, deadline boundaries, held-action cancellation, at-most-once execution, reverse-order Undo all, capacity, parser families, ambiguity, Indian date ordering, protected words, typo rules, conditional field reversal and navigation snapshots. The existing basic parser tests remain.
 
-The original 2.41 UI voice assertions expected manual Add confirmation and the open-list default. Those expectations are obsolete under #51. The v2.40.2 task-workspace regression suite remains intact; replacement voice UI coverage must exercise the new automatic/undoable path rather than retaining contradictory assertions.
+The new `VoiceWorkspaceSmoke` drives the actual recognized-command UI path without microphone/network access. It tests Pending routing from another list, explicit destinations, independent Undo, correction Undo followed by command Undo, done/move/rename/date operations, unrelated later edits, invalid commands, held Empty Bin cancellation, restore, search, navigation, settings changes and window-hide cancellation.
 
-Manual acceptance should include two commands with different deadlines, cancelling every held category, adding from an open non-Pending list, Undo after an unrelated cloud edit, sign-out/window-close cancellation, all popup corners in a narrow/high-DPI window, and saved-name/URL protection during typing.
+CI at commit `bf871bccddccfd23dfc668861ba56e082bb7503c` passed all 659 core tests, release-policy/ZIP checks and the portable Windows compile, but failed UI regression checks. Follow-up changes copy the list before clearing the working collection returned by EnsurePending, and populate new Settings panels during the owner layout pass rather than depending on a collapsed child's Loaded event.
+
+The complete v2.40.2 task-workspace harness is retained. Its four historical five/seven-tab assertions are adapted explicitly by `SettingsTabRegression` to recheck the actual complete seven/nine-tab labels, order, visibility, current design and SettingsTabs model. No other baseline assertion is intercepted or suppressed. The workflow, nonzero failure exit and packaging gates remain unchanged.
+
+## Manual acceptance
+
+Test two commands with different deadlines; cancel every held category; add repeatedly from a non-Pending list and verify all lists survive; Undo after an unrelated cloud edit; sign out/hide/close with pending actions; use each corner in a narrow/high-DPI window; verify saved names/URLs and session-only Ignore; complete phone dictionary sync before claiming all approved issue requirements.
