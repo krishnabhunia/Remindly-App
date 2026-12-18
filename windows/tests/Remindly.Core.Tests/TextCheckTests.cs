@@ -117,6 +117,15 @@ public class TextCheckTests
     }
 
     [Fact]
+    public void A_or_an_goes_with_the_next_word_as_it_will_be_spelled()
+    {
+        // "unifrom" becomes "uniform", which takes "a": the article that was right is left alone.
+        Assert.Equal("Buy a uniform", Check("Buy a unifrom").Apply());
+        Assert.Equal("Buy a uniform", Check("Buy an unifrom").Apply());
+        Assert.Equal("Buy an egg tray", Check("Buy a egg tray").Apply());
+    }
+
+    [Fact]
     public void An_edit_is_asked_only_about_the_words_it_changed()
     {
         var s = new AppSettings();

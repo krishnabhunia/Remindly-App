@@ -407,21 +407,26 @@ public sealed class ItemEditor : EditorWindow
             HoursSpent = double.TryParse(_hours?.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) && hours >= 0 ? hours : 0,
         };
         state.Upsert(draft);
+        // Undo correction puts back the words as typed and keeps everything else of the save, a move included.
+        Action? undoCorrection = null;
+        if (_corrected > 0 && _typed is { } typed)
+        {
+            long saved = draft.Id;
+            undoCorrection = () =>
+            {
+                if (state.Item(saved) is not { DeletedAt: null } now) return;
+                state.Upsert(now with { Title = typed.Title ?? now.Title, Notes = typed.Notes ?? now.Notes });
+                App.Current.Main.Snack("Correction undone. The task shows what you typed.");
+            };
+        }
         if (!_isNew && draft.ListId != _orig.ListId)
         {
             var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.PendingName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
-            App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
+            if (undoCorrection == null) App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
+            else App.Current.Main.Snack($"Moved to {name}. {TextCheck.CorrectedNote(_corrected)}", () => state.Upsert(_orig), null, undoCorrection, "Undo correction");
         }
-        else if (_corrected > 0 && _typed is { } typed)
-        {
-            long id = draft.Id;
-            App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), () =>
-            {
-                if (state.Item(id) is not { DeletedAt: null } saved) return;
-                state.Upsert(saved with { Title = typed.Title ?? saved.Title, Notes = typed.Notes ?? saved.Notes });
-                App.Current.Main.Snack("Correction undone. The task shows what you typed.");
-            }, "Undo correction");
-        }
+        else if (undoCorrection != null)
+            App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), undoCorrection, "Undo correction");
         else App.Current.Main.Snack(_isNew ? $"Added \"{title}\"" : "Saved");
         return true;
     }

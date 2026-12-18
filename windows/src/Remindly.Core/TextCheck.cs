@@ -136,6 +136,20 @@ public static class TextCheck
             if (!string.IsNullOrWhiteSpace(word)) own.Add(Plain(word.Trim()));
         var issues = new List<TextIssue>();
         var tokens = Tokens(text);
+
+        // The spelling a word gets from its own correction ("unifrom" → "uniform"); null when it has none.
+        string? SpellingFix(Token t)
+        {
+            string typed = t.Text, low = Plain(typed).ToLowerInvariant();
+            if (!options.Spelling || typed.Length < 2 || !typed.Any(char.IsLower)) return null;
+            if (t.Whole.Length != typed.Length && own.Contains(Plain(t.Whole))) return null;
+            string root = low.Length > 2 && low.EndsWith("'s", StringComparison.Ordinal) ? low[..^2] : low;
+            bool known = own.Contains(low) || own.Contains(root) || Words.Contains(low) || Words.Contains(root);
+            if (!own.Contains(low) && Slips.TryGetValue(low, out var slip)) return slip;
+            bool upperFirst = char.IsUpper(typed[0]), upperInside = typed.Skip(1).Any(char.IsUpper);
+            return !known && !upperInside && (!upperFirst || t.SentenceStart) && Suggest(root) is { } close ? close + typed[root.Length..] : null;
+        }
+
         for (int n = 0; n < tokens.Count; n++)
         {
             var w = tokens[n];
@@ -162,9 +176,7 @@ public static class TextCheck
             bool taught = inList && !Words.Contains(lower) && !Words.Contains(stem);
             if (options.Spelling && raw.Length >= 2)
             {
-                string? fix = null;
-                if (!own.Contains(lower) && Slips.TryGetValue(lower, out var slip)) fix = slip;
-                else if (!inList && !innerUpper && (!capital || w.SentenceStart) && Suggest(stem) is { } close) fix = close + tail;
+                string? fix = SpellingFix(w);
                 if (fix != null)
                 {
                     bool upper = capital || (w.SentenceStart && options.Grammar);
@@ -186,7 +198,8 @@ public static class TextCheck
             else if (raw[0] == 'i' && lower.StartsWith("i'", StringComparison.Ordinal)) { better = "I" + raw[1..]; reason = WhyI; }
             else if (lower is "a" or "an" && next is { } after && after.Text.Length > 1 && after.Text.Any(char.IsLower))
             {
-                string want = VowelSound(Plain(after.Text).ToLowerInvariant()) ? "an" : "a";
+                // The article goes with the word as it will be spelled: "a unifrom" stays "a" beside "uniform".
+                string want = VowelSound(Plain(SpellingFix(after) ?? after.Text).ToLowerInvariant()) ? "an" : "a";
                 if (want != lower) { better = capital ? Cap(want) : want; reason = want == "an" ? WhyVowel : WhyConsonant; }
             }
             else if (n == 0 && lower == "by" && next is { } bought && MeansBuy(bought.Text)) { better = "Buy"; reason = WhyBuy; }
