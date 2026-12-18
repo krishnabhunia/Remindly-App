@@ -238,6 +238,13 @@ internal static class TaskWorkspaceSmoke
             check(Find<Button>(main, "voice-command") is { IsVisible: true } &&
                 Find<Button>(main, "voice-add") is { IsVisible: true } &&
                 Find<Button>(main, "voice-search") is { IsVisible: true }, $"Voice controls in {design.Code}");
+            if (!Designs.TextStyles(design.Code))
+            {
+                main.Voice.Heard("Open text styles", VoiceMode.Command);
+                check(main.Voice.History.Entries.Count == 0 && main.SelectedTab == main.TasksTab,
+                    $"Hidden text styles stay unavailable in {design.Code}");
+                main.Voice.Clear();
+            }
         }
         main.ChooseDesign(Designs.Fluent);
         main.Go(main.TasksTab);
@@ -290,6 +297,13 @@ internal static class TaskWorkspaceSmoke
         Say("press export a backup");
         check(voice.History.Entries.FirstOrDefault()?.Label.Contains("export a backup") == true,
             "Export uses the enabled backup picker and can be cancelled before it opens");
+        Say("undo last");
+        var settingsSearch = Require<TextBox>(main, "settings-search");
+        settingsSearch.Text = "reminder";
+        Say("undo last");
+        check(main.SelectedTab == main.SettingsTab && settingsSearch.Text == "reminder",
+            "Undo navigation preserves a newer Settings query");
+        settingsSearch.Text = "";
         Say("undo all");
         check(main.SelectedTab == main.TasksTab, "Undo Backup returns to Tasks");
         Say("Copy full list");

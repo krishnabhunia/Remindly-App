@@ -35,11 +35,12 @@ internal sealed partial class VoiceController
             }
             Func<bool>? restore = change == null ? null : _main.VoiceTasksPage.ChangeView(change);
             var after = _main.SelectedTab;
-            var nextTab = (_main.Page.Content as SettingsView)?.CurrentTab;
+            var next = (_main.Page.Content as SettingsView)?.VoicePosition;
             return () =>
             {
-                if (before == null || after != _main.SelectedTab ||
-                    nextTab != (_main.Page.Content as SettingsView)?.CurrentTab || restore?.Invoke() == false) return false;
+                var current = (_main.Page.Content as SettingsView)?.VoicePosition;
+                if (before == null || after != _main.SelectedTab || next?.Tab != current?.Tab ||
+                    next?.Query != current?.Query || restore?.Invoke() == false) return false;
                 if (mode != _main.IsShop) _main.ToggleMode();
                 _main.Go(before);
                 if (settings is { } position && _main.Page.Content is SettingsView previous) previous.RestoreVoicePosition(position);
@@ -129,7 +130,13 @@ internal sealed partial class VoiceController
         var anchor = SettingsSearch.Catalogue.FirstOrDefault(entry =>
             VoicePreferences.Words(entry.Name) == section || VoicePreferences.Words(entry.Section) == section ||
             entry.Id == "backup" && section == "backup");
-        if (anchor != null) return PagePlan("Open Settings → " + anchor.Name, _main.SettingsTab, anchor: anchor);
+        if (anchor != null)
+        {
+            if (!Designs.TextStyles(_main.Design) && anchor.Id is "side" or "icons" or "colour" or "scale" or
+                "textstyles" or "pending" or "added" or "sortlists" or "sorttasks")
+                return VoicePlan.Error("This setting is available in Fluent.");
+            return PagePlan("Open Settings → " + anchor.Name, _main.SettingsTab, anchor: anchor);
+        }
         var lists = TaskLists.Live(Preferences.TaskLists);
         var matched = lists.Where(l => VoicePreferences.Words(l.Name) == name).ToList();
         if (matched.Count == 0)
