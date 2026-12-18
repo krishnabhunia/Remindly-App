@@ -157,6 +157,9 @@ public static class TextCheck
             // A hyphenated word saved in the personal dictionary ("dmart-style") covers each of its parts.
             if (w.Whole.Length != raw.Length && own.Contains(Plain(w.Whole))) continue;
             bool inList = own.Contains(lower) || own.Contains(stem) || Words.Contains(lower) || Words.Contains(stem);
+            // A word known only from the personal dictionary keeps the spelling it was typed with, capital included:
+            // saving "dmart" must not start a correction to "Dmart".
+            bool taught = inList && !Words.Contains(lower) && !Words.Contains(stem);
             if (options.Spelling && raw.Length >= 2)
             {
                 string? fix = null;
@@ -187,7 +190,7 @@ public static class TextCheck
                 if (want != lower) { better = capital ? Cap(want) : want; reason = want == "an" ? WhyVowel : WhyConsonant; }
             }
             else if (n == 0 && lower == "by" && next is { } bought && MeansBuy(bought.Text)) { better = "Buy"; reason = WhyBuy; }
-            if (w.SentenceStart && char.IsLower(raw[0]) && !innerUpper && (inList || raw.Length == 1))
+            if (w.SentenceStart && char.IsLower(raw[0]) && !innerUpper && ((inList && !taught) || raw.Length == 1))
             {
                 better = Cap(better ?? raw);
                 reason ??= WhyCapital;

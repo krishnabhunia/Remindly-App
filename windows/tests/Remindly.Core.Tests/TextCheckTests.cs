@@ -106,6 +106,17 @@ public class TextCheckTests
     }
 
     [Fact]
+    public void A_word_of_the_personal_dictionary_is_not_given_a_capital()
+    {
+        // Before it is saved it is only asked about; saving it must not turn that into a correction.
+        Assert.Equal(new[] { "dmart" }, Check("dmart sale").UnknownWords.Select(i => i.Word));
+        Assert.True(Check("dmart sale", "dmart").Clean);
+        Assert.True(Check("Buy milk. dmart's sale ends today", "dmart").Clean);
+        // A word of the built-in list still gets its capital, also when it was saved as well.
+        Assert.Equal("Milk and dmart", Check("milk and dmart", "dmart", "milk").Apply());
+    }
+
+    [Fact]
     public void An_edit_is_asked_only_about_the_words_it_changed()
     {
         var s = new AppSettings();
