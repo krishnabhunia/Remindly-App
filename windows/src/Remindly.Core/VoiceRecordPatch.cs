@@ -4,9 +4,9 @@ using System.Text.Json.Nodes;
 namespace Remindly.Core;
 
 /// <summary>
-/// Reverses only fields changed by one command. A later edit to another field survives. A conflicting later edit
-/// to the same field is never overwritten. Timestamps are the caller's responsibility, so an Undo is a new edit
-/// for cloud synchronization, not a resurrection of an old version. Patch contents exist only in memory.
+/// Reverses only fields changed by one command. Later edits to other fields survive and a conflicting later
+/// edit to the same field is never overwritten. The caller stamps an Undo as a fresh synchronized edit.
+/// Patch contents exist only in memory; an unchanged record is returned without cloning its collections.
 /// </summary>
 public sealed class VoiceRecordPatch<T> where T : class
 {
@@ -28,18 +28,22 @@ public sealed class VoiceRecordPatch<T> where T : class
     {
         var value = Object(current);
         conflict = false;
-        // Deletion/restoration is not reversed across an independently changed lifecycle state.
         if (!_fields.Contains("deletedAt") && !JsonNode.DeepEquals(value["deletedAt"], _after["deletedAt"]))
         {
             conflict = true;
             return current;
         }
+        bool changed = false;
         foreach (var field in _fields)
         {
-            if (JsonNode.DeepEquals(value[field], _after[field])) value[field] = _before[field]?.DeepClone();
+            if (JsonNode.DeepEquals(value[field], _after[field]))
+            {
+                value[field] = _before[field]?.DeepClone();
+                changed = true;
+            }
             else if (!JsonNode.DeepEquals(value[field], _before[field])) conflict = true;
         }
-        return value.Deserialize<T>(Json.Options) ?? current;
+        return changed ? value.Deserialize<T>(Json.Options) ?? current : current;
     }
 
     public static bool SameValue(T a, T b)

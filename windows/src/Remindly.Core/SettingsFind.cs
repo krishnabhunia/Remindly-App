@@ -3,18 +3,15 @@ using System.Text;
 namespace Remindly.Core;
 
 /// <summary>
-/// One thing a Settings search can find. <paramref name="Related"/> holds the related words: what a person may
-/// type for it without using its name ("dark" for Design, "trash" for Bin).
+/// One thing a Settings search can find. Related holds words a person may type without using its name.
 /// </summary>
 public sealed record SettingEntry(string Id, string Tab, string Section, string Name, string Description, string Related);
 
-/// <summary>A found setting, with why it was found: its own words, or a related word.</summary>
 public sealed record SettingHit(SettingEntry Entry, string Why);
 
 /// <summary>
-/// Round 3, step 6 (approved 12 Dec 2026): search in Settings (design A). The tabs are <see cref="SettingsTabs"/> of 2.39. A word finds a setting by its name, its
-/// description, its section or a related word. Words can be joined with AND, OR and NOT; a "-" before a word
-/// means NOT; words side by side mean AND. Pure rules; the Windows Settings page (design A) shows the results.
+/// Settings search finds names, descriptions, sections and related words. AND, OR, NOT and a leading minus
+/// are supported; adjacent words mean AND. The Windows Settings page shows these pure-rule results.
 /// </summary>
 public static class SettingsSearch
 {
@@ -22,7 +19,7 @@ public static class SettingsSearch
     public const string Help = "Finds a setting by its name or a related word (“theme” finds Design, “trash” finds the Bin). " +
         "Join words with AND, OR, NOT — for example: ring OR snooze · popup NOT startup.";
 
-    /// <summary>Every setting of the Windows app in design A, in the order of the tabs (2.39), then the two own pages.</summary>
+    /// <summary>Settings in tab order, including Voice and Typing, then the two separate Fluent pages.</summary>
     public static readonly SettingEntry[] Catalogue =
     {
         new("tray", SettingsTabs.General, "General", "Keep running in the notification area when the window is closed",
@@ -66,6 +63,25 @@ public static class SettingsSearch
             "Missed reminders at startup: each popup or one summary, the wait and the most at once",
             "startup boot login missed delay summary notification reminder"),
 
+        new("voice-enabled", SettingsTabs.Voice, "Voice", "Enable voice commands",
+            "One-shot offline English speech on this PC, English India preferred",
+            "microphone mic listen speech recognition offline english india commands"),
+        new("voice-seconds", SettingsTabs.Voice, "Voice", "Voice Undo time",
+            "Independent 3, 5, 7, 10, 15, 30, 45 or 60 second command countdowns",
+            "undo countdown timer seconds duration cancel held"),
+        new("voice-corner", SettingsTabs.Voice, "Voice", "Voice popup corner",
+            "Bottom left, bottom right, top left or top right inside the page",
+            "corner popup position bottom top left right collapse expand"),
+        new("typing-spelling", SettingsTabs.Typing, "Typing", "Auto-correct spelling",
+            "Conservative offline corrections in task titles and notes with Undo correction",
+            "spelling typo autocorrect correction mistake words"),
+        new("typing-grammar", SettingsTabs.Typing, "Typing", "Simple grammar corrections",
+            "Offline pronoun and contraction corrections; unknown names are not guessed",
+            "grammar apostrophe contraction sentence correction typing"),
+        new("typing-dictionary", SettingsTabs.Typing, "Personal dictionary", "Personal dictionary",
+            "Add or remove protected words saved in this Windows profile",
+            "dictionary names word saved protect add remove ignore"),
+
         new("google", SettingsTabs.Account, "Account & sync", "Google account",
             "Sign in, sign out, account setup and Sync now", "login sign in out email gmail account setup"),
         new("cloud", SettingsTabs.Account, "Account & sync", "Automatic two-way sync on this PC",
@@ -86,17 +102,12 @@ public static class SettingsSearch
             "version update upgrade downgrade release notes beta info github log"),
     };
 
-    /// <summary>The Bin and About: pages of their own in design A's menu, not tabs of Settings.</summary>
     public static bool IsOwnPage(string? tab) => tab is SettingsTabs.Bin or SettingsTabs.About;
-
     public static SettingEntry? Entry(string id) => Catalogue.FirstOrDefault(e => e.Id == id);
-
-    /// <summary>"Settings → Appearance → Look", or "Bin — its own page in the menu".</summary>
     public static string Where(SettingEntry entry) => IsOwnPage(entry.Tab)
         ? (entry.Tab == SettingsTabs.Bin ? "Bin" : "About") + " — its own page in the menu"
         : $"Settings → {SettingsTabs.Label(entry.Tab)} → {entry.Section}";
 
-    /// <summary>Lower-case words separated by single spaces, with a space at both ends, so " word" finds a word's start.</summary>
     internal static string Words(string text)
     {
         var sb = new StringBuilder(" ");
@@ -110,8 +121,6 @@ public static class SettingsSearch
     }
 
     private sealed record Term(string Word, bool Not);
-
-    /// <summary>The query as alternatives (OR); every alternative is a list of words that must (or must not) be there.</summary>
     private static List<List<Term>> Parse(string? query)
     {
         var alternatives = new List<List<Term>> { new() };
@@ -133,14 +142,10 @@ public static class SettingsSearch
         return alternatives.Where(a => a.Any(t => !t.Not)).ToList();
     }
 
-    /// <summary>True when the query has at least one word to look for.</summary>
     public static bool HasWords(string? query) => Parse(query).Count > 0;
-
     private static bool Has(string hay, string word) => hay.Contains(" " + word, StringComparison.Ordinal);
-
     public static bool Matches(string? query, SettingEntry entry) => Explain(query, entry) != null;
 
-    /// <summary>Null when the setting does not match; otherwise why it was found.</summary>
     public static string? Explain(string? query, SettingEntry entry)
     {
         string own = Words(entry.Name + " " + entry.Description + " " + entry.Section + " " + SettingsTabs.Label(entry.Tab));
@@ -154,7 +159,6 @@ public static class SettingsSearch
         return null;
     }
 
-    /// <summary>The settings a query finds, in the order of the tabs. Those found by their own words come first.</summary>
     public static List<SettingHit> Find(string? query, IEnumerable<SettingEntry>? entries = null)
     {
         var hits = new List<SettingHit>();
@@ -169,6 +173,5 @@ public static class SettingsSearch
         1 => $"1 setting for “{query.Trim()}”",
         _ => $"{count} settings for “{query.Trim()}”",
     };
-
     public const string NoResultHelp = "Try one word, or join words with OR.";
 }
