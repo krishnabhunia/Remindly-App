@@ -16,10 +16,10 @@ public sealed partial class ItemsView
         void Listen(VoiceMode mode) => App.Current.Main.Voice.Listen(mode);
         _voiceButton = WorkspaceUi.Identify(Ui.Btn("Voice", () => Listen(VoiceMode.Command),
             "Say a command (Ctrl+Space)"), "voice-command", "Voice command");
-        _quickMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Add), "Say a task to add"),
-            "voice-add", "Say a task to add");
-        _searchMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Search), "Search by voice"),
-            "voice-search", "Search by voice");
+        _quickMic = WorkspaceUi.RowIcon("voice-add", "Say a task to add", Glyphs.Microphone,
+            () => Listen(VoiceMode.Add), "indigo");
+        _searchMic = WorkspaceUi.RowIcon("voice-search", "Search by voice", Glyphs.Microphone,
+            () => Listen(VoiceMode.Search), "indigo");
     }
 
     internal void VoiceHeardForTest(string heard, VoiceMode mode) => App.Current.Main.Voice.Heard(heard, mode, QuickVoiceList);

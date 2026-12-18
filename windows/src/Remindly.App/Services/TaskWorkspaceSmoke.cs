@@ -236,8 +236,8 @@ internal static class TaskWorkspaceSmoke
             main.Go(main.TasksTab);
             await Idle();
             check(Find<Button>(main, "voice-command") is { IsVisible: true } &&
-                Find<Button>(main, "voice-add") is { IsVisible: true } &&
-                Find<Button>(main, "voice-search") is { IsVisible: true }, $"Voice controls in {design.Code}");
+                Find<Button>(main, "voice-add") is { IsVisible: true, Content: TextBlock } &&
+                Find<Button>(main, "voice-search") is { IsVisible: true, Content: TextBlock }, $"Voice controls in {design.Code}");
             if (!Designs.TextStyles(design.Code))
             {
                 main.Voice.Heard("Open text styles", VoiceMode.Command);
@@ -271,6 +271,7 @@ internal static class TaskWorkspaceSmoke
             state.LiveItems(Tab.TASKS).First(i => i.Title == "Open list sample").ListId == list.Id,
             "Bare quick dictation uses the open list");
         check(voice.History.Entries.Count == 2 && main.VoicePopup.IsVisible, "Two independent rows");
+        check(Require<Button>(main, "voice-gear").Content is TextBlock, "Popup gear uses the icon font");
         Click(Require<Button>(main, "voice-gear"));
         check(Require<ComboBox>(main, "voice-popup-time").Items.Count == 8 &&
               Require<ComboBox>(main, "voice-popup-corner").Items.Count == 4, "All timing and corner choices");

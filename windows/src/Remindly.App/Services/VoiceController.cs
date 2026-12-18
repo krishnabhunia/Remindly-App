@@ -273,8 +273,9 @@ internal sealed partial class VoiceController
         SyncLayer();
         if (live.Count == 0) { _gear = false; return; }
 
-        var gear = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Settings, () => { _gear = !_gear; DrawPopup(); },
-            "Popup settings"), "voice-gear", "Popup settings");
+        var gear = WorkspaceUi.RowIcon("voice-gear", "Popup settings", Glyphs.Settings,
+            () => { _gear = !_gear; DrawPopup(); }, round: false);
+        gear.Margin = new Thickness(4, 0, 8, 0);
         var fold = ActionButton(_compact ? "Expand" : "Collapse", "collapse", () => { _compact = !_compact; DrawPopup(); });
         var header = new WrapPanel();
         header.Children.Add(Ui.Text(_compact ? $"Voice · {live.Count}   " : "Voice actions    ", 15, FontWeights.SemiBold));
@@ -293,7 +294,9 @@ internal sealed partial class VoiceController
         int number = 0;
         foreach (var entry in live)
         {
-            var line = Ui.Columns("*,Auto,Auto", Ui.Text(entry.Label + (entry.Held ? " · Waiting" : ""), 13,
+            var title = !entry.Pending && entry.Label.StartsWith("Will add ", StringComparison.Ordinal)
+                ? "Added " + entry.Label[9..] : entry.Label;
+            var line = Ui.Columns("*,Auto,Auto", Ui.Text(title + (entry.Held ? " · Waiting" : ""), 13,
                     color: Ui.Res(entry.Held ? "AmberBrush" : "InkBrush")),
                 Counter(entry), ActionButton(entry.Pending ? "Cancel" : "Undo", "undo-" + number++, () => Undo(entry)));
             line.Margin = new Thickness(0, 5, 0, 5);
