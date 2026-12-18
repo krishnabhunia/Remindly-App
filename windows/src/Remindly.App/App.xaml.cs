@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Remindly.App.Services;
+using Remindly.App.Views;
 using Remindly.Core;
 using Remindly.Core.Updates;
 
@@ -37,6 +38,7 @@ public partial class App : Application
         Clock.TimePattern = () => AppState.Current.Phone.TimePattern(Clock.WindowsIs24Hour);
         if (!IsSmokeTest) Cloud = new CloudAccount();
         Theme.Apply(AppState.Current.Settings.Design, AppState.Current.Settings.LastMode);
+        VoiceSettingsPanels.Install();
 
         if (!IsSmokeTest)
         {
@@ -47,6 +49,7 @@ public partial class App : Application
 
         var main = new MainWindow();
         MainWindow = main;
+        _ = VoiceWorkspace.For(main);
         if (!IsSmokeTest) Cloud?.StartExistingAccount();
 
         if (IsSmokeTest)
@@ -99,10 +102,7 @@ public partial class App : Application
         catch (Exception ex) { Log.Error("This profile could not be noted for reopening after the update", ex); }
     }
 
-    /// <summary>
-    /// Start-up: a profile that is signed in is recorded as holding its Google ID (an installation from before
-    /// profiles existed is recorded here for the first time); one that is signed out holds none.
-    /// </summary>
+    /// <summary>Records the Google ID held by this profile at startup.</summary>
     private static void SyncProfileAccount()
     {
         try
@@ -137,6 +137,8 @@ public partial class App : Application
         if (Exiting) return;
         Exiting = true;
         Log.Info("Exit: " + why);
+        if (MainWindow is MainWindow main) VoiceWorkspace.For(main).Dispose();
+        TypingAssist.ClearTransient();
         try { AppState.Current?.Save(); } catch { }
         try { Reminders?.Stop(); } catch { }
         try { Updates?.Stop(); } catch { }

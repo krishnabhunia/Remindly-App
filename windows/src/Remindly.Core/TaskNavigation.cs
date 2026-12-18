@@ -20,14 +20,8 @@ public sealed record TaskPageMemory(string Search = "", bool Done = false,
 public static class ActionIconModes
 {
     public const string Always = "ALWAYS", OnHover = "ON_HOVER", Default = Always;
-
     public static string Normalize(string? code) =>
         string.Equals(code?.Trim(), OnHover, StringComparison.OrdinalIgnoreCase) ? OnHover : Always;
-
-    /// <summary>
-    /// Hidden icons retain their place and keyboard access in the view. Designs B, C and D keep their existing
-    /// visibility regardless of the preference selected for Fluent.
-    /// </summary>
     public static bool Show(string? design, string? preference, bool pointerOver, bool keyboardFocusWithin) =>
         !Designs.ButtonsLeft(design) || Normalize(preference) == Always || pointerOver || keyboardFocusWithin;
 }
@@ -42,6 +36,15 @@ public sealed class TaskNavigationState
     public TaskPageMemory Memory => _pages.GetValueOrDefault(Current) ?? new();
     public void Remember(TaskPageMemory memory) => _pages[Current] = memory;
 
+    /// <summary>An independent in-memory snapshot, including every draft and Back destination, for command Undo.</summary>
+    public TaskNavigationState Copy()
+    {
+        var copy = new TaskNavigationState { Current = Current };
+        foreach (var (location, memory) in _pages) copy._pages[location] = memory;
+        foreach (var location in _history.Reverse()) copy._history.Push(location);
+        return copy;
+    }
+
     public TaskPageMemory Go(TaskLocation target, TaskPageMemory memory)
     {
         Remember(memory);
@@ -49,11 +52,7 @@ public sealed class TaskNavigationState
         return Memory;
     }
 
-    /// <summary>
-    /// Design A (round 3, step 4): one search looks through every list, so a page opened by moving forward starts
-    /// without a search of its own - otherwise opening a found list would show search results again. Back still
-    /// returns to the page left behind, its search included.
-    /// </summary>
+    /// <summary>A page opened forward starts without a search; Back returns to the search left behind.</summary>
     public TaskPageMemory GoWithoutSearch(TaskLocation target, TaskPageMemory memory)
     {
         if (target == Current)
@@ -77,52 +76,30 @@ public sealed class TaskNavigationState
 
 public static class TaskWorkspaceRules
 {
-    public static bool CanQuickAdd(string title, TaskLocation location, long? destination,
-        IEnumerable<long> liveListIds)
+    public static bool CanQuickAdd(string title, TaskLocation location, long? destination, IEnumerable<long> liveListIds)
     {
         if (string.IsNullOrWhiteSpace(title) || location.IsOverview) return false;
         var id = location.IsInsideList ? location.ListId : destination;
         return id == 0 || (id is > 0 && liveListIds.Contains(id.Value));
     }
 
-    /// <summary>Where a quick-added task goes: the open list, the list chosen in All tasks, or Today's Pending
-    /// when no list is chosen (overview included). Null means it cannot be added.</summary>
-    public static long? QuickAddTarget(string title, TaskLocation location, long? destination,
-        IEnumerable<long> liveListIds, long pendingId)
+    public static long? QuickAddTarget(string title, TaskLocation location, long? destination, IEnumerable<long> liveListIds, long pendingId)
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
-        if (location.IsInsideList)
-            return location.ListId == 0 || liveListIds.Contains(location.ListId!.Value) ? location.ListId : null;
+        if (location.IsInsideList) return location.ListId == 0 || liveListIds.Contains(location.ListId!.Value) ? location.ListId : null;
         if (destination == null || location.IsOverview) return pendingId;
         return destination == 0 || liveListIds.Contains(destination.Value) ? destination : null;
     }
 
     public static string SearchHint(TaskLocation location, string listName) => location.IsOverview
         ? "Search lists" : location.IsInsideList ? "Search in " + listName : "Search all tasks";
-
     public static string EmptyTitle(bool searching, bool done) => searching ? "No matching tasks"
         : done ? "No completed tasks here" : "No active tasks here";
-
     public const string RowSnooze = "SNOOZE", RowDelete = "DELETE", RowMore = "MORE";
-
-    /// <summary>
-    /// The buttons beside a task's name, left to right (round 3). While the Move-to-Done countdown runs there are
-    /// none: Undo takes their place on the row. Snooze is for an active task with a date.
-    /// </summary>
     public static IReadOnlyList<string> RowActions(bool done, bool hasDue, bool countingDown) =>
-        countingDown ? Array.Empty<string>()
-        : !done && hasDue ? new[] { RowSnooze, RowDelete, RowMore }
-        : new[] { RowDelete, RowMore };
-
+        countingDown ? Array.Empty<string>() : !done && hasDue ? new[] { RowSnooze, RowDelete, RowMore } : new[] { RowDelete, RowMore };
     public const string MenuDone = "DONE", MenuActive = "ACTIVE", MenuToday = "TODAY", MenuLink = "LINK";
-
-    /// <summary>
-    /// Round 6 task icons in reading order. Done and Back to Active share the first position; Delete stays last.
-    /// A done task has no scheduling actions. While Moving to Done counts down, Undo owns the row and its menu.
-    /// </summary>
-    /// <param name="shownAsToday">2.38: inside Today's Pending every card already reads today, so there is no Move to today.</param>
-    public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false,
-        bool shownAsToday = false)
+    public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false, bool shownAsToday = false)
     {
         if (countingDown) return Array.Empty<string>();
         var actions = new List<string> { done ? MenuActive : MenuDone };
@@ -132,17 +109,9 @@ public static class TaskWorkspaceRules
         actions.Add(RowDelete);
         return actions;
     }
-
     public const string PopupSave = "SAVE", PopupCancel = "CANCEL", PopupExtra = "EXTRA";
-
-    /// <summary>
-    /// Popup buttons, left to right. Round 3: all on the left as Save · Cancel · Delete (Delete and any other extra
-    /// action last). The earlier layout keeps them on the right as extras · Cancel · Save.
-    /// </summary>
     public static IReadOnlyList<string> PopupOrder(bool buttonsLeft) => buttonsLeft
         ? new[] { PopupSave, PopupCancel, PopupExtra } : new[] { PopupExtra, PopupCancel, PopupSave };
-
-    /// <summary>A list's name opens its editor when clicked. Unsorted has no record and Today's Pending keeps its name.</summary>
     public static bool ListNameEditable(TaskList? list, IEnumerable<TaskList> lists) =>
         list is { DeletedAt: null } && !TaskLists.IsPending(list, lists);
 }

@@ -39,6 +39,11 @@
     <ProjectReference Include="..\Remindly.Core\Remindly.Core.csproj" />
   </ItemGroup>
 
+  <!-- Issue #51: voice add and voice search use the Windows speech recogniser on this PC (offline, SAPI). -->
+  <ItemGroup>
+    <PackageReference Include="System.Speech" Version="8.0.0" />
+  </ItemGroup>
+
   <!-- Program.Main is the entry point (single instance, the exit and smoke-test switches), so App.xaml must not
        generate a second Main: compile it as a plain page; Program calls InitializeComponent itself. -->
   <ItemGroup>
