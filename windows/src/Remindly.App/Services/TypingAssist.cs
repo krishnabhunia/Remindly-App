@@ -13,7 +13,7 @@ using Remindly.Core;
 
 namespace Remindly.App.Services;
 
-/// <summary>Opt-in text-field behaviour: task quick-add, editor title and editor notes only; never account/configuration fields.</summary>
+/// <summary>Opt-in assistance for quick-add, editor titles and notes; never account or configuration fields.</summary>
 internal sealed class TypingAssist
 {
     private static readonly ConditionalWeakTable<TextBox, TypingAssist> Attached = new();
@@ -71,6 +71,12 @@ internal sealed class TypingAssist
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) CorrectPrefix();
             if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) Hide();
         };
+        box.TextChanged += (_, _) =>
+        {
+            // A cleared quick-add field or independently replaced prefix is no longer the editable correction.
+            // Do not leave an Undo button that could change a different draft after a task was submitted.
+            if (!_changing && _after != null && !box.Text.StartsWith(_after, StringComparison.Ordinal)) Hide();
+        };
         box.ContextMenu = new ContextMenu();
         box.ContextMenuOpening += (_, _) => BuildContextMenu();
         box.Unloaded += (_, _) => { Hide(); if (_watching) VoiceTypingStore.Changed -= UpdateDictionary; _watching = false; };
@@ -93,16 +99,15 @@ internal sealed class TypingAssist
             SpellCheck.SetIsEnabled(_box, VoiceTypingStore.Current.AutoCorrect);
             var dictionaries = SpellCheck.GetCustomDictionaries(_box);
             dictionaries.Clear();
-            // An optional first LCID line is omitted: explicit personal words apply to any installed dictionary.
+            // Only explicitly saved personal words belong on disk. Session Ignore never enters this file.
             var path = Path.Combine(AppPaths.DataRoot, "typing-personal.lex");
             Directory.CreateDirectory(AppPaths.DataRoot);
-            var words = PersonalWords.Clean(VoiceTypingStore.Current.Dictionary.Concat(VoiceTypingStore.Ignored)).ToArray();
-            File.WriteAllLines(path, words);
+            File.WriteAllLines(path, PersonalWords.Clean(VoiceTypingStore.Current.Dictionary));
             dictionaries.Add(new Uri(path, UriKind.Absolute));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            // OS spell-check availability does not disable the deterministic offline correction rules.
+            // OS dictionary availability does not disable deterministic offline correction rules.
         }
     }
 
@@ -132,7 +137,6 @@ internal sealed class TypingAssist
     private void Undo()
     {
         if (_before == null || _after == null) return;
-        // Keep text typed after the correction. An independently edited prefix is never replaced wholesale.
         if (!_box.Text.StartsWith(_after, StringComparison.Ordinal))
         { _message.Text = "This text has changed since the correction. Use the editor's Undo instead."; _undo.IsEnabled = false; return; }
         int caret = _box.CaretIndex;
@@ -155,10 +159,13 @@ internal sealed class TypingAssist
         menu.Items.Clear();
         int position = _box.GetCharacterIndexFromPoint(Mouse.GetPosition(_box), true);
         if (position < 0) position = _box.CaretIndex;
-        var match = Words.Matches(_box.Text).Cast<Match>().FirstOrDefault(m => position >= m.Index && position <= m.Index + m.Length);
+        // Bound regex work even for a very long notes field; a personal word itself is limited to 64 characters.
+        int offset = Math.Max(0, position - 128);
+        string nearby = _box.Text.Substring(offset, Math.Min(256, _box.Text.Length - offset));
+        var match = Words.Matches(nearby).Cast<Match>().FirstOrDefault(m => position >= offset + m.Index && position <= offset + m.Index + m.Length);
         if (match != null)
         {
-            string word = match.Value; int start = match.Index;
+            string word = match.Value; int start = offset + match.Index;
             bool Same() => start + word.Length <= _box.Text.Length && _box.Text.Substring(start, word.Length) == word;
             void Add(string label, Action action)
             {
@@ -173,9 +180,15 @@ internal sealed class TypingAssist
             Add("Add “" + word + "” to dictionary", () =>
             {
                 try { if (VoiceTypingStore.AddWord(word)) UpdateDictionary(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Ui.Info("The word could not be saved. " + ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                { Ui.Info("The word could not be saved. " + ex.Message); }
             });
-            Add("Ignore “" + word + "” for this session", () => { VoiceTypingStore.Ignored.Add(word); UpdateDictionary(); });
+            Add("Ignore “" + word + "” for this session", () =>
+            {
+                if (!Same()) return;
+                VoiceTypingStore.Ignored.Add(word);
+                error?.IgnoreAll(); // WPF keeps this for the control lifetime; it does not write a dictionary file.
+            });
             menu.Items.Add(new Separator());
         }
         foreach (var (label, command) in new[] { ("Undo", ApplicationCommands.Undo), ("Cut", ApplicationCommands.Cut),

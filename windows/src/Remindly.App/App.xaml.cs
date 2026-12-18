@@ -54,7 +54,13 @@ public partial class App : Application
 
         if (IsSmokeTest)
         {
-            SmokeTest.Run(main, _opts.SmokeTest!);
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try { await VoiceWorkspaceSmoke.Run(main, _opts.SmokeTest!); }
+                catch (Exception ex) { SmokeTest.Fail(ex); }
+                // Keep every pre-existing workspace check and the same final nonzero exit on any failure.
+                SmokeTest.Run(main, _opts.SmokeTest!);
+            }));
             return;
         }
 

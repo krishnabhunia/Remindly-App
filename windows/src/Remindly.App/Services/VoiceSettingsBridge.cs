@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -9,9 +8,9 @@ using Remindly.Core;
 namespace Remindly.App.Services;
 
 /// <summary>
-/// Uses the existing checkbox/choice handlers, including their confirmations and theme/update side effects.
-/// Detached read views avoid rebuilding the visible Settings page and discarding an unfinished edit. Read-only,
-/// ambiguous and unknown settings are rejected; no setting is inferred from a partial match.
+/// Uses existing setting handlers, including confirmations and theme/update side effects. Detached read views
+/// do not rebuild the visible Settings page or discard its draft. Read-only, ambiguous and unknown choices are
+/// rejected. The original unique selector is reused at execution and Undo, not a potentially shared ancestor ID.
 /// </summary>
 internal static class VoiceSettingsBridge
 {
@@ -22,44 +21,66 @@ internal static class VoiceSettingsBridge
         ["colouredtext"] = "settings-coloured-text", ["showaddedday"] = "settings-show-added",
         ["showthedayataskwasadded"] = "settings-show-added", ["popuplayout"] = "settings-popup-layout",
         ["defaultlistsort"] = "settings-default-list-sort", ["defaulttasksort"] = "settings-default-task-sort",
-        ["autoupdate"] = "updates-auto", ["betaupdates"] = "updates-beta",
-        ["include betaupdates"] = "updates-beta", ["voice"] = "settings-voice-enabled",
-        ["voicecommands"] = "settings-voice-enabled", ["undotime"] = "settings-voice-seconds",
-        ["voiceundotime"] = "settings-voice-seconds", ["voiceundoseconds"] = "settings-voice-seconds",
-        ["popupcorner"] = "settings-voice-corner", ["voicepopupcorner"] = "settings-voice-corner",
-        ["autocorrect"] = "settings-typing-spelling", ["autocorrectspelling"] = "settings-typing-spelling",
-        ["simplegrammar"] = "settings-typing-grammar", ["grammarcorrections"] = "settings-typing-grammar",
+        ["autoupdate"] = "updates-auto", ["betaupdates"] = "updates-beta", ["includebetaupdates"] = "updates-beta",
+        ["voice"] = "settings-voice-enabled", ["voicecommands"] = "settings-voice-enabled",
+        ["undotime"] = "settings-voice-seconds", ["voiceundotime"] = "settings-voice-seconds",
+        ["voiceundoseconds"] = "settings-voice-seconds", ["popupcorner"] = "settings-voice-corner",
+        ["voicepopupcorner"] = "settings-voice-corner", ["autocorrect"] = "settings-typing-spelling",
+        ["autocorrectspelling"] = "settings-typing-spelling", ["simplegrammar"] = "settings-typing-grammar",
+        ["grammarcorrections"] = "settings-typing-grammar",
     };
-
     private sealed record Value(bool? Checked, string? Choice);
-    private sealed record Located(Control Control, string Identity);
 
     public static PreparedVoice Prepare(VoiceRequest request)
     {
+        if (VoiceRequests.Key(request.Target) is "design" or "theme") return PrepareDesign(request);
         var found = Find(request.Target);
-        var before = Read(found.Control);
-        var desired = Desired(found.Control, request.Value);
+        var before = Read(found);
+        var desired = Desired(found, request.Value);
         return new PreparedVoice
         {
             Preview = VoiceRequests.Preview(request),
             Run = () =>
             {
-                var current = Find(found.Identity);
-                if (Read(current.Control) != before) throw new InvalidOperationException("That setting changed after the command was understood. Say the command again.");
-                Write(current.Control, desired);
-                var after = Read(Find(found.Identity).Control);
+                var current = Find(request.Target);
+                if (Read(current) != before) throw new InvalidOperationException("That setting changed after the command was understood. Say the command again.");
+                Write(current, desired);
+                var after = Read(Find(request.Target));
                 if (after != desired) throw new InvalidOperationException("That setting was not changed. Complete its existing on-screen confirmation first.");
                 return () =>
                 {
-                    var latest = Find(found.Identity);
-                    if (Read(latest.Control) != after) throw new InvalidOperationException("That setting changed again. The later choice was kept.");
-                    Write(latest.Control, before);
+                    var latest = Find(request.Target);
+                    if (Read(latest) != after) throw new InvalidOperationException("That setting changed again. The later choice was kept.");
+                    Write(latest, before);
                 };
             },
         };
     }
 
-    private static Located Find(string target)
+    private static PreparedVoice PrepareDesign(VoiceRequest request)
+    {
+        string wanted = VoiceRequests.Key(request.Value);
+        var matches = Designs.All.Where(d => VoiceRequests.Key(d.Code) == wanted || VoiceRequests.Key(d.Name) == wanted ||
+            VoiceRequests.Key(d.Letter) == wanted).ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("Choose design A, B, C or D, or use its full name.");
+        string before = Theme.Design, after = matches[0].Code;
+        return new PreparedVoice
+        {
+            Preview = VoiceRequests.Preview(request),
+            Run = () =>
+            {
+                if (Theme.Design != before) throw new InvalidOperationException("The design changed after the command was understood.");
+                App.Current.Main.ChooseDesign(after);
+                return () =>
+                {
+                    if (Theme.Design != after) throw new InvalidOperationException("A later design choice was kept.");
+                    App.Current.Main.ChooseDesign(before);
+                };
+            },
+        };
+    }
+
+    private static Control Find(string target)
     {
         string key = VoiceRequests.Key(target);
         if (Aliases.TryGetValue(key, out var alias)) key = VoiceRequests.Key(alias);
@@ -71,16 +92,14 @@ internal static class VoiceSettingsBridge
         }
         root.Children.Add(VoiceSettingsPanels.Voice()); root.Children.Add(VoiceSettingsPanels.Typing());
         var found = Walk(root).OfType<Control>().Where(c => c is CheckBox or ComboBox)
-            .Select(c => (Control: c, Names: Names(c).Distinct().ToArray()))
-            .Where(x => x.Names.Any(n => VoiceRequests.Key(n) == key)).ToList();
-        if (found.Count != 1) throw new InvalidOperationException(found.Count == 0
+            .Where(c => Names(c).Any(n => VoiceRequests.Key(n) == key)).ToArray();
+        if (found.Length != 1) throw new InvalidOperationException(found.Length == 0
             ? "That setting was not found. Use its full on-screen label; text-entry fields are not voice choices."
             : "That name matches several settings. Use a more specific setting label or change it on screen.");
-        var control = found[0].Control;
-        if (!control.IsEnabled || control is ComboBox { IsReadOnly: true }) throw new InvalidOperationException("That setting is read-only here. Change the phone-owned choice on your phone.");
-        string identity = found[0].Names.FirstOrDefault(n => n.StartsWith("settings-", StringComparison.Ordinal) || n.StartsWith("updates-", StringComparison.Ordinal))
-            ?? found[0].Names.First();
-        return new Located(control, identity);
+        var control = found[0];
+        if (!control.IsEnabled || control is ComboBox { IsReadOnly: true })
+            throw new InvalidOperationException("That setting is read-only here. Change the phone-owned choice on your phone.");
+        return control;
     }
 
     private static IEnumerable<string> Names(Control control)
@@ -125,8 +144,9 @@ internal static class VoiceSettingsBridge
         }
         var combo = (ComboBox)control;
         string wanted = VoiceRequests.Key(value.Replace("seconds", "", StringComparison.OrdinalIgnoreCase).Trim());
-        var matches = combo.Items.Cast<object>().Select(item => ChoiceLabel(combo, item)).Where(label => VoiceRequests.Key(label ?? "") == wanted).Distinct().ToList();
-        if (matches.Count != 1) throw new InvalidOperationException("That is not one of the choices for this setting. Use the choice's on-screen label.");
+        var matches = combo.Items.Cast<object>().Select(item => ChoiceLabel(combo, item))
+            .Where(label => VoiceRequests.Key(label ?? "") == wanted).Distinct().ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("That is not one of the choices for this setting. Use the choice's on-screen label.");
         return new Value(null, matches[0]);
     }
 
@@ -135,7 +155,6 @@ internal static class VoiceSettingsBridge
         if (control is CheckBox check)
         {
             check.IsChecked = value.Checked;
-            // Ui.Setting intentionally invokes its action from Click, not Checked/Unchecked.
             check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, check));
         }
         else
@@ -155,6 +174,8 @@ internal static class VoiceSettingsBridge
         {
             var property = item.GetType().GetProperty(combo.DisplayMemberPath);
             if (property != null) return Label(property.GetValue(item));
+            var field = item.GetType().GetField(combo.DisplayMemberPath);
+            if (field != null) return Label(field.GetValue(item));
         }
         return Label(item);
     }
