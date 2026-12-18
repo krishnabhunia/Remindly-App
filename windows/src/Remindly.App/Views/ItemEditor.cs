@@ -76,6 +76,13 @@ public sealed class ItemEditor : EditorWindow
         if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? TaskLists.PendingName)));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
         _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
+        if (item.Tab == Tab.TASKS && TextCheckRules.Offered(Theme.Design))
+        {
+            // The check before saving: marks while typing, and a new answer is needed once the words change.
+            SpellMarks.Attach(_title); SpellMarks.Attach(_notes);
+            _title.TextChanged += (_, _) => _checkAnswered = false;
+            _notes.TextChanged += (_, _) => _checkAnswered = false;
+        }
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
         if (item.Tab == Tab.SHOP) BuildBuy(item, state);
         if (item.Tab == Tab.LEARN) BuildLearn(item);
@@ -267,8 +274,54 @@ public sealed class ItemEditor : EditorWindow
         ShowWarning(ItemRules.DupActiveMatch(state.Data.Items, _orig.Tab, title, _orig.Id) ? $"\"{title}\" is already on your {TabNames.Title(_orig.Tab)} list." : null);
     }
 
+    private bool _checkAnswered;
+    private (string Title, string Notes)? _typed;
+    private int _corrected;
+
+    /// <summary>
+    /// The check before saving (design A, Tasks, approved 19 Dec 2026): the title and the notes, when new or changed.
+    /// True when the check is now shown and Save must wait for its answer.
+    /// </summary>
+    private bool AskCheck()
+    {
+        if (_orig.Tab != Tab.TASKS) return false;
+        var s = AppState.Current.Settings;
+        string title = _title.Text.Trim(), notes = _notes.Text.Trim();
+        var fields = new List<CheckedField>();
+        var boxes = new List<TextBox>();
+        void Consider(string label, TextBox box, string now, string before)
+        {
+            if (!_isNew && now == (before ?? "").Trim()) return;   // words this edit did not touch are not asked about
+            if (TextCheckRules.ForAdd(now, s, Theme.Design, s.CheckEditor) is { } found) { fields.Add(new CheckedField(label, found)); boxes.Add(box); }
+        }
+        Consider("Title", _title, title, _orig.Title);
+        Consider("Notes", _notes, notes, _orig.Notes);
+        if (fields.Count == 0) return false;
+        void Use(IReadOnlyList<string> texts, int corrected)
+        {
+            _typed = (title, notes);
+            for (int i = 0; i < boxes.Count; i++) boxes[i].Text = texts[i];
+            _corrected = corrected;
+            _checkAnswered = true;
+        }
+        if (CheckModes.Normalize(s.AddCheck) == CheckModes.Auto)
+        {
+            Use(fields.Select(f => f.Result.Apply()).ToList(), fields.Sum(f => f.Result.Fixes.Count()));
+            return false;
+        }
+        ShowCheck(new TextCheckPanel(fields, saving: true, outcome =>
+        {
+            ShowCheck(null);
+            if (outcome.Choice == CheckChoice.KeepEditing) { boxes[0].Focus(); return; }
+            Use(outcome.Texts, outcome.Corrected);
+            SaveAndClose();
+        }));
+        return true;
+    }
+
     protected override bool Save()
     {
+        if (_title.Text.Trim().Length > 0 && !_checkAnswered && AskCheck()) return false;
         var state = AppState.Current; var title = _title.Text.Trim();
         if (title.Length == 0) { ShowWarning("Give it a title."); _title.Focus(); return false; }
         if (!_isNew)
@@ -350,6 +403,16 @@ public sealed class ItemEditor : EditorWindow
         {
             var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.PendingName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
             App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
+        }
+        else if (_corrected > 0 && _typed is { } typed)
+        {
+            long id = draft.Id;
+            App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), () =>
+            {
+                if (state.Item(id) is not { DeletedAt: null } saved) return;
+                state.Upsert(saved with { Title = typed.Title, Notes = typed.Notes });
+                App.Current.Main.Snack("Correction undone. The task shows what you typed.");
+            }, "Undo correction");
         }
         else App.Current.Main.Snack(_isNew ? $"Added \"{title}\"" : "Saved");
         return true;
