@@ -4496,3 +4496,7 @@ Design: revision 4 on the canvas https://claude.ai/artifact/6PqGAdgdKQtZB3mgzZH1
 | 4 | Android | Not part of this request: the Android app keeps its own updater, which has no list of versions |
 
 Not verified by eye: the app's smoke test does not open this window.
+
+## Q1 — Voice and typing follow-up to #51 (18 December 2026)
+
+The requested v2.43.0 PR starts at v2.40.2 and accounts for the voice add and search work already merged in #79. [Issue #80](https://github.com/krishnabhunia/Remindly-App/issues/80) tracks the remaining commands, timed Undo and cancellation, offline corrections and personal dictionary sync. [Design R51-r1](design/remindly-2.43.0-R51-r1.html) awaits review. See the [change queue](ROADMAP-GHPR.md).
