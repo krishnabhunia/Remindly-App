@@ -872,6 +872,29 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 9 | Android | Two IDs saved, Home active → ⋮ on Home → Remove from this phone → choose Work → Remove. | Signed out of Home, backup listed in Backup & Restore → set-aside data, Home gone, phone switches to Work (chooser only if Google asks). |
 | 10 | Android | Only one ID saved, active → Remove. | Phone stays on "This phone, no account"; backup kept. |
 
+## R8b. LISTS INSIDE LISTS (2.43.0) — phone and PC both on 2.43.0, same Google ID
+
+| SrNo. | Do this | Expect |
+|---|---|---|
+| 1 | PC: Tasks → green + icon on the list Home → name "Kitchen" → Create | Kitchen is under Home, one step to the right; Home has an arrow and says "1 list inside" |
+| 2 | PC: click Home's arrow twice | Kitchen hides, then shows again |
+| 3 | PC: open Home | "Lists inside Home" with Kitchen above Home's own tasks; the count line starts "1 list inside" |
+| 4 | PC: open Kitchen | The path reads Tasks › Lists › Home › Kitchen; click Home in it: Home opens |
+| 5 | PC: add two tasks in Kitchen, go back to Tasks | Home's card says "1 list inside · n tasks in all"; Home's own counts do not include Kitchen's tasks |
+| 6 | PC: blue Move icon on Kitchen | Popup "Move the list “Kitchen”": Top level first, the lists as a tree, "it is here now" on Home; Kitchen itself is greyed |
+| 7 | PC: choose another list → Move, then Undo in the message | Kitchen and its tasks are under the other list; Undo puts it back under Home |
+| 8 | PC: blue Move icon on Home | Home and Kitchen are greyed: a list cannot go inside itself or a list under it |
+| 9 | PC: New task → List box | Lists in tree order; Kitchen reads "Home › Kitchen" |
+| 10 | PC: delete Home (red icon) | The question names the lists and tasks inside; the Bin shows one row "Home" with "n lists and m tasks inside" |
+| 11 | PC: Bin → Restore on Home | Home, Kitchen and every task are back in the same places |
+| 12 | PC: Settings → Tasks & lists → Lists inside lists → At most 3 levels; try to make a fourth level | The app says it would make more than 3 levels; existing deeper lists stay |
+| 13 | Phone: Tasks | Home has an arrow; tap it: Kitchen shows under Home, indented |
+| 14 | Phone: open Home | Chips "Lists inside Home"; tap Kitchen: it opens, the line under the title says "in Home"; Back returns to Home, Back again to Tasks |
+| 15 | Phone: ⋮ on a list → New list inside this list / Move this list into another list… | A new list appears inside; Move shows the tree, with places that are not allowed greyed |
+| 16 | Phone: move Kitchen to the top level | The PC shows Kitchen at the top level within seconds, with its tasks |
+| 17 | Phone: delete a list that has a list inside | Its tasks go to Un-grouped and the list inside moves up one level (the phone has no Bin for lists) |
+| 18 | Icons | The green + and blue move icons on a list card are drawn (not empty squares) |
+
 ## R8. TODAY'S PENDING AS REFERENCES · UN-GROUPED (2.42.0) — phone and PC both on 2.42.0, same Google ID
 
 | SrNo. | Do this | Expect |

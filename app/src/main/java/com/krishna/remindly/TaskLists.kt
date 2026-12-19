@@ -21,7 +21,9 @@ data class TaskList(
     val resetMinute: Int = 0,           // minutes after midnight
     val cycleFrom: Long? = null,        // when the list became Recursive or its cycle last changed
     val lastResetAt: Long? = null,      // the cycle boundary whose reset was last applied
-    val color: String? = null           // "#RRGGBB" for the list name
+    val color: String? = null,          // "#RRGGBB" for the list name
+    // 2.43 — lists inside lists: the list this one is inside; null = the top level. Read through TaskListTree.
+    val parentId: Long? = null
 )
 
 private fun taskListKey(name: String) = name.trim().lowercase(Locale.ROOT)
@@ -53,6 +55,7 @@ fun healTaskList(list: TaskList): TaskList = list.copy(
     icon = list.icon?.trim()?.takeIf { it.isNotBlank() },
     type = if (isRecursiveList(list)) TASK_LIST_RECURSIVE else null,
     color = cleanListColor(list.color),
+    parentId = list.parentId?.takeIf { it > 0L && it != list.id },
     createdAt = list.createdAt.coerceAtLeast(0L),
     updatedAt = maxOf(list.updatedAt, list.deletedAt ?: 0L, 0L)
 )
@@ -255,7 +258,9 @@ private fun compareTaskListVersions(a: TaskList, b: TaskList): Int = compareValu
     { it.updatedAt }, { it.deletedAt != null }, { it.deletedAt ?: 0L },
     { it.name }, { it.icon ?: "" }, { it.pinned }, { it.createdAt },
     // 2.32: same extra tie-breakers, in the same order, as Windows' TaskLists.Compare.
-    { it.lastResetAt ?: 0L }, { it.type ?: "" }, { it.cycleFrom ?: 0L }, { it.color ?: "" })
+    { it.lastResetAt ?: 0L }, { it.type ?: "" }, { it.cycleFrom ?: 0L }, { it.color ?: "" },
+    // 2.43: the list it is inside, last, as on Windows.
+    { it.parentId ?: 0L })
 
 /** Legacy group screens read task names; list records remain the source of truth. */
 fun mirrorTaskListsIntoSettings(settings: AppSettings): AppSettings {

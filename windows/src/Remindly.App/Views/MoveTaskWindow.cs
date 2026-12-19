@@ -33,19 +33,24 @@ public sealed class MoveTaskWindow : EditorWindow
             ? $"A task lives in one list. It is also in {TaskLists.PendingName}: it stays there and shows its new list."
             : "A task lives in one list. Choose the list it moves to."));
         string group = Guid.NewGuid().ToString("N");
-        void Choice(long id, string label)
+        // 2.43: the lists as a tree, one step to the right for each level. A long tree scrolls inside the popup.
+        var options = new StackPanel();
+        void Choice(long id, string label, int depth = 0)
         {
             var radio = new RadioButton
             {
-                GroupName = group, IsChecked = id == here, Margin = new Thickness(0, 6, 0, 0),
+                GroupName = group, IsChecked = id == here, Margin = new Thickness(Math.Min(depth, 8) * 22, 6, 0, 0),
                 Content = id == here ? label + "  ·  it is here now" : label,
             };
             _choices.Add((id, WorkspaceUi.Identify(radio, $"move-task-to-{id}", "Move to " + label)));
-            Form.Children.Add(radio);
+            options.Children.Add(radio);
         }
         Choice(TaskLists.UngroupedId, TaskLists.UngroupedName);
-        foreach (var list in TaskLists.Live(lists).Where(l => !TaskLists.IsPending(l, lists)).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
-            Choice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name + (TaskListCycle.IsRecursive(list) ? "  ↻" : ""));
+        foreach (var (list, depth) in TaskTree.Of(lists).Flat())
+            Choice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name + (TaskListCycle.IsRecursive(list) ? "  ↻" : ""), depth);
+        var scroll = Ui.Scroll(options);
+        scroll.MaxHeight = 420;
+        Form.Children.Add(scroll);
         AddButtons("Move");
         WorkspaceUi.Identify(this, "move-task-window", "Move task");
     }
@@ -74,7 +79,7 @@ public sealed class MoveTaskWindow : EditorWindow
             moved = moved with { RepeatMode = "OFF", RepeatCount = null, RepeatDone = 0 };
         }
         state.Upsert(moved);
-        string name = list?.Name ?? TaskLists.UngroupedName;
+        string name = list == null ? TaskLists.UngroupedName : TaskTree.Of(lists).PathText(list.Id);
         App.Current.Main.Snack(moved.InPending == true ? $"Moved to {name}. It is still in {TaskLists.PendingName}." : $"Moved to {name}",
             () => state.Upsert(latest));
         return true;

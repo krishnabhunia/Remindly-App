@@ -131,13 +131,17 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         if (filtered) shown = shown.Where(i => TaskFind.TaskMatches(i, _taskPriority, _taskDue)).ToList();
         _title.Text = TaskScopeTitle(view == AllView ? TabNames.Title(_tab) : QuickViews.First(v => v.Code == view).Label);
         _title.ToolTip = _title.Text;
-        _count.Text = $"{scoped.Count(i => !i.Done)} active · {ItemRules.PendingTodayCount(scoped, _tab, now)} due today or overdue · {scoped.Count(i => i.Done)} done" +
+        // 2.43: a list that holds lists says so first, and shows them above its own tasks.
+        var listsInside = ListsInside();
+        _count.Text = (listsInside.Count > 0 ? $"{(listsInside.Count == 1 ? "1 list" : listsInside.Count + " lists")} inside · " : "") +
+            $"{scoped.Count(i => !i.Done)} active · {ItemRules.PendingTodayCount(scoped, _tab, now)} due today or overdue · {scoped.Count(i => i.Done)} done" +
             (query.Length > 0 ? $" · {shown.Count} matches" : "") + (filtered ? $" · {shown.Count} of {inView} shown by the filter" : "");
+        _listButtons.Clear();
         if (shown.Count == 0 && filtered && inView > 0)
         {
             var none = Ui.Stack(Ui.EmptyState("No task matches the filters", "Clear the filters to see every task."));
             none.Children.Add(WorkspaceUi.Action("empty-clear-filters", "Clear filters", "Clear filters", ClearFilters));
-            ReplaceBody(Ui.Scroll(none));
+            ReplaceBody(WithListsInside(Ui.Scroll(none), listsInside));
             return;
         }
         if (shown.Count == 0)
@@ -148,16 +152,54 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             if (query.Length > 0) empty.Children.Add(WorkspaceUi.Action("empty-clear-search", "Clear search", "Clear search", () => _search.Clear()));
             else if (!_doneView && scoped.Any(i => i.Done))
                 empty.Children.Add(WorkspaceUi.Action("empty-show-done", "Show completed tasks", "Show Done", () => SetDoneView(true)));
-            ReplaceBody(Ui.Scroll(empty));
+            ReplaceBody(WithListsInside(Ui.Scroll(empty), listsInside));
             return;
         }
-        ReplaceBody(_design switch
+        ReplaceBody(WithListsInside(_design switch
         {
             Designs.Board when !_doneView => BoardBody(shown, now),
             Designs.Command => TableBody(shown, now),
             Designs.Hub => TileBody(shown, now),
             _ => ListBody(shown, now),
-        });
+        }, listsInside));
+    }
+
+    /// <summary>The lists directly inside the open list (2.43), by name; none for Today's Pending, Un-grouped and All tasks.</summary>
+    private List<TaskList> ListsInside() =>
+        _tab == Tab.TASKS && CurrentLocation.IsInsideList && !HasCommandFilter && CurrentLocation.ListId is > 0 and var id
+            ? TaskTree.Of(AppState.Current.Settings.TaskLists).Children(id) : new List<TaskList>();
+
+    /// <summary>
+    /// Round 8, screen 5: "Lists inside {name}" above the tasks of an open list. Each list is a card as on the Tasks
+    /// page, with its own icons. A list with nothing inside gets its page exactly as before.
+    /// </summary>
+    private UIElement WithListsInside(UIElement body, List<TaskList> inside)
+    {
+        if (inside.Count == 0) return body;
+        var lists = TaskLists.Live(AppState.Current.Settings.TaskLists);
+        var tree = TaskTree.Of(lists);
+        var pending = TaskLists.Pending(lists);
+        var cards = new StackPanel();
+        cards.Children.Add(WorkspaceUi.Identify(Ui.Header("Lists inside " + (CurrentList?.Name ?? "this list")), "lists-inside-heading", "Lists inside"));
+        foreach (var list in inside)
+        {
+            int deeper = tree.Descendants(list.Id).Count;
+            cards.Children.Add(ListCard(list.Id, list.Name, list.Icon, list, lists, pending,
+                new CardPlace(Inside: TaskTree.InsideSummary(deeper, deeper > 0 ? TasksInAll(tree, list.Id) : 0))));
+        }
+        var tasks = WorkspaceUi.Identify(Ui.Header("Tasks in " + (CurrentList?.Name ?? "this list")), "lists-inside-tasks-heading", "Tasks");
+        tasks.Margin = new Thickness(tasks.Margin.Left, 6, tasks.Margin.Right, 6);
+        cards.Children.Add(tasks);
+        var top = Ui.Scroll(cards);
+        top.MaxHeight = 250;
+        top.Margin = new Thickness(0, 0, 0, 4);
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        // The tasks go in first, so the page's scroll position is still read from and restored to them.
+        Grid.SetRow(body, 1); grid.Children.Add(body);
+        Grid.SetRow(top, 0); grid.Children.Add(top);
+        return WorkspaceUi.Identify(grid, "lists-inside", "Lists inside and tasks");
     }
 
     /// <summary>The phone's sort for this tab (approved S7); the Day Board keeps its day columns.</summary>

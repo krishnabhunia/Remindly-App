@@ -71,20 +71,22 @@ public sealed class BinPanel : StackPanel
             foreach (var list in lists)
             {
                 var l = list;
-                int inside = TaskBin.DeletedWith(l, state.Data.Items).Count;
-                rows.Add(() => Row("list", l.Id, Glyphs.Tasks, l.Name, TaskBin.ListKind(inside), "Task list", l.DeletedAt!.Value, now,
+                // 2.43: the lists that went to the Bin inside this one, and all their tasks, are part of this row.
+                int inside = state.BinTasksInside(l).Count, listsInside = state.BinListsInside(l).Count;
+                string words = TaskBin.InsideWords(listsInside, inside);
+                rows.Add(() => Row("list", l.Id, Glyphs.Tasks, l.Name, TaskBin.ListKind(listsInside, inside), "Task list", l.DeletedAt!.Value, now,
                     () =>
                     {
                         var back = state.RestoreBin(new[] { l }, Array.Empty<Item>(), Array.Empty<CallReminder>());
                         if (back.Empty) return;
                         var name = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(x => x.Id == l.Id)?.Name ?? l.Name;
-                        Main.Snack(inside == 0 ? $"Restored \"{name}\"" : $"Restored \"{name}\" with {(inside == 1 ? "1 task" : inside + " tasks")}",
+                        Main.Snack(words.Length == 0 ? $"Restored \"{name}\"" : $"Restored \"{name}\" with {words}",
                             () => Undo(back));
                     },
                     () =>
                     {
-                        if (!Ui.Confirm(inside == 0 ? $"Delete the list \"{l.Name}\" for good? This cannot be undone."
-                                : $"Delete the list \"{l.Name}\" and its {(inside == 1 ? "1 task" : inside + " tasks")} for good? This cannot be undone.")) return;
+                        if (!Ui.Confirm(words.Length == 0 ? $"Delete the list \"{l.Name}\" for good? This cannot be undone."
+                                : $"Delete the list \"{l.Name}\" and its {words} for good? This cannot be undone.")) return;
                         state.DeleteTaskListForever(l.Id);
                     }));
             }

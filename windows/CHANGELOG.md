@@ -4,6 +4,36 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.43.0 — Lists inside lists (19-Dec-2026)
+
+Round 8, part 2 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
+The Today's Pending alarm comes in part 3.
+
+### Added
+- **A list can hold lists**, any number of levels. On the Tasks page a list with lists inside has an arrow that
+  shows or hides them, and its card says how many lists are inside and how many tasks in all.
+- **New list inside this list** (green icon) and **Move this list into another list…** (blue icon) on every list
+  card and beside the name of an open list (lines in the ⋯ menu of designs B, C and D). Move shows your lists as a
+  tree with **Top level** first; a list cannot go inside itself or a list under it. Only the list's place changes,
+  so the lists and tasks inside it move with it. The message has **Undo**.
+- **Inside a list** the path names the lists it is inside (Tasks › Lists › Home › Kitchen, each a link), and
+  **Lists inside …** shows its lists above its own tasks.
+- The list boxes for a task (New task, edit, Move, and quick add in All tasks) show the lists in tree order,
+  with the lists a list is inside ("Home › Kitchen").
+- Settings → Tasks & lists → **Lists inside lists**: Any number of levels (default) or At most 3 levels.
+
+### Changed
+- **Deleting a list** sends the lists inside it and all their tasks to the Bin with it, as one row, for 30 days.
+  **Restore** brings all of it back in the same places. A list name is still used once, at any level.
+- A Recursive list resets its own tasks only, not the tasks of the lists inside it.
+- Today's Pending and Un-grouped stay at the top level: neither can be moved or hold a list.
+
+### Good to know
+- On the phone there is no Bin for lists: deleting a list there keeps its tasks in Un-grouped (as before) and
+  moves the lists inside it up one level.
+- Both devices need 2.43.0. An older Remindly shows every list at the top level, and when it edits a list that
+  list loses its place inside another list.
+
 ## 2.42.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
 
 Round 8, part 1 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.

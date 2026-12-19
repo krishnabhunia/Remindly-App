@@ -33,7 +33,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -54,6 +57,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,6 +111,14 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
         tasksInList(taskItems, pendingId, lists, System.currentTimeMillis(), settings.pendingDoneLeaves).count { !it.done }
     }
     val ordered = sortedTaskLists(lists, settings.taskListSort) { stats[it.id]?.lastActivity ?: 0L }.filter { it.id != pendingId }
+    // 2.43 (round 8 part 2): the lists are a tree. The top level is shown; the arrow on a list shows the lists
+    // inside it. The sort orders the lists of each level. A search shows every match with the lists it is inside.
+    val tree = remember(lists) { TaskListTree.of(lists) }
+    val openBranches by TaskListBranches.open
+    val rank = remember(ordered) { ordered.withIndex().associate { it.value.id to it.index } }
+    val treeRows = remember(tree, openBranches, rank) {
+        tree.rows(openBranches) { level -> level.sortedBy { rank[it.id] ?: Int.MAX_VALUE } }
+    }
     val unsorted = remember(taskItems, lists) { tasksInList(taskItems, UNSORTED_LIST_ID, lists) }
     var newName by remember { mutableStateOf("") }
     var editorOpen by remember { mutableStateOf(false) }
@@ -114,7 +127,8 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sortOpen by remember { mutableStateOf(false) }
-    val visible = ordered.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val visible = if (query.isBlank()) treeRows
+        else ordered.filter { it.name.contains(query.trim(), ignoreCase = true) }.map { TaskListRow(it, 0, null) }
     val showUnsorted = UNGROUPED_LIST_NAME.contains(query.trim(), ignoreCase = true)
     val showPending = PENDING_LIST_NAME.contains(query.trim(), ignoreCase = true)
 
@@ -122,6 +136,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
         editorPrefill = newName.trim()
         editorOpen = true
     }
+    fun tasksInAll(id: Long): Int = (listOf(id) + tree.descendants(id).map { it.id }).sumOf { stats[it]?.let { st -> st.active + st.done } ?: 0 }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -205,10 +220,15 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
                 if (visible.isNotEmpty()) item(key = "lists-heading") {
                     Text("Lists", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
                 }
-                items(visible, key = { it.id }) { list ->
+                items(visible, key = { it.list.id }) { row ->
+                    val list = row.list
                     val st = stats[list.id] ?: taskListStats(emptyList(), list.updatedAt)
+                    val inside = tree.descendants(list.id).size
                     TaskListCard(list, st, pal, onOpen = { onOpenList(list.id) }, onMenu = { menuFor = list },
-                        modifier = Modifier.animateItemPlacement())
+                        modifier = Modifier.animateItemPlacement(),
+                        depth = row.depth, open = row.open, onToggle = { TaskListBranches.toggle(list.id) },
+                        insideLine = taskListInsideSummary(inside, if (inside > 0) tasksInAll(list.id) else 0),
+                        pathLine = if (query.isBlank()) "" else tree.insideText(list.id))
                 }
                 if (query.isNotBlank() && visible.isEmpty() && !showUnsorted && !showPending) item(key = "no-matches") {
                     Text("No matching lists", color = InkSubtle, style = MaterialTheme.typography.bodyMedium,
@@ -256,14 +276,21 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
 @Composable
 private fun TaskListCard(
     list: TaskList, stats: TaskListStats, pal: TabPalette, onOpen: () -> Unit, onMenu: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // 2.43: where the list stands in the tree, and what it holds.
+    depth: Int = 0, open: Boolean? = null, onToggle: () -> Unit = {}, insideLine: String = "", pathLine: String = ""
 ) {
     val total = stats.active + stats.done
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SurfaceCard)
+        modifier.fillMaxWidth().padding(start = (depth.coerceAtMost(6) * 16).dp)
+            .clip(RoundedCornerShape(14.dp)).background(SurfaceCard)
             .combinedClickable(onClick = onOpen, onLongClick = onMenu).padding(12.dp),
         verticalAlignment = Alignment.Top
     ) {
+        if (open != null) IconButton(onClick = onToggle, modifier = Modifier.size(42.dp)) {
+            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                if (open) "Hide the lists inside ${list.name}" else "Show the lists inside ${list.name}", tint = pal.accent)
+        }
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(pal.chipBg), contentAlignment = Alignment.Center) {
             Text(list.icon ?: "📋", style = MaterialTheme.typography.titleLarge)
         }
@@ -278,6 +305,10 @@ private fun TaskListCard(
                 }
             }
             Text("${stats.active} active · ${stats.done} done", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+            if (pathLine.isNotEmpty()) Text("in $pathLine", style = MaterialTheme.typography.bodySmall, color = InkSubtle,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (insideLine.isNotEmpty()) Text("📁 $insideLine", style = MaterialTheme.typography.bodySmall, color = pal.onChip,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (isRecursiveList(list)) Text("↻ Recursive · ${taskListCycleLabel(list)}",
                 style = MaterialTheme.typography.bodySmall, color = pal.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (total > 0) {
@@ -302,6 +333,13 @@ private fun TaskListCard(
             }
         }
     }
+}
+
+/** 2.43: the branches that are open on the Tasks page. Kept while the app runs, so Back from a list finds them as left. */
+object TaskListBranches {
+    val open = mutableStateOf(setOf<Long>())
+    fun toggle(id: Long) { open.value = if (id in open.value) open.value - id else open.value + id }
+    fun show(id: Long) { if (id > 0L) open.value = open.value + id }
 }
 
 /** 2.42: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
@@ -358,10 +396,16 @@ fun taskListNameColor(list: TaskList?): Color? =
 fun TaskListEditorSheet(
     list: TaskList?, prefillName: String, pal: TabPalette,
     createLabel: String = "Create & add tasks",
+    // 2.43: the list a new list is made inside; null = the top level. An existing list is moved with Move list.
+    parentId: Long? = null,
     onDismiss: () -> Unit, onSaved: (TaskList?) -> Unit
 ) {
     val context = LocalContext.current
     val settings by SettingsStore.s.collectAsState()
+    val insidePath = remember(settings.taskLists, list?.id, parentId) {
+        val tree = TaskListTree.of(settings.taskLists)
+        if (list == null) parentId?.let { tree.pathText(it) }.orEmpty() else tree.insideText(list.id)
+    }
     var name by remember(list?.id) { mutableStateOf(list?.name ?: prefillName) }
     var icon by remember(list?.id) { mutableStateOf(list?.icon ?: "📋") }
     var pinned by remember(list?.id) { mutableStateOf(list?.pinned ?: false) }
@@ -406,7 +450,7 @@ fun TaskListEditorSheet(
             withTaskListType(base, recursive, mode, days, everyN.toIntOrNull() ?: 1, unit, resetMinute, System.currentTimeMillis())
                 .copy(color = color)
         }
-        val saved = if (list == null) TaskListStore.create(context, trimmed, icon, pinned, shape)
+        val saved = if (list == null) TaskListStore.create(context, trimmed, icon, pinned, shape, parentId)
         else if (TaskListStore.edit(context, list, trimmed, icon, pinned, shape)) TaskListStore.get(list.id) else null
         if (saved == null) saveError = "Couldn't save this list. Check its name and try again."
         else onSaved(saved)
@@ -428,6 +472,9 @@ fun TaskListEditorSheet(
             }
         }
     ) {
+        if (insidePath.isNotEmpty()) Text(
+            if (list == null) "New list inside $insidePath" else "Inside $insidePath · use Move list to change this",
+            style = MaterialTheme.typography.bodySmall, color = InkSubtle, modifier = Modifier.padding(bottom = 6.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(60); saveError = null }, label = { Text("List name") },
             placeholder = { Text("e.g. Weekend plans") }, singleLine = true,
@@ -527,13 +574,26 @@ fun TaskListOptionsSheet(
     val allItems by ItemStore.items.collectAsState()
     var editOpen by remember(list.id) { mutableStateOf(false) }
     var deleteOpen by remember(list.id) { mutableStateOf(false) }
+    var insideOpen by remember(list.id) { mutableStateOf(false) }
+    var moveOpen by remember(list.id) { mutableStateOf(false) }
+    val settings by SettingsStore.s.collectAsState()
     val items = remember(allItems, list.id) { TaskListStore.itemsOf(list.id) }
+    val listsInside = remember(settings.taskLists, list.id) { TaskListTree.of(settings.taskLists).children(list.id).size }
     when {
         editOpen -> TaskListEditorSheet(list, "", pal, onDismiss = onDismiss) { onDismiss() }
-        deleteOpen -> TaskDeleteListSheet(list, items.size, onDismiss = onDismiss) {
+        deleteOpen -> TaskDeleteListSheet(list, items.size, onDismiss = onDismiss, listsInside = listsInside) {
             onDismiss()
             onDeleted()
         }
+        // 2.43 (round 8 part 2): a list can hold lists.
+        insideOpen -> TaskListEditorSheet(null, "", pal, createLabel = "Create list", parentId = list.id, onDismiss = onDismiss) { saved ->
+            if (saved != null) {
+                TaskListBranches.show(list.id)
+                Feedback.toast(context, "New list made inside ${list.name}")
+                onDismiss()
+            }
+        }
+        moveOpen -> TaskMoveListSheet(list, onDismiss = onDismiss)
         else -> EditorSheet(
             title = "${list.icon ?: "📋"} ${list.name}", accent = pal.accent, onDismiss = onDismiss,
             actions = { TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Close", color = pal.accent) } }
@@ -545,6 +605,11 @@ fun TaskListOptionsSheet(
                 onDismiss()
             }
             TaskListMenuAction(Icons.Filled.Edit, "Edit list — name, icon, colour, type", pal.accent) { editOpen = true }
+            TaskListMenuAction(Icons.Filled.CreateNewFolder, "New list inside this list", pal.accent) {
+                val problem = TaskListTree.of(TaskListStore.all()).newInsideProblem(list.id, settings.listLevels)
+                if (problem == null) insideOpen = true else Feedback.toast(context, problem)
+            }
+            TaskListMenuAction(Icons.Filled.DriveFileMove, "Move this list into another list…", pal.accent) { moveOpen = true }
             if (isRecursiveList(list)) TaskListMenuAction(Icons.Filled.Refresh, "Reset now — all back to Active", pal.accent) {
                 if (TaskListStore.resetNow(context, list) == 0) Feedback.toast(context, "Nothing to reset — every task is already Active")
                 onDismiss()
@@ -568,14 +633,15 @@ private fun TaskListMenuAction(icon: androidx.compose.ui.graphics.vector.ImageVe
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () -> Unit, listsInside: Int = 0, onDeleted: () -> Unit) {
     val context = LocalContext.current
     EditorSheet(
         title = "Delete list?", accent = OverdueRed, onDismiss = onDismiss,
         actions = {
             EditorActionRow(accent = OverdueRed, onCancel = onDismiss, saveLabel = "Delete list", onSave = {
                 if (TaskListStore.delete(context, list)) {
-                    Feedback.toast(context, "List deleted · Tasks kept in $UNGROUPED_LIST_NAME")
+                    Feedback.toast(context, if (listsInside > 0) "List deleted · Tasks kept in $UNGROUPED_LIST_NAME · the lists inside moved up one level"
+                        else "List deleted · Tasks kept in $UNGROUPED_LIST_NAME")
                     onDeleted()
                 }
             })
@@ -583,5 +649,71 @@ private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () ->
     ) {
         Text("Delete “${list.name}”? Its $taskCount task${if (taskCount == 1) "" else "s"} will stay in $UNGROUPED_LIST_NAME, with their reminders and completion status.",
             style = MaterialTheme.typography.bodyMedium, color = InkSubtle)
+        // 2.43: the phone has no Bin for lists, so nothing inside is deleted with it.
+        if (listsInside > 0) Text(
+            "The ${if (listsInside == 1) "list" else "$listsInside lists"} inside it move${if (listsInside == 1) "s" else ""} up one level and keep${if (listsInside == 1) "s" else ""} every list and task in ${if (listsInside == 1) "it" else "them"}.",
+            style = MaterialTheme.typography.bodyMedium, color = InkSubtle, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/**
+ * 2.43 (round 8, screen 6): Move a list into another list, or to the top level. The lists are shown as a tree; a
+ * place the list cannot go (itself, a list under it) is shown but cannot be picked, with the reason.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskMoveListSheet(list: TaskList, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val pal = palFor(Tab.TASKS)
+    val settings by SettingsStore.s.collectAsState()
+    val tree = remember(settings.taskLists) { TaskListTree.of(settings.taskLists) }
+    val here = tree.parentOf(list.id)?.id ?: 0L
+    var pick by remember(list.id) { mutableStateOf(here) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val choices = remember(tree) { listOf(Triple(0L, LIST_TOP_LEVEL_NAME, 0)) + tree.flat().map { (l, depth) -> Triple(l.id, "${l.icon ?: "📋"} ${l.name}", depth + 1) } }
+    EditorSheet(
+        title = "Move the list “${list.name}”", accent = pal.accent, onDismiss = onDismiss,
+        actions = {
+            EditorActionRow(accent = pal.accent, onCancel = onDismiss, saveLabel = "Move", onSave = {
+                val inside = tree.descendants(list.id).size + TaskListStore.itemsOf(list.id).size
+                val into = if (pick > 0L) tree.pathText(pick) else null
+                val problem = TaskListStore.moveList(context, list, pick)
+                if (problem != null) error = problem
+                else {
+                    if (pick != here) {
+                        TaskListBranches.show(pick)
+                        Feedback.toast(context, taskListMovedMessage(list.name, into, inside))
+                    }
+                    onDismiss()
+                }
+            })
+        }
+    ) {
+        Text("Choose where the list goes. The lists and tasks inside it move with it.",
+            style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+        choices.forEach { (id, label, depth) ->
+            val problem = if (id == here) null else tree.moveProblem(list.id, id, settings.listLevels)
+            val enabled = problem == null
+            Row(
+                Modifier.fillMaxWidth().padding(start = (depth.coerceAtMost(6) * 16).dp)
+                    .clickable(enabled = enabled) { pick = id; error = null },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = pick == id, onClick = { pick = id; error = null }, enabled = enabled,
+                    colors = RadioButtonDefaults.colors(selectedColor = pal.accent))
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = if (enabled) InkPrimary else InkSubtle,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val note = when {
+                        id == here -> "It is here now"
+                        problem != null && id != list.id && !tree.isUnder(id, list.id) -> "Too many levels"
+                        problem != null -> "A list cannot go inside itself or a list under it"
+                        else -> null
+                    }
+                    if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                }
+            }
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OverdueRed) }
     }
 }

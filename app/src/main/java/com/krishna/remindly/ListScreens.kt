@@ -170,7 +170,9 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
              // v2.11 (N48): the Buy page scoped to ONE list — a ShopList id, UNSORTED_LIST_ID or
              // BUY_NOW_LIST_ID (the cross-list arrival view). null = the Classic flat Buy page.
              openList: Long? = null,
-             onBackToLists: (() -> Unit)? = null) {
+             onBackToLists: (() -> Unit)? = null,
+             // 2.43 (round 8 part 2): opens a list that is inside the open task list.
+             onOpenTaskList: ((Long) -> Unit)? = null) {
     val pal = palFor(tab)
     val context = LocalContext.current
     val allItems by ItemStore.items.collectAsState()
@@ -184,6 +186,10 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     // every open list can take a new task: homeTaskList is the list it is stored in (null = Un-grouped).
     val inPendingView = inTaskList && openList == pendingTaskListIdIn(settings.taskLists)
     val homeTaskList: TaskList? = taskList?.takeIf { !inPendingView }
+    // 2.43: the lists this list is inside ("Home › Kitchen") and the lists directly inside it.
+    val taskTree = remember(settings.taskLists) { TaskListTree.of(settings.taskLists) }
+    val insidePath = homeTaskList?.let { taskTree.insideText(it.id) }.orEmpty()
+    val listsInside = homeTaskList?.let { taskTree.children(it.id) }.orEmpty()
     val canCreateHere = tab != Tab.TASKS || !taskListsFirst(settings) || inTaskList
     if (tab == Tab.TASKS) SideEffect { PendingView.open.value = inPendingView }
     // Items added OUTSIDE a real list (Classic, Unsorted is excluded on purpose, Buy Now) land in the default list.
@@ -443,7 +449,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                 } else if (inShopList) {
                     "${scopeOf(false).size} to buy · ${scopeOf(true).size} done"
                 } else {
-                    "${scopeOf(false).size} active · ${scopeOf(true).size} done"
+                    (if (insidePath.isNotEmpty()) "in $insidePath · " else "") +
+                        "${scopeOf(false).size} active · ${scopeOf(true).size} done"
                 },
                 pal = pal,
                 leading = {
@@ -621,6 +628,29 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
 
             // v1.71 (N2): live degrades surface here, not only in Error Logs.
             DegradeBanner(tab) { onOpenSettings() }
+            // 2.43 (round 8, screen 5): the lists inside the open list, above its own tasks. Tap one to open it.
+            if (listsInside.isNotEmpty() && !calendarMode) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
+                Text("Lists inside ${homeTaskList?.name.orEmpty()}", style = MaterialTheme.typography.labelLarge, color = InkSubtle)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listsInside.forEach { inner ->
+                        val active = TaskListStore.itemsOf(inner.id).count { !it.done }
+                        val deeper = taskTree.descendants(inner.id).size
+                        Row(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(pal.chipBg)
+                                .clickable(enabled = onOpenTaskList != null) { onOpenTaskList?.invoke(inner.id) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${inner.icon ?: "📁"} ${inner.name}", color = taskListNameColor(inner) ?: pal.onChip,
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (deeper > 0) "$active · $deeper inside" else "$active", color = InkSubtle,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
             if (inTaskList && !calendarMode && tabItems.isNotEmpty()) {
                 val completed = tabItems.count { it.done }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -2817,9 +2847,15 @@ private fun TaskEditorListDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = lists.firstOrNull { it.id == selectedId }
+    // 2.43: in tree order; a list inside another list shows where it is ("Home › Kitchen").
+    val tree = remember(lists) { TaskListTree.of(lists) }
+    val inTreeOrder = remember(tree, lists) {
+        val known = lists.map { it.id }.toSet()
+        tree.flat().map { it.first }.filter { it.id in known }.let { ordered -> ordered + lists.filter { l -> ordered.none { it.id == l.id } } }
+    }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(
-            value = selected?.let { "${it.icon ?: "📋"} ${it.name}" } ?: "🗂 $UNGROUPED_LIST_NAME (no list)",
+            value = selected?.let { "${it.icon ?: "📋"} ${tree.pathText(it.id).ifEmpty { it.name }}" } ?: "🗂 $UNGROUPED_LIST_NAME (no list)",
             onValueChange = {}, readOnly = true, label = { Text("List") }, isError = isError,
             supportingText = {
                 when {
@@ -2833,8 +2869,9 @@ private fun TaskEditorListDropdown(
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             // 2.42: Un-grouped is the first choice; choosing it takes the task out of its list.
             DropdownMenuItem(text = { Text("🗂 $UNGROUPED_LIST_NAME (no list)") }, onClick = { onPick(null); expanded = false })
-            lists.sortedBy { it.name.lowercase() }.forEach { list ->
-                DropdownMenuItem(text = { Text("${list.icon ?: "📋"} ${list.name}") }, onClick = { onPick(list); expanded = false })
+            inTreeOrder.forEach { list ->
+                DropdownMenuItem(text = { Text("${list.icon ?: "📋"} ${tree.pathText(list.id).ifEmpty { list.name }}") },
+                    onClick = { onPick(list); expanded = false })
             }
         }
     }

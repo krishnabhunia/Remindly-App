@@ -291,6 +291,7 @@ public static class DataStore
             DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),
             DefaultTaskSort = TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "",
             PendingDoneLeaves = TaskLists.NormalizeLeave(s.PendingDoneLeaves),
+            ListLevels = TaskTree.NormalizeLevels(s.ListLevels),
             Phone = s.Phone ?? new PhonePrefs(),
         };
         Ids.InitTag(s.DeviceTag);
