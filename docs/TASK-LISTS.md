@@ -265,3 +265,18 @@ Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage
 `Views/PendingAlarmWindow.cs`, `TaskListNavigation.cs` (strip), `SettingsView.cs` (PendingAlarmSection); Android `PendingAlarm.kt` (rules and
 `PendingAlarmEngine`), `AlarmScheduler.kt` (TYPE_PENDING_ALARM), `Receivers.kt`, `Sync.kt`, `ListScreens.kt` (strip), `SettingsScreen.kt`.
 Tests: `PendingAlarmTests.cs`, `PendingAlarmTest.kt`.
+
+## Windows task card layouts (2.46.0)
+
+Choose **Settings → Tasks & lists → Task card layout**. This preference belongs to the Windows profile.
+It works alongside the app design and colour theme. Classic preserves the existing layout on upgrade.
+
+| Layout | Lists | Tasks |
+|---|---|---|
+| A · Split view | Keep the list chooser beside the selected list. | Work through one list, with completion progress and a collapsible Done section. |
+| B · Gallery | Select a coloured tile with counts and progress. | Read larger cards with notes and reminders in a responsive grid. |
+| C · Compact | Expand a list in place. Select it again to collapse it. | Scan dense rows and use the coloured task actions. |
+| D · Board | Keep Today's Pending and Un-grouped above the project columns. | Add tasks to a particular list and open its header for the full list. |
+
+The cards use the original tasks. Completing a reference in Today's Pending also completes the task in its home list.
+A list's active count covers its direct tasks. The nested-list summary includes descendants. Switching layouts leaves the task data and reminder schedule intact.
