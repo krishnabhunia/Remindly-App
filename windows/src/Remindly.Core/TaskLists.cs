@@ -28,12 +28,17 @@ public static class TaskLists
     {
         Name = (list.Name ?? "").Trim(),
         Icon = string.IsNullOrWhiteSpace(list.Icon) ? null : list.Icon.Trim(),
-        Type = TaskListCycle.IsRecursive(list) ? TaskListCycle.Recursive : null,
+        // Today's Pending shows references (2.42): it is never Recursive, or its reset would reach tasks of other lists.
+        Type = TaskListCycle.IsRecursive(list) && !PendingRecord(list) ? TaskListCycle.Recursive : null,
         Color = TaskListCycle.CleanColor(list.Color),
         ParentId = list.ParentId is > 0 && list.ParentId != list.Id ? list.ParentId : null,
         CreatedAt = Math.Max(0, list.CreatedAt),
         UpdatedAt = Math.Max(0, Math.Max(list.UpdatedAt, list.DeletedAt ?? 0)),
     };
+
+    /// <summary>True for the Today's Pending record itself, by its seeded id or its name.</summary>
+    public static bool PendingRecord(TaskList? list) => list != null &&
+        (list.Id == PendingId || string.Equals((list.Name ?? "").Trim(), PendingName, StringComparison.OrdinalIgnoreCase));
 
     public static List<TaskList> Live(IEnumerable<TaskList>? lists) => (lists ?? Array.Empty<TaskList>())
         .Where(l => l != null && l.Id > 0 && l.DeletedAt == null && StoredName(l.Name)).ToList();
