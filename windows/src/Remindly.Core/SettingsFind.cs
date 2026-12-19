@@ -54,6 +54,8 @@ public static class SettingsSearch
             "The checkbox on a new task and beside quick add", "pending today checkbox tick reference copy default also add"),
         new("pendingdone", SettingsTabs.Tasks, "Task lists", "A task marked Done in Today's Pending",
             "Leaves the next morning, or at once", "pending today done completed leave remove next day morning"),
+        new("listlevels", SettingsTabs.Tasks, "Task lists", "Lists inside lists",
+            "Any number of levels, or at most 3", "nested nest sub sublist sub-list inside parent child tree levels folder move"),
         new("added", SettingsTabs.Tasks, "Task lists", "Show the day a task was added",
             "The added day never changes when you edit the task", "added created date timestamp card day"),
         new("sortlists", SettingsTabs.Tasks, "Sort and filter", "Default sort for lists",

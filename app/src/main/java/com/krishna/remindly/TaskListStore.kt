@@ -126,11 +126,15 @@ object TaskListStore {
 
     /** [shape] sets the 2.32 fields (type, cycle, colour) on the list before it is written. */
     fun create(
-        context: Context, name: String, icon: String?, pinned: Boolean = false, shape: (TaskList) -> TaskList = { it }
+        context: Context, name: String, icon: String?, pinned: Boolean = false, shape: (TaskList) -> TaskList = { it },
+        parentId: Long? = null
     ): TaskList? = runCatching {
         if (!validTaskListName(name) || taskListNamed(all(), name) != null) return@runCatching null
+        // 2.44: a new list may be made inside another list.
+        val inside = parentId?.takeIf { it > 0L }
+        if (inside != null && TaskListTree.of(all()).newInsideProblem(inside, SettingsStore.s.value.listLevels) != null) return@runCatching null
         val now = System.currentTimeMillis()
-        val list = shape(TaskList(Ids.next(), name.trim(), icon?.trim()?.takeIf { it.isNotBlank() }, pinned, now, now))
+        val list = shape(TaskList(Ids.next(), name.trim(), icon?.trim()?.takeIf { it.isNotBlank() }, pinned, now, now)).copy(parentId = inside)
         writeLists { it + list }
         applyDueResets(context)
         list
@@ -177,13 +181,30 @@ object TaskListStore {
         true
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "move task between lists failed") }.getOrDefault(false)
 
-    /** The list is tombstoned; its tasks keep all reminder/completion fields in Un-grouped. Today's Pending cannot be deleted. */
+    /**
+     * 2.44: the list goes into another list, or to the top level ([targetId] 0). Only its own record changes, so the
+     * lists and tasks inside it move with it. Returns the reason when it cannot go there, or null when it moved.
+     */
+    fun moveList(context: Context, list: TaskList, targetId: Long): String? = runCatching {
+        val current = get(list.id) ?: return@runCatching "This list is no longer available."
+        val tree = TaskListTree.of(all())
+        if ((tree.parentOf(current.id)?.id ?: 0L) == targetId) return@runCatching null
+        tree.moveProblem(current.id, targetId, SettingsStore.s.value.listLevels)?.let { return@runCatching it }
+        val moved = moveTaskList(current, targetId, System.currentTimeMillis())
+        writeLists { lists -> lists.map { if (it.id == moved.id) moved else it } }
+        null
+    }.onFailure { Logger.e(context, "TASK_LISTS", it, "move task list failed") }.getOrDefault("The list could not be moved.")
+
+    /**
+     * The list is tombstoned; its tasks keep all reminder/completion fields in Un-grouped. Today's Pending cannot be
+     * deleted. 2.44: the lists directly inside it move up one level and keep everything in them.
+     */
     fun delete(context: Context, list: TaskList): Boolean = runCatching {
         val current = get(list.id) ?: return@runCatching false
         if (isPendingTaskList(current, all())) return@runCatching false
         val tasks = itemsOf(current.id)
-        val now = nextStamp(current)
-        writeLists { lists -> lists.map { if (it.id == current.id) it.copy(deletedAt = now, updatedAt = now) else it } }
+        val changed = deleteTaskListKeepingInside(current, all(), System.currentTimeMillis()).associateBy { it.id }
+        writeLists { lists -> lists.map { changed[it.id] ?: it } }
         ItemStore.upsertAll(tasks.map { it.copy(listId = null, group = null) })
         true
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "delete task list failed") }.getOrDefault(false)

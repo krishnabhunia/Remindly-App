@@ -252,6 +252,8 @@ public sealed record TaskList
     public long? LastResetAt { get; init; }
     /// <summary>Colour of the list name, "#RRGGBB"; empty = the theme's ink.</summary>
     public string? Color { get; init; }
+    /// <summary>The list this one is inside (2.44, lists inside lists); empty = the top level. Read through <see cref="TaskTree"/>.</summary>
+    public long? ParentId { get; init; }
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; init; }
 }
@@ -354,6 +356,8 @@ public sealed record AppSettings
     public bool AddToPendingDefault { get; init; } = true;
     /// <summary>When a task marked Done leaves Today's Pending: <see cref="TaskLists.LeaveNextDay"/> or <see cref="TaskLists.LeaveNow"/>.</summary>
     public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
+    /// <summary>Lists inside lists (2.44): "ANY" number of levels, or at most "THREE".</summary>
+    public string ListLevels { get; init; } = TaskTree.LevelsAny;
     // Spelling and grammar check before a task is added (design A, approved 19 Dec 2026). This PC's own choices
     // and words: kept on import and never published to the phone (the Android app has no check yet).
     /// <summary>When a task is added: <see cref="CheckModes"/> Ask (a popup), Auto (correct at once) or Off.</summary>

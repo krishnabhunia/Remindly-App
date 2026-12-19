@@ -4507,7 +4507,7 @@ Krishna asked for six changes and approved the designs with every recommended op
 | 2 | Checkbox "Also add to Today's Pending" on a new task, with a setting | 1 | Built in 2.43.0 |
 | 3 | Work on a task shows the same in Today's Pending and in its own list | 1 | Built in 2.43.0 (one record) |
 | 4 | Copy a task to Today's Pending; move a task to another list | 1 | Built in 2.43.0 |
-| 5 | A list inside another list, many levels | 2 | Queued, approved |
+| 5 | A list inside another list, many levels | 2 | Built in 2.44.0 (Windows and Android) |
 | 6 | Today's Pending alarm at a regular gap (15, 30, 45 min; 1 to 20 h), hours, next-day rule | 3 | Queued, approved |
 
 Decisions taken (all A): pending tasks carry over and the alarm starts again the next day · ring for every pending task · 08:00 to 22:00 ·
@@ -4520,3 +4520,12 @@ left without a place (Remove from Today's Pending of a task stored there puts it
 
 ⚑ Behaviour changes: a task without a list is no longer stored in Today's Pending; Android no longer asks for a list before a task can be saved;
 Android's "Unsorted" for tasks is now "Un-grouped"; Today's Pending cannot be renamed or deleted on Android.
+
+Three companions for part 2 (lists inside lists, 2.44.0): (1) a move or a new list inside checks again when it is saved that both lists still
+exist and that the place is allowed, and says why when it is not; a list is never lost by a bad parent (deleted, missing or a loop): it shows
+at the top level; (2) Android failures are logged with `Logger.e("TASK_LISTS", …)`; (3) the tree, move, levels, Bin and sync rules are
+unit-tested on both platforms (`TaskTreeTests.cs`, `TaskListTreeTest.kt`), and the screens are in `docs/DEVICE-CHECKLIST.md` section R8b.
+
+⚑ Behaviour changes in part 2: on Windows, deleting a list now also sends the lists inside it (and their tasks) to the Bin. On Android,
+deleting a list moves the lists inside it up one level (the phone has no Bin for lists) — this differs from Windows and is flagged for
+Krishna's decision. Back on the phone, from a list that is inside another list, opens that list instead of the Tasks page.

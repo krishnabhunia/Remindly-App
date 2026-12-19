@@ -939,8 +939,18 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 }
                 Text("It is always marked Done in its own list at the same moment.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                // 2.44 (round 8 part 2): lists inside lists.
+                Text("Lists inside lists", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                ChoiceChips(listOf("Any number of levels", "At most 3 levels"),
+                    if (normalizeListLevels(settings.listLevels) == LIST_LEVELS_THREE) 1 else 0, TasksPal.accent) { i ->
+                    SettingsStore.update { it.copy(listLevels = if (i == 1) LIST_LEVELS_THREE else LIST_LEVELS_ANY) }
+                }
+                Text("A list can hold lists: on the Tasks page use ⋮ on a list for New list inside and Move list. " +
+                    "Lists that already go deeper stay as they are.",
+                    style = MaterialTheme.typography.bodySmall, color = InkSubtle)
                 Text(
-                    "Rename, choose an icon or pin a list. Deleting a list keeps its tasks and reminders in $UNGROUPED_LIST_NAME. " +
+                    "Rename, choose an icon or pin a list. Deleting a list keeps its tasks and reminders in $UNGROUPED_LIST_NAME, " +
+                        "and the lists inside it move up one level. " +
                         "Today's Pending is the default list: it cannot be renamed or deleted.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle
                 )

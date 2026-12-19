@@ -837,7 +837,10 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
     LaunchedEffect(openList) {
         if (shopListsMode) personalFilter = liveLists(settings.shopLists).firstOrNull { it.id == openList }?.personal == true
     }
-    androidx.activity.compose.BackHandler(enabled = listsMode && openList != null) { openListId = null }
+    // 2.44 (round 8 part 2): Back from a list that is inside another list opens that list; from a top-level list, the Tasks page.
+    val backFromList: Long? = if (tasksListsMode && openList != null && openList > 0L)
+        TaskListTree.of(settings.taskLists).parentOf(openList)?.id else null
+    androidx.activity.compose.BackHandler(enabled = listsMode && openList != null) { openListId = backFromList }
     if (listsMode && openList == null) {
         if (tasksListsMode) {
             TaskListsScreen(onOpenList = { id ->
@@ -868,7 +871,8 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
             onSwitchView = { nv -> view = nv; isDone = nv == ListView.DONE },
             buyNowShop = buyNowShop,
             openList = if (listsMode) openList else null,
-            onBackToLists = if (listsMode) ({ openListId = null }) else null
+            onBackToLists = if (listsMode) ({ openListId = backFromList }) else null,
+            onOpenTaskList = if (tasksListsMode) ({ id -> openListId = id; isDone = false; view = ListView.ACTIVE }) else null
         )
     }
 }

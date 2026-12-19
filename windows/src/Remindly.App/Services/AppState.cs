@@ -182,15 +182,24 @@ public sealed class AppState
 
     // ───────────────────────── Bin (2.37: its own page in design A; deleted task lists go here too) ─────────────────────────
 
-    /// <summary>Deleted task lists still in the Bin, newest first.</summary>
-    public List<TaskList> BinLists => TaskBin.DeletedLists(Data.Settings.TaskLists, Data.Settings.BinHiddenTaskListIds, Now);
+    /// <summary>
+    /// Deleted task lists still in the Bin, newest first: one row each. A list that went to the Bin inside another
+    /// list (2.44) is part of that list's row, like its tasks.
+    /// </summary>
+    public List<TaskList> BinLists => TaskBin.Rows(Data.Settings.TaskLists, Data.Settings.BinHiddenTaskListIds, Now);
+
+    /// <summary>The lists that went to the Bin inside this one.</summary>
+    public List<TaskList> BinListsInside(TaskList list) => TaskBin.DeletedInside(list, Data.Settings.TaskLists);
+
+    /// <summary>The tasks that went to the Bin with this list and with the lists inside it.</summary>
+    public List<Item> BinTasksInside(TaskList list) => TaskBin.DeletedWithAll(list, Data.Items, Data.Settings.TaskLists);
 
     /// <summary>Deleted records shown one by one. The tasks of a deleted list stay inside that list's row.</summary>
     public List<Item> BinItems
     {
         get
         {
-            var inside = BinLists.SelectMany(l => TaskBin.DeletedWith(l, Data.Items)).Select(i => i.Id).ToHashSet();
+            var inside = BinLists.SelectMany(BinTasksInside).Select(i => i.Id).ToHashSet();
             return Data.Items.Where(i => i.DeletedAt != null && !Data.Settings.CloudHiddenDeletedItemIds.Contains(i.Id) &&
                 !inside.Contains(i.Id)).OrderByDescending(i => i.DeletedAt).ToList();
         }
@@ -201,20 +210,25 @@ public sealed class AppState
 
     public int BinCount => BinLists.Count + BinItems.Count + BinCalls.Count;
 
-    /// <summary>The list and its tasks go to the Bin together. Null when the list is no longer there to delete.</summary>
-    public (TaskList List, List<Item> Tasks)? DeleteTaskList(long id)
+    /// <summary>
+    /// The list, the lists inside it (2.44) and all their tasks go to the Bin together. Null when the list is no
+    /// longer there to delete. <c>Inside</c> is the number of lists that went with it.
+    /// </summary>
+    public (TaskList List, List<Item> Tasks, int Inside)? DeleteTaskList(long id)
     {
-        var current = TaskLists.Live(Data.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
-        if (current == null || TaskLists.IsPending(current, Data.Settings.TaskLists)) return null;
-        var gone = TaskBin.Delete(current, TaskLists.Members(Data.Items, current.Id, Data.Settings.TaskLists), Now);
+        var lists = Data.Settings.TaskLists;
+        var current = TaskLists.Live(lists).FirstOrDefault(l => l.Id == id);
+        if (current == null || TaskLists.IsPending(current, lists)) return null;
+        var gone = TaskBin.DeleteTree(current, lists, l => TaskLists.Members(Data.Items, l.Id, lists), Now);
         var ids = gone.Tasks.Select(i => i.Id).ToHashSet();
+        var listIds = gone.Lists.Select(l => l.Id).ToHashSet();
         Data.Settings = TaskLists.Mirror(Data.Settings with
         {
-            TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { gone.List }),
-            BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Where(x => x != id).ToList(),
+            TaskLists = TaskLists.Merge(Data.Settings.TaskLists, gone.Lists),
+            BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Where(x => !listIds.Contains(x)).ToList(),
         });
-        UpsertMany(gone.Tasks);   // commits the list and the tasks together
-        return (gone.List, Data.Items.Where(i => ids.Contains(i.Id)).ToList());
+        UpsertMany(gone.Tasks);   // commits the lists and the tasks together
+        return (gone.Lists[0], Data.Items.Where(i => ids.Contains(i.Id)).ToList(), gone.Lists.Count - 1);
     }
 
     /// <summary>What one Restore brought back, as it was in the Bin, so Undo can put exactly that back.</summary>
@@ -237,11 +251,14 @@ public sealed class AppState
         var wasCalls = calls.Select(c => (Data.Calls ?? new()).FirstOrDefault(x => x.Id == c.Id)).Where(c => c is { DeletedAt: not null }).Select(c => c!).ToList();
         int rows = wasLists.Count + wasItems.Count + wasCalls.Count;
         var back = wasItems.Select(i => i with { DeletedAt = null }).ToList();
-        foreach (var list in wasLists)
+        foreach (var list in wasLists.ToList())
         {
-            var inside = TaskBin.DeletedWith(list, Data.Items);
-            var restored = TaskBin.Restore(list, Data.Items, Data.Settings.TaskLists, Now);
-            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, new[] { restored.List }) });
+            // 2.44: the lists that went to the Bin inside this one come back with it, each with its tasks.
+            var listsInside = BinListsInside(list);
+            var inside = BinTasksInside(list);
+            var restored = TaskBin.RestoreTree(list, Data.Items, Data.Settings.TaskLists, Now);
+            Data.Settings = TaskLists.Mirror(Data.Settings with { TaskLists = TaskLists.Merge(Data.Settings.TaskLists, restored.Lists) });
+            wasLists.AddRange(listsInside.Where(l => wasLists.All(x => x.Id != l.Id)));
             wasItems.AddRange(inside);
             back.AddRange(restored.Tasks);
         }
@@ -298,14 +315,15 @@ public sealed class AppState
         return skipped;
     }
 
-    /// <summary>Removes a deleted list from this PC's Bin for good, with the tasks deleted with it.</summary>
+    /// <summary>Removes a deleted list from this PC's Bin for good, with the lists and tasks deleted with it.</summary>
     public void DeleteTaskListForever(long id)
     {
         var deleted = BinLists.FirstOrDefault(l => l.Id == id);
         if (deleted == null) return;
-        var tasks = TaskBin.DeletedWith(deleted, Data.Items);
-        // The list record stays as it is: removing it would let the next sync bring the list back.
-        Data.Settings = Data.Settings with { BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Append(id).Distinct().ToList() };
+        var tasks = BinTasksInside(deleted);
+        var gone = BinListsInside(deleted).Select(l => l.Id).Prepend(id);
+        // The list records stay as they are: removing one would let the next sync bring the list back.
+        Data.Settings = Data.Settings with { BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Concat(gone).Distinct().ToList() };
         foreach (var task in tasks) ForgetItem(task);
         Commit();
     }
@@ -324,7 +342,10 @@ public sealed class AppState
     {
         // A deleted list keeps its record (the deletion has to keep syncing); it only leaves this PC's Bin.
         Data.Settings = Data.Settings with
-        { BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds.Concat(BinLists.Select(l => l.Id)).Distinct().ToList() };
+        {
+            BinHiddenTaskListIds = Data.Settings.BinHiddenTaskListIds
+                .Concat(BinLists.SelectMany(l => BinListsInside(l).Prepend(l)).Select(l => l.Id)).Distinct().ToList(),
+        };
         if (!Data.Settings.CloudSyncSetupComplete)
         {
             Data.Items.RemoveAll(x => x.DeletedAt != null);

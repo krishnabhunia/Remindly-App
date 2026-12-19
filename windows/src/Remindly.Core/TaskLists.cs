@@ -31,6 +31,7 @@ public static class TaskLists
         // Today's Pending shows references (2.43): it is never Recursive, or its reset would reach tasks of other lists.
         Type = TaskListCycle.IsRecursive(list) && !PendingRecord(list) ? TaskListCycle.Recursive : null,
         Color = TaskListCycle.CleanColor(list.Color),
+        ParentId = list.ParentId is > 0 && list.ParentId != list.Id ? list.ParentId : null,
         CreatedAt = Math.Max(0, list.CreatedAt),
         UpdatedAt = Math.Max(0, Math.Max(list.UpdatedAt, list.DeletedAt ?? 0)),
     };
@@ -190,7 +191,10 @@ public static class TaskLists
         c = StringComparer.Ordinal.Compare(a.Type ?? "", b.Type ?? "");
         if (c != 0) return c;
         c = (a.CycleFrom ?? 0).CompareTo(b.CycleFrom ?? 0);
-        return c != 0 ? c : StringComparer.Ordinal.Compare(a.Color ?? "", b.Color ?? "");
+        if (c != 0) return c;
+        c = StringComparer.Ordinal.Compare(a.Color ?? "", b.Color ?? "");
+        // 2.44: the list it is inside settles an otherwise equal pair the same way on every device.
+        return c != 0 ? c : (a.ParentId ?? 0).CompareTo(b.ParentId ?? 0);
     }
 
     public static List<TaskList> Merge(IEnumerable<TaskList>? local, IEnumerable<TaskList>? incoming)

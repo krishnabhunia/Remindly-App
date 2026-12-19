@@ -214,3 +214,30 @@ Code: `TaskLists.cs` (InPending, ShownInPending, CarriedOver, AddToPending, Remo
 `TaskNavigation.cs` (QuickAddTarget, QuickAddReferenced, TaskMenuActions), `Views/MoveTaskWindow.cs`, `ItemsView.cs`, `TaskListNavigation.cs`,
 `ItemEditor.cs`; Android `TaskLists.kt` (the same rules), `TaskListStore.kt`, `TaskListsUi.kt`, `ListScreens.kt`, `Components.kt`.
 Tests: `PendingReferenceTests.cs`, `PendingRulesTests.cs`, `PendingReferenceTest.kt`, `TaskListsTest.kt`.
+
+## Lists inside lists (2.44.0, round 8 part 2, approved 19 December 2026)
+
+Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 4, 5, 6, 9 and 10). Windows and Android. The alarm is part 3.
+
+| SrNo. | Rule | Detail |
+|---|---|---|
+| 1 | Parent | `parentId` on the list record names the list it is inside; unset = the top level. Any number of levels. It syncs with the list, and settles an otherwise equal pair of records last (the same order on both platforms) |
+| 2 | Read, not rewritten | The tree is worked out from the live lists each time (`TaskTree` / `TaskListTree`). A parent that is deleted or missing, or a loop made by two devices moving lists into each other, leaves the list at the top level; a list under a loop keeps its own parent. Nothing is rewritten until the user moves a list |
+| 3 | Standing lists | Today's Pending and Un-grouped stay at the top level: neither can be moved or hold a list |
+| 4 | Move | A list cannot go inside itself or a list under it. Moving writes only that list's record, so everything inside moves with it. Undo on Windows |
+| 5 | Tasks | A task lives in its own list only; the lists around it do not list it. Counts on a card are the list's own tasks, plus "n lists inside · m tasks in all" when it holds lists. A Recursive list resets its own tasks only |
+| 6 | Names | A list name is still used once among all lists, at every level (the name is the key older versions and "Add … to Home" by voice use) |
+| 7 | Delete on Windows | The list, every list inside it and all their tasks go to the Bin with one moment of deletion: one row in the Bin. Restore brings the whole branch back; a restored list whose parent is still in the Bin shows at the top level. A list inside that was deleted earlier on its own keeps its own row |
+| 8 | Delete on Android | The phone has no Bin for lists. The list is removed, its tasks stay in Un-grouped (as before), and the lists directly inside it move up one level with everything in them |
+| 9 | Levels setting | "Lists inside lists": Any number of levels (default) or At most 3. Checked when a list is made inside another or moved; lists that already go deeper stay as they are. On Windows it is kept on that PC; on Android it is part of the phone's settings, which sync between the phones of one account |
+| 10 | Older versions | A Remindly older than 2.44 shows every list at the top level. Windows keeps the unknown field when it edits a list; an older Android drops it, so that list returns to the top level |
+
+Screens. Windows: the Tasks page draws the top level, an arrow opens a list's branch (kept for the session), Sort orders each level, and a
+filter or a name search shows the matches on one level with "in Home › Kitchen". Inside a list: the path in the breadcrumb and
+"Lists inside …" above the tasks. Icons **New list inside this list** (`list-sub`) and **Move this list into another list…** (`list-move`).
+Android: the same tree with an arrow on the card, ⋮ → New list inside this list / Move this list into another list…, chips "Lists inside …"
+on a list's page, and Back from a list goes to the list it is inside.
+
+Code: `TaskTree.cs`, `TaskBin.cs` (DeleteTree, RestoreTree, DeletedInside, Rows), `Views/MoveListWindow.cs`, `TaskListNavigation.cs`,
+`ItemsView.cs` (WithListsInside), `AppState.cs` (Bin); Android `TaskListTree.kt`, `TaskListStore.kt` (create, moveList, delete),
+`TaskListsUi.kt`, `ListScreens.kt`, `MainActivity.kt`. Tests: `TaskTreeTests.cs`, `TaskListTreeTest.kt`.

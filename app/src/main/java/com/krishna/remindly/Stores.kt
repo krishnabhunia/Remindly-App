@@ -1446,6 +1446,10 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     add("A task marked Done in Today's Pending",
         if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
         if (normalizePendingLeave(new.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning")
+    // 2.44: lists inside lists.
+    add("Lists inside lists",
+        if (normalizeListLevels(old.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels",
+        if (normalizeListLevels(new.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels")
     listChange("Shop groups", old.shopGroups, new.shopGroups)
     // v2.11 (N48): the Buy ⚙ Lists + Sharing rows (list records themselves are data, not settings).
     add("Buy tab opens on", if (old.buyOpensOn == "CLASSIC") "Classic" else "Lists", if (new.buyOpensOn == "CLASSIC") "Classic" else "Lists")

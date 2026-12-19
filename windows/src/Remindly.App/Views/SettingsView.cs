@@ -51,7 +51,7 @@ public sealed class SettingsView : Grid, IPage
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
         ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
-        ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done",
+        ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done", ["listlevels"] = "settings-list-levels",
         ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
         ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
         ["popstart"] = "settings-startup-popups", ["google"] = "settings-account", ["cloud"] = "settings-cloud-sync",
@@ -684,6 +684,13 @@ public sealed class SettingsView : Grid, IPage
             {
                 (TaskLists.LeaveNextDay, "Leaves the next morning"), (TaskLists.LeaveNow, "Leaves at once"),
             }, TaskLists.NormalizeLeave(s.PendingDoneLeaves), v => state.UpdateSettingsQuiet(x => x with { PendingDoneLeaves = v }))));
+        // 2.44 (round 8, screen 9): lists inside lists. Kept on this PC; lists that already go deeper stay as they are.
+        lists.Children.Add(SettingRow("settings-list-levels", "Lists inside lists",
+            "Deleting a list sends the lists and tasks inside it to the Bin for 30 days. Restore brings all of it back.",
+            Choice("settings-list-levels-box", "Lists inside lists", new[]
+            {
+                (TaskTree.LevelsAny, "Any number of levels"), (TaskTree.LevelsThree, "At most 3 levels"),
+            }, TaskTree.NormalizeLevels(s.ListLevels), v => state.UpdateSettingsQuiet(x => x with { ListLevels = v }))));
         lists.Children.Add(WorkspaceUi.Identify(Ui.Setting("Show the day a task was added", s.ShowAddedDay,
             on => state.UpdateSettingsQuiet(x => x with { ShowAddedDay = on }),
             "On each task card. The added day never changes when you edit the task."), "settings-show-added", "Show the day a task was added"));

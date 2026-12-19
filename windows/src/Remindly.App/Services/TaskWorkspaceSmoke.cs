@@ -1389,9 +1389,11 @@ internal static class TaskWorkspaceSmoke
             Require<TextBox>(view, "workspace-search").Text = "R6 Icon actions";
             await Idle();
             // 2.38 (Round 6, option A as approved): no ⋯ on a list card — its actions are icons beside the name.
-            Icons(ItemsView.ListMenu(list, list.Id), ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"), ("list-delete", "red"));
+            Icons(ItemsView.ListMenu(list, list.Id), ("list-share", "blue"), ("list-copy", "teal"), ("list-pin", "amber"),
+                ("list-sub", "green"), ("list-move", "blue"), ("list-delete", "red"));
             var listRow = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
-            RowIcons(listRow, ($"list-share-{list.Id}", "blue"), ($"list-copy-{list.Id}", "teal"), ($"list-pin-{list.Id}", "amber"), ($"list-delete-{list.Id}", "red"));
+            RowIcons(listRow, ($"list-share-{list.Id}", "blue"), ($"list-copy-{list.Id}", "teal"), ($"list-pin-{list.Id}", "amber"),
+                ($"list-sub-{list.Id}", "green"), ($"list-move-{list.Id}", "blue"), ($"list-delete-{list.Id}", "red"));
             Check(Find<Button>(view, $"task-list-menu-{list.Id}") == null, "a Fluent list card has no ⋯ button");
             Check(Require<Button>(view, $"list-delete-{list.Id}").Margin.Left > Require<Button>(view, $"list-pin-{list.Id}").Margin.Left,
                 "Delete is last with a separate gap");
@@ -1404,7 +1406,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(Find<Button>(view, "current-list-menu") == null, "an open Fluent list has no ⋯ button beside its name");
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"),
-                ("current-list-pin", "amber"), ("current-list-delete", "red"));
+                ("current-list-pin", "amber"), ("current-list-sub", "green"), ("current-list-move", "blue"), ("current-list-delete", "red"));
             Click(Require<Button>(view, "current-list-pin"));
             await Idle();
             Check(state.Settings.TaskLists.First(l => l.Id == list.Id).Pinned
@@ -1416,7 +1418,8 @@ internal static class TaskWorkspaceSmoke
             view.OpenTaskList(recurring.Id);
             await Idle();
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"),
-                ("current-list-pin", "amber"), ("current-list-reset", "violet"), ("current-list-delete", "red"));
+                ("current-list-pin", "amber"), ("current-list-sub", "green"), ("current-list-move", "blue"),
+                ("current-list-reset", "violet"), ("current-list-delete", "red"));
 
             // Today's Pending: Share and Copy only. 2.38: it also shows the task that has no list, every card reads
             // today's date without a time, and there is no Overdue group and no Move to today in it.
@@ -1587,6 +1590,95 @@ internal static class TaskWorkspaceSmoke
             Check(Find<TextBlock>(view, "lists-standing-heading") != null && Find<Button>(view, "open-task-list-0") != null
                 && Find<Button>(view, $"open-task-list-{pendingId}") != null && Find<TextBlock>(view, "task-list-ungrouped-tag") != null,
                 "the Lists page keeps Today's Pending and Un-grouped under Always here");
+
+            // ── 2.44 (round 8 part 2, approved 19 Dec 2026): lists inside lists ──
+            Click(Require<Button>(view, $"list-sub-{list.Id}"));
+            await Idle();
+            var insideEditor = Application.Current.Windows.OfType<TaskListEditor>().Last();
+            Check(Find<TextBlock>(insideEditor, "task-list-inside")?.Text.Contains(list.Name) == true,
+                "New list inside says which list the new list is made inside");
+            Require<TextBox>(insideEditor, "task-list-name").Text = "R8 Inside";
+            Click(Require<Button>(insideEditor, "editor-save"));
+            await Idle();
+            var inner = TaskLists.Named(state.Settings.TaskLists, "R8 Inside");
+            Check(!insideEditor.IsVisible && inner?.ParentId == list.Id, "the new list is saved inside the list it was made from");
+            long innerId = inner?.Id ?? 0;
+            Check(Find<Button>(view, $"task-list-toggle-{list.Id}") != null && Find<Button>(view, $"open-task-list-{innerId}") != null
+                && Find<TextBlock>(view, $"task-list-inside-{list.Id}")?.Text.Contains("1 list inside") == true,
+                "the Tasks page shows the new list under its list, with an arrow and the count of lists inside");
+            Click(Require<Button>(view, $"task-list-toggle-{list.Id}"));
+            await Idle();
+            Check(Find<Button>(view, $"open-task-list-{innerId}") == null && Find<Button>(view, $"task-list-toggle-{list.Id}") != null,
+                "the arrow hides the lists inside");
+            Click(Require<Button>(view, $"task-list-toggle-{list.Id}"));
+            await Idle();
+            Check(Find<Button>(view, $"open-task-list-{innerId}") != null, "the arrow shows the lists inside again");
+            ItemsView.AddQuick(Tab.TASKS, "R8 Deep task", innerId, false);
+            var deep = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R8 Deep task");
+            view.OpenTaskList(list.Id);
+            await Idle();
+            Check(Find<TextBlock>(view, "lists-inside-heading") != null && Find<Button>(view, $"open-task-list-{innerId}") != null
+                && deep != null && Find<Button>(view, $"edit-task-{deep.Id}") == null
+                && Find<Button>(view, $"edit-task-{undated.Id}") != null,
+                "an open list shows the lists inside it above its own tasks; a task of a list inside is not listed as its own");
+            view.OpenTaskList(innerId);
+            await Idle();
+            Check(Find<Button>(view, $"crumb-list-{list.Id}") != null && deep != null && Find<Button>(view, $"edit-task-{deep.Id}") != null
+                && Find<TextBlock>(view, "lists-inside-heading") == null,
+                "inside the inner list the path names the list it is inside, and its task is shown");
+            Click(Require<Button>(view, "current-list-move"));
+            await Idle();
+            var moveList = Application.Current.Windows.OfType<MoveListWindow>().Last();
+            Check(Require<RadioButton>(moveList, $"move-list-to-{list.Id}").IsChecked == true
+                && !Require<RadioButton>(moveList, $"move-list-to-{innerId}").IsEnabled
+                && Find<RadioButton>(moveList, $"move-list-to-{pendingId}") == null && Find<RadioButton>(moveList, "move-list-to-0") != null,
+                "Move list shows the tree with the place it is in chosen; itself cannot be picked and Today's Pending is not offered");
+            Require<RadioButton>(moveList, "move-list-to-0").IsChecked = true;
+            Click(Require<Button>(moveList, "editor-save"));
+            await Idle();
+            Check(!moveList.IsVisible && TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == innerId).ParentId == null
+                && deep != null && state.Item(deep.Id)?.ListId == innerId,
+                "Move to the top level changes only the list's place; its task stays in it");
+            Click(Require<Button>(view, "message-undo"));
+            await Idle();
+            Check(TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == innerId).ParentId == list.Id, "Undo puts the list back inside its list");
+            MoveListWindow.Open(TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id));
+            await Idle();
+            var moveOuter = Application.Current.Windows.OfType<MoveListWindow>().Last();
+            Check(!Require<RadioButton>(moveOuter, $"move-list-to-{innerId}").IsEnabled && !Require<RadioButton>(moveOuter, $"move-list-to-{list.Id}").IsEnabled
+                && Require<RadioButton>(moveOuter, "move-list-to-0").IsChecked == true,
+                "a list cannot be moved inside itself or a list under it");
+            moveOuter.Close();
+            await Idle();
+            // Deleting a list sends the lists and tasks inside it to the Bin as one row; Restore brings all of it back.
+            long stampOuter = state.Now;
+            var outer = new TaskList { Id = Ids.Next(), Name = "R8 Outer", CreatedAt = stampOuter, UpdatedAt = stampOuter };
+            var nested = new TaskList { Id = Ids.Next(), Name = "R8 Nested", CreatedAt = stampOuter, UpdatedAt = stampOuter, ParentId = outer.Id };
+            state.UpdateSettings(x => TaskLists.Mirror(x with { TaskLists = TaskLists.Merge(x.TaskLists, new[] { outer, nested }) }));
+            ItemsView.AddQuick(Tab.TASKS, "R8 Nested task", nested.Id, false);
+            var nestedTask = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R8 Nested task");
+            var goneOuter = state.DeleteTaskList(outer.Id);
+            var binRow = state.BinLists.FirstOrDefault(l => l.Id == outer.Id);
+            Check(goneOuter is { Inside: 1 } && binRow != null && state.BinLists.All(l => l.Id != nested.Id)
+                && state.BinListsInside(binRow).Select(l => l.Id).SequenceEqual(new[] { nested.Id })
+                && nestedTask != null && state.BinTasksInside(binRow).Any(i => i.Id == nestedTask.Id)
+                && state.BinItems.All(i => i.Id != nestedTask.Id) && TaskLists.Live(state.Settings.TaskLists).All(l => l.Id != nested.Id),
+                "deleting a list sends the list inside it and that list's task to the Bin as one row");
+            if (binRow != null) state.RestoreBin(new[] { binRow }, Array.Empty<Item>(), Array.Empty<CallReminder>());
+            Check(TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == nested.Id)?.ParentId == outer.Id
+                && TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id == outer.Id)
+                && nestedTask != null && state.Item(nestedTask.Id) is { DeletedAt: null } restoredDeep && restoredDeep.ListId == nested.Id,
+                "Restore brings the list back with the list inside it and its task, in the same place");
+            // Clean up, so the checks below see the lists as before.
+            foreach (long id in new[] { outer.Id, innerId })
+            {
+                state.DeleteTaskList(id);
+                state.DeleteTaskListForever(id);
+            }
+            view.ShowTaskLists();
+            await Idle();
+            Check(Find<Button>(view, $"task-list-toggle-{list.Id}") == null && Find<Button>(view, $"open-task-list-{innerId}") == null,
+                "a list with nothing inside has no arrow");
             view.OpenTaskList(list.Id);
             await Idle();
 

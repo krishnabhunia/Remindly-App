@@ -157,8 +157,10 @@ public sealed class ItemEditor : EditorWindow
         // shows references, which is what the checkbox under this row is for.
         _taskList.Items.Add(new TaskChoice(TaskLists.UngroupedId, TaskLists.UngroupedName + " (no list)"));
         var all = state.Settings.TaskLists;
-        foreach (var list in TaskLists.Live(all).Where(l => !TaskLists.IsPending(l, all)).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
-            _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name +
+        // 2.44: in tree order; a list inside another list shows where it is ("Home › Kitchen").
+        var tree = TaskTree.Of(all);
+        foreach (var (list, _) in tree.Flat())
+            _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + tree.PathText(list.Id) +
                 (TaskListCycle.IsRecursive(list) ? "  ↻ repeats with the list" : "")));
         _openedHome = TaskLists.HomeIdOf(item, all) ?? TaskLists.UngroupedId;
         long selected = _chooseDestination ? TaskLists.UngroupedId : _openedHome;
