@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
         // v1.81 (Q15): a tap arriving while the app is already open lands here, not in onCreate.
         NotifyOpen.request(intent.getLongExtra("openItemId", 0L))
-        // 2.44: the Today's Pending alarm's notification opens that list.
+        // 2.45: the Today's Pending alarm's notification opens that list.
         if (intent.getBooleanExtra(PendingAlarmEngine.EXTRA_OPEN, false)) PendingOpen.requested.value = true
     }
 
@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
         }.onFailure { Logger.e(this, "BUYNOW", it, "arrival deep link failed") }
         // v1.81 (Q15): a Notify tap opens the item's own quiet card, not merely its tab.
         NotifyOpen.request(intent?.getLongExtra("openItemId", 0L) ?: 0L)
-        if (intent?.getBooleanExtra(PendingAlarmEngine.EXTRA_OPEN, false) == true) PendingOpen.requested.value = true   // 2.44
+        if (intent?.getBooleanExtra(PendingAlarmEngine.EXTRA_OPEN, false) == true) PendingOpen.requested.value = true   // 2.45
         handleShare(intent)
         if (intent?.getBooleanExtra("quickadd", false) == true) {
             UiStore.update { it.copy(lastTab = 0) }
@@ -377,7 +377,7 @@ fun MainScaffold(initialTab: Int) {
         return true
     }
 
-    // 2.44: a tap on the Today's Pending alarm lands on Tasks first, from any mode, tab or settings page (the leave
+    // 2.45: a tap on the Today's Pending alarm lands on Tasks first, from any mode, tab or settings page (the leave
     // checks still ask); the Tasks page then opens the list. Also on a cold start, whatever tab was used last.
     val pendingAlarmOpen by PendingOpen.requested.collectAsState()
     LaunchedEffect(pendingAlarmOpen) {
@@ -708,7 +708,7 @@ fun MainScaffold(initialTab: Int) {
                 TextButton(onClick = {
                     gearSnapshot?.let { snap ->
                         SettingsStore.update { cur -> keepListData(snap, cur) }   // v2.11 (N48): lists are data, never discarded
-                        PendingAlarmEngine.schedule(context)                       // 2.44: the alarm that came back is armed again
+                        PendingAlarmEngine.schedule(context)                       // 2.45: the alarm that came back is armed again
                     }
                     gearLeaveDiff = null; gearTab = null; gearSnapshot = null
                     Logger.e(context, "NAV", null, "settings page left with changes discarded by navigation")
@@ -751,7 +751,7 @@ fun MainScaffold(initialTab: Int) {
                     (if (shopMode) shopSettingsSnapshot else settingsSnapshot)?.let { snap ->
                         SettingsStore.update { cur -> keepListData(snap, cur) }   // v2.11 (N48): lists are data, never discarded
                         SettingsStore.persistNow()
-                        PendingAlarmEngine.schedule(context)                       // 2.44: the alarm that came back is armed again
+                        PendingAlarmEngine.schedule(context)                       // 2.45: the alarm that came back is armed again
                     }
                     finishGuard()
                 }) { Text("Discard", color = UrgentInk, fontWeight = FontWeight.Bold) }
@@ -841,7 +841,7 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
     }
     LaunchedEffect(openList, shopListsMode) { if (shopListsMode) UiStore.update { it.copy(openListId = openList) } }
     var view by remember { mutableStateOf(if (isDone) ListView.DONE else ListView.ACTIVE) }
-    // 2.44: a tap on the Today's Pending alarm opens that list (Tasks with lists first; Classic tasks shows all tasks).
+    // 2.45: a tap on the Today's Pending alarm opens that list (Tasks with lists first; Classic tasks shows all tasks).
     val pendingOpen by PendingOpen.requested.collectAsState()
     LaunchedEffect(pendingOpen, tasksListsMode) {
         if (pendingOpen && tab == Tab.TASKS) {

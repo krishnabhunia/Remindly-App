@@ -8,7 +8,7 @@ using Remindly.Core;
 namespace Remindly.App.Views;
 
 /// <summary>
-/// 2.44 (round 8, screen 2): the Today's Pending alarm. One card, stacked with the reminder popups: the tasks still
+/// 2.45 (round 8, screen 2): the Today's Pending alarm. One card, stacked with the reminder popups: the tasks still
 /// pending, each with its own Done, and Dismiss · Open Today's Pending · Stop for today. A ring while the card is
 /// already open refreshes that card instead of opening a second one.
 /// </summary>

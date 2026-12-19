@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.44.0 — Today's Pending alarm (19-Dec-2026)
+## 2.45.0 — Today's Pending alarm (19-Dec-2026)
 
 Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
 
@@ -31,7 +31,7 @@ Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). W
 - After the PC was asleep or the phone was off, only the latest ring time rings, once. Nothing rings outside the
   ring hours.
 - The phone's Alerts switch for Tasks silences this alarm too.
-- Both devices need 2.44.0. An older Remindly does not ring and leaves the setting alone.
+- Both devices need 2.45.0. An older Remindly does not ring and leaves the setting alone.
 
 ## 2.43.0 — Lists inside lists (19-Dec-2026)
 

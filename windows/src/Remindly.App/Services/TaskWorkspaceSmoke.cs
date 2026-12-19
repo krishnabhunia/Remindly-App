@@ -1457,7 +1457,7 @@ internal static class TaskWorkspaceSmoke
             Check(Find<Button>(view, $"task-list-toggle-{list.Id}") == null && Find<Button>(view, $"open-task-list-{innerId}") == null,
                 "a list with nothing inside has no arrow");
 
-            // ── 2.44 (round 8 part 3, approved 19 Dec 2026): the Today's Pending alarm ──
+            // ── 2.45 (round 8 part 3, approved 19 Dec 2026): the Today's Pending alarm ──
             var alarmBefore = state.Settings.PendingAlarm;
             Check(Find<TextBlock>(view, "task-list-alarm-tag")?.Text.Contains(PendingAlarm.Head(alarmBefore, state.Now)) == true,
                 "the Today's Pending card says what the alarm does");

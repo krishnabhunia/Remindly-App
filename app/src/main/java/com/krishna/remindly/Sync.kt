@@ -502,7 +502,7 @@ object SyncRepo {
         // List data merges independently of the preference document's timestamp. An older
         // preferences snapshot can still carry a newer list edit or deletion.
         val taskLists = mergeTaskLists(local.taskLists, remote.taskLists)
-        // 2.44: the Today's Pending alarm is one record for the phone and the PC, with its own time of change.
+        // 2.45: the Today's Pending alarm is one record for the phone and the PC, with its own time of change.
         // Like the lists it is merged whatever the document's stamp says: the newer copy wins.
         val localAlarmAt = local.pendingAlarm?.updatedAt ?: 0L
         val remoteAlarmAt = remote.pendingAlarm?.updatedAt ?: 0L

@@ -25,7 +25,7 @@ public static class CloudListSettings
         var groups = json["tasksGroups"]?.Deserialize<List<string>>(Json.Options) ?? new();
         // The phone's own preferences ride the same document; Windows follows them read-only.
         var phone = PhonePrefs.FromJson(json, "sync", Math.Max(document.UpdatedAt, json["settingsUpdatedAt"] is JsonValue v && v.TryGetValue<long>(out var at) ? at : 0));
-        // 2.44: the Today's Pending alarm is one setting for the phone and the PC. It is stored whole under
+        // 2.45: the Today's Pending alarm is one setting for the phone and the PC. It is stored whole under
         // "pendingAlarm" with its own time of change, and the newer copy wins in both directions.
         PendingAlarmSettings? alarm = null;
         try { alarm = json["pendingAlarm"]?.Deserialize<PendingAlarmSettings>(Json.Options); }

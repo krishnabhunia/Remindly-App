@@ -210,7 +210,7 @@ public sealed class SettingsView : Grid, IPage
         Add(SettingsTabs.SecSharing, Card(share));
 
         // ── Alerts: Reminder popups (approved design SP1, 2.29): this PC only ──
-        // 2.44 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and this PC.
+        // 2.45 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and this PC.
         Add(SettingsTabs.SecPopups, Card(PendingAlarmSection(state)));
         Add(SettingsTabs.SecPopups, Card(PopupSection(state)));
 

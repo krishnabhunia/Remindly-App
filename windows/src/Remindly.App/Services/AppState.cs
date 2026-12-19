@@ -528,7 +528,7 @@ public sealed class AppState
     }
 
     /// <summary>
-    /// A change to the Today's Pending alarm (2.44). It is stamped newer than the copy it replaces, so the next
+    /// A change to the Today's Pending alarm (2.45). It is stamped newer than the copy it replaces, so the next
     /// sync sends it to the phone; the open page is drawn again.
     /// </summary>
     /// <param name="redraw">False from the Settings page, which shows the change itself.</param>

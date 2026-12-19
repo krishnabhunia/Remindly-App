@@ -639,7 +639,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
 
             // v1.71 (N2): live degrades surface here, not only in Error Logs.
             DegradeBanner(tab) { onOpenSettings() }
-            // 2.44 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
+            // 2.45 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
             if (inPendingView && !calendarMode) {
                 val alarm = healPendingAlarm(settings.pendingAlarm)
                 val nowMs = maxOf(System.currentTimeMillis(), pendingDay)

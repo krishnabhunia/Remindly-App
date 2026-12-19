@@ -413,7 +413,7 @@ class AlarmReceiver : BroadcastReceiver() {
         Stores.init(context)
         when (intent.action) {
             AlarmScheduler.ACTION_FIRE -> handleFire(context, intent)
-            PendingAlarmEngine.ACTION_STOP -> PendingAlarmEngine.stopForToday(context)   // 2.44: "Stop for today" on the notification
+            PendingAlarmEngine.ACTION_STOP -> PendingAlarmEngine.stopForToday(context)   // 2.45: "Stop for today" on the notification
             TodayWidget.ACTION_ROW -> {
                 val rid = intent.getLongExtra(TodayWidget.EXTRA_ROW_ID, -1L)
                 val done = intent.getBooleanExtra(TodayWidget.EXTRA_ROW_DONE, false)
@@ -558,7 +558,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             AlarmScheduler.TYPE_SHOP_DAY -> ShopListStore.fireShoppingDay(context, id)   // v2.11 (N48)
             AlarmScheduler.TYPE_LIST_RESET -> TaskListStore.applyDueResets(context)      // 2.32: Recursive lists
-            AlarmScheduler.TYPE_PENDING_ALARM -> PendingAlarmEngine.fire(context)        // 2.44: Today's Pending alarm
+            AlarmScheduler.TYPE_PENDING_ALARM -> PendingAlarmEngine.fire(context)        // 2.45: Today's Pending alarm
             AlarmScheduler.TYPE_CALL_DEMOTED -> {
                 val rD = CallStore.get(id) ?: return
                 if (rD.done || rD.deletedAt != null) return
@@ -580,7 +580,7 @@ class AlarmReceiver : BroadcastReceiver() {
 // ================================================================ boot receiver
 
 /**
- * 2.44: the Today's Pending alarm rings at clock times, and its one alarm is armed for a moment worked out in the
+ * 2.45: the Today's Pending alarm rings at clock times, and its one alarm is armed for a moment worked out in the
  * time zone of that day. A new time zone or a changed clock arms it again for the new clock.
  */
 class ClockChangeReceiver : BroadcastReceiver() {

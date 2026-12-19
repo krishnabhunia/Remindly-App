@@ -242,7 +242,7 @@ Code: `TaskTree.cs`, `TaskBin.cs` (DeleteTree, RestoreTree, DeletedInside, Rows)
 `ItemsView.cs` (WithListsInside), `AppState.cs` (Bin); Android `TaskListTree.kt`, `TaskListStore.kt` (create, moveList, delete),
 `TaskListsUi.kt`, `ListScreens.kt`, `MainActivity.kt`. Tests: `TaskTreeTests.cs`, `TaskListTreeTest.kt`.
 
-## Today's Pending alarm (2.44.0, round 8 part 3, approved 19 December 2026)
+## Today's Pending alarm (2.45.0, round 8 part 3, approved 19 December 2026)
 
 Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 2, 8 and 10). Windows and Android.
 
@@ -259,7 +259,7 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 2, 8 and 
 | 9 | Showing it | Windows: a card stacked with the reminder popups (Dismiss · Open Today's Pending · Stop for today, Done per task); with popup off, a Windows notification. A ring while the card is open refreshes that card. Android: one notification (Open · Stop for today) that lists up to six tasks |
 | 10 | Silenced by | The phone's Alerts switch for Tasks, on both devices. On Windows nothing rings during the wait after a Windows start |
 | 11 | Discard on Android | Discarding a Settings page puts the alarm back as a change made now, so the copy the PC already received does not come back |
-| 12 | Older versions | A Remindly older than 2.44 does not ring and keeps the key as it is (Windows) or drops it when it uploads its settings (an older Android); the next change on a 2.44 device writes it again |
+| 12 | Older versions | A Remindly older than 2.45 does not ring and keeps the key as it is (Windows) or drops it when it uploads its settings (an older Android); the next change on a 2.45 device writes it again |
 
 Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage.cs` (merge), `Services/ReminderService.cs` (TickPendingAlarm),
 `Views/PendingAlarmWindow.cs`, `TaskListNavigation.cs` (strip), `SettingsView.cs` (PendingAlarmSection); Android `PendingAlarm.kt` (rules and

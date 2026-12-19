@@ -122,7 +122,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- 2.44: the Today's Pending alarm rings at clock times; a new time zone or clock arms it again. -->
+        <!-- 2.45: the Today's Pending alarm rings at clock times; a new time zone or clock arms it again. -->
         <receiver
             android:name=".ClockChangeReceiver"
             android:exported="false">

@@ -151,7 +151,7 @@ public partial class MainWindow : Window
         if (SelectedTab == TasksTab && PageFor(TasksTab) is ItemsView view) view.OpenTaskList(ItemsView.PendingListId());
     }
 
-    /// <summary>Settings on the Alerts tab: where the Today's Pending alarm is set (2.44).</summary>
+    /// <summary>Settings on the Alerts tab: where the Today's Pending alarm is set (2.45).</summary>
     public void OpenAlertSettings()
     {
         Go(SettingsTab);

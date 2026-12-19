@@ -136,7 +136,7 @@ public sealed partial class ItemsView
     // Inside a Recursive list: the cycle, the progress of this cycle, the next reset and Reset now (2.32).
     private readonly TextBlock _recursiveText = Ui.Text("", 13);
     private readonly Border _recursiveBanner = new() { Visibility = Visibility.Collapsed };
-    // 2.44 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
+    // 2.45 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
     private readonly Border _alarmStrip = new() { Visibility = Visibility.Collapsed };
     private readonly TextBlock _alarmHead = Ui.Text("", 13.5, FontWeights.SemiBold);
     private readonly TextBlock _alarmSub = Ui.Sub("");
@@ -1093,7 +1093,7 @@ public sealed partial class ItemsView
             var tag = Ui.Sub("Default list · references to tasks in your lists");
             tag.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
-            // 2.44: the card says what the alarm does ("Alarm every 30 min", "Alarm is off").
+            // 2.45: the card says what the alarm does ("Alarm every 30 min", "Alarm is off").
             var alarm = Ui.Sub("🔔 " + PendingAlarm.Head(AppState.Current.Settings.PendingAlarm, AppState.Current.Now));
             alarm.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(alarm, "task-list-alarm-tag", "Alarm"));

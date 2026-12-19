@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Remindly.Core;
 
 /// <summary>
-/// The Today's Pending alarm as it is stored and synced (2.44, round 8 part 3). One record for the phone and the PC:
+/// The Today's Pending alarm as it is stored and synced (2.45, round 8 part 3). One record for the phone and the PC:
 /// it rides the settings document under "pendingAlarm" and the newer copy wins, so a change on one device reaches
 /// the other. Field names are the same in Android's PendingAlarm.
 /// </summary>

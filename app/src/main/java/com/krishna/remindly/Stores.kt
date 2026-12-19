@@ -1446,7 +1446,7 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     add("A task marked Done in Today's Pending",
         if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
         if (normalizePendingLeave(new.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning")
-    // 2.44: the Today's Pending alarm.
+    // 2.45: the Today's Pending alarm.
     run {
         val was = healPendingAlarm(old.pendingAlarm)
         val now = healPendingAlarm(new.pendingAlarm)

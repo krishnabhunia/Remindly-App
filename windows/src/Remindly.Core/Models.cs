@@ -359,7 +359,7 @@ public sealed record AppSettings
     /// <summary>Lists inside lists (2.43): "ANY" number of levels, or at most "THREE".</summary>
     public string ListLevels { get; init; } = TaskTree.LevelsAny;
     /// <summary>
-    /// The Today's Pending alarm (2.44): one setting for the phone and the PC. It syncs with the settings document
+    /// The Today's Pending alarm (2.45): one setting for the phone and the PC. It syncs with the settings document
     /// under the same name, and the newer copy wins.
     /// </summary>
     public PendingAlarmSettings PendingAlarm { get; init; } = new();

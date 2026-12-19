@@ -929,7 +929,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 var editList by remember { mutableStateOf<TaskList?>(null) }
                 var editorOpen by remember { mutableStateOf(false) }
                 var deleteList by remember { mutableStateOf<TaskList?>(null) }
-                // 2.44 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and the PC.
+                // 2.45 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and the PC.
                 val alarm = healPendingAlarm(settings.pendingAlarm)
                 Text("Today's Pending alarm", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text("Rings at a regular gap while Today's Pending has pending tasks. Same on the phone and the PC.",

@@ -103,7 +103,7 @@ public sealed class ReminderService
         catch (Exception ex) { Log.Error("Today's Pending alarm tick failed", ex); }
     }
 
-    // ───────────── Today's Pending alarm (2.44, round 8 part 3) ─────────────
+    // ───────────── Today's Pending alarm (2.45, round 8 part 3) ─────────────
 
     private PendingAlarmWindow? _pendingAlarm;
 

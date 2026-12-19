@@ -7,7 +7,7 @@ using Xunit;
 namespace Remindly.Core.Tests;
 
 /// <summary>
-/// 2.44 (round 8 part 3, approved 19 December 2026): the Today's Pending alarm. It rings at a regular gap while tasks
+/// 2.45 (round 8 part 3, approved 19 December 2026): the Today's Pending alarm. It rings at a regular gap while tasks
 /// are pending, between 08:00 and 22:00, for every pending task; tasks still pending carry over and the alarm starts
 /// again the next day; one setting for the phone and the PC.
 /// </summary>
@@ -216,7 +216,7 @@ public class PendingAlarmTests
         Assert.Equal((PendingAlarm.Quiet, PendingAlarm.Due, false, false, "2026-12-19"), (alarm.NextDay, alarm.RingFor, alarm.Popup, alarm.Sound, alarm.StoppedDay));
         Assert.Equal(77, local.Settings.PendingAlarmLastRung);
 
-        // A phone that has no alarm record yet (older than 2.44) changes nothing here and gets nothing until the PC changes the alarm.
+        // A phone that has no alarm record yet (older than 2.45) changes nothing here and gets nothing until the PC changes the alarm.
         var old = new CloudDocument("app", """{"settingsUpdatedAt":950,"taskLists":[],"shopLists":[]}""", 950, 71);
         var fresh = new RemindlyData { Settings = new AppSettings() };
         Assert.Null(CloudListSettings.Reconcile(old, fresh.Settings, 1000).Upload);

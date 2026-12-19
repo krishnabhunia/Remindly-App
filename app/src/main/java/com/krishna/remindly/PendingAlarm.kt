@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * The Today's Pending alarm as it is stored and synced (2.44, round 8 part 3). One record for the phone and the PC:
+ * The Today's Pending alarm as it is stored and synced (2.45, round 8 part 3). One record for the phone and the PC:
  * it rides the settings document under "pendingAlarm" and the newer copy wins, so a change on one device reaches the
  * other. Field names are the same in Windows' PendingAlarmSettings. Every field has a default, so a copy that misses
  * a field reads the default.

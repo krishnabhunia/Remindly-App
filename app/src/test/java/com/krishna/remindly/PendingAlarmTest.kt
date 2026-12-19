@@ -11,7 +11,7 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * 2.44 (round 8 part 3, approved 19 December 2026): the Today's Pending alarm. It rings at a regular gap while tasks
+ * 2.45 (round 8 part 3, approved 19 December 2026): the Today's Pending alarm. It rings at a regular gap while tasks
  * are pending, between 08:00 and 22:00, for every pending task; tasks still pending carry over and the alarm starts
  * again the next day; one setting for the phone and the PC. The same rules, with the same results, as Windows'
  * PendingAlarmTests.
@@ -204,7 +204,7 @@ class PendingAlarmTest {
         assertEquals(480 to 1320, partial.fromMin to partial.toMin)
         val fromPc = gson.fromJson("{\"on\":false,\"gapMin\":45,\"fromMin\":540,\"toMin\":1260,\"nextDay\":\"QUIET\",\"ringFor\":\"DUE\",\"popup\":false,\"sound\":false,\"stoppedDay\":null,\"updatedAt\":77}", PendingAlarm::class.java)
         assertEquals(PendingAlarm(false, 45, 540, 1260, PENDING_ALARM_QUIET, PENDING_ALARM_DUE, false, false, null, 77), healPendingAlarm(fromPc))
-        // The settings document carries it under "pendingAlarm"; a document from before 2.44 has none.
+        // The settings document carries it under "pendingAlarm"; a document from before 2.45 has none.
         assertTrue(gson.toJson(AppSettings(pendingAlarm = default)).contains("\"pendingAlarm\""))
         assertNull(gson.fromJson("{}", AppSettings::class.java).pendingAlarm)
     }

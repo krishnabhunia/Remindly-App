@@ -455,7 +455,7 @@ fun keepListData(snapshot: AppSettings, current: AppSettings, now: Long = System
     )))
 
 /**
- * 2.44: the Today's Pending alarm is shared with the PC, and the newer copy wins. Discarding a settings page puts
+ * 2.45: the Today's Pending alarm is shared with the PC, and the newer copy wins. Discarding a settings page puts
  * the alarm back as it was, but as a change made now — otherwise the copy the PC already received would come
  * straight back at the next sync. An alarm the page did not change is left exactly as it is.
  */
