@@ -1507,7 +1507,10 @@ internal static class TaskWorkspaceSmoke
                 && Find<TextBox>(main, "settings-pending-alarm-from")?.Text == PendingAlarm.TimeText(state.Settings.PendingAlarm.FromMin),
                 "Change opens Settings on the Alerts tab with the alarm card: on or off, the fourteen gaps and the hours");
             Check(PendingAlarm.Gaps.All(g => Find<RadioButton>(main, $"settings-pending-alarm-gap-{g}") != null), "all fourteen gaps are offered");
-            Require<CheckBox>(main, "settings-pending-alarm-on").IsChecked = true;
+            // A Settings switch saves on a click, as a person would do it; setting the tick alone saves nothing.
+            var alarmSwitch = Require<CheckBox>(main, "settings-pending-alarm-on");
+            alarmSwitch.IsChecked = true;
+            alarmSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Require<RadioButton>(main, "settings-pending-alarm-gap-120").IsChecked = true;
             await Idle();
             Check(state.Settings.PendingAlarm is { On: true, GapMin: 120 } changedAlarm && changedAlarm.UpdatedAt > 0
