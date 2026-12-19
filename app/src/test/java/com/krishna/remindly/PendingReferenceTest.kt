@@ -45,6 +45,20 @@ class PendingReferenceTest {
         assertFalse(storedTaskListName("unsorted"))
     }
 
+    @Test fun aCardInTodaysPendingNamesTheListTheTaskLivesIn() {
+        assertEquals("Home", pendingHomeChip(task(1, home.id, "Home", true), lists))
+        assertEquals(UNGROUPED_LIST_NAME, pendingHomeChip(task(2, inPending = true), lists))
+        assertEquals(UNGROUPED_LIST_NAME, pendingHomeChip(task(3, pending.id, PENDING_LIST_NAME), lists))   // stored there by 2.30 to 2.41
+        assertEquals("Office", pendingHomeChip(task(4, null, "office", true), lists))                       // a task from before lists had ids
+    }
+
+    @Test fun theNextDayStartIsTheComingMidnight() {
+        val next = nextLocalDayStart(now, utc)                      // now = 19 Dec 2026, 11:00 UTC
+        assertEquals(13 * 3_600_000L, next - now)
+        assertEquals(next + day, nextLocalDayStart(next, utc))      // at midnight itself: the one after
+        assertEquals(next, nextLocalDayStart(next - 1, utc))
+    }
+
     @Test fun theLeaveSettingsCheckSeesTheTwoTodaysPendingChoices() {
         val old = AppSettings()
         assertTrue(settingsDiff(old, old.copy()).isEmpty())

@@ -45,6 +45,12 @@ public sealed class AppState
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// The day changed while Remindly stayed open: the open page is drawn again, because Today's Pending depends on
+    /// the day (a task done yesterday leaves it, a pending one is "Carried over"). Nothing is saved.
+    /// </summary>
+    public void NotifyDayChanged() => Changed?.Invoke();
+
     public Snapshot TakeSnapshot() => new(Data.Items.ToList(), (Data.Calls ?? new()).ToList(), Data.Settings);
 
     public void Restore(Snapshot s)
