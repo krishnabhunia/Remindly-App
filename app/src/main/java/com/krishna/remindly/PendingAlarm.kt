@@ -99,10 +99,13 @@ fun resumePendingAlarm(a: PendingAlarm, now: Long): PendingAlarm = changedPendin
 
 private fun minuteOfDay(ms: Long, zone: TimeZone): Int = calendarAt(ms, zone).let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
 
+/**
+ * The clock time [minute] (minutes after midnight) on the day of [now]. The hour and minute are set as clock time,
+ * never added to midnight: on a day the clocks change, midnight plus 480 minutes is not 08:00.
+ */
 private fun timeOnDay(now: Long, minute: Int, zone: TimeZone, addDays: Int = 0): Long = calendarAt(now, zone).apply {
-    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     add(Calendar.DAY_OF_MONTH, addDays)
-    add(Calendar.MINUTE, minute)
+    set(Calendar.HOUR_OF_DAY, minute / 60); set(Calendar.MINUTE, minute % 60); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
 /** Today's ring times: the start of the ring hours, then every gap, up to the end of the hours. */
@@ -201,6 +204,20 @@ fun pendingAlarmStoppedMessage(alarm: PendingAlarm): String =
 /** A notification tap asks the Tasks page to open Today's Pending. */
 object PendingOpen {
     val requested = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
+/** Where a tap on the alarm's notification has to go before Today's Pending can open. */
+enum class PendingOpenRoute { NOWHERE, FLIP_TO_TASKS, TASKS_TAB }
+
+/**
+ * The Tasks page opens Today's Pending, so the tap first lands there: from Shop mode or an open settings page the
+ * mode flip (with its leave check) takes over, otherwise the Tasks tab is chosen. With the Tasks tab hidden there
+ * is nowhere to go.
+ */
+fun pendingOpenRoute(tasksTabVisible: Boolean, shopMode: Boolean, settingsPageOpen: Boolean): PendingOpenRoute = when {
+    !tasksTabVisible -> PendingOpenRoute.NOWHERE
+    shopMode || settingsPageOpen -> PendingOpenRoute.FLIP_TO_TASKS
+    else -> PendingOpenRoute.TASKS_TAB
 }
 
 /**

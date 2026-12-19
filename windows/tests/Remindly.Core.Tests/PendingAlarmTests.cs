@@ -28,6 +28,27 @@ public class PendingAlarmTests
     };
 
     [Fact]
+    public void Ring_times_are_clock_times_also_on_a_day_the_clocks_change()
+    {
+        var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        long Local(int month, int day, int hour) => Clock.FromLocal(new DateTime(2027, month, day, hour, 0, 0), newYork);
+        int ClockOf(long ms) => (int)Clock.ToLocal(ms, newYork).TimeOfDay.TotalMinutes;
+        var twentyHours = Default with { GapMin = 1200 };                  // one ring a day, at 08:00
+        // 14 March 2027: the clocks go forward (a 23-hour day). 7 November 2027: back (a 25-hour day).
+        foreach (var (month, day) in new[] { (3, 14), (11, 7) })
+        {
+            long noon = Local(month, day, 12);
+            Assert.Equal(new[] { 480 }, PendingAlarm.Slots(twentyHours, noon, newYork).Select(ClockOf));
+            Assert.Equal(Local(month, day, 8), PendingAlarm.DueSlot(twentyHours, noon, 0, newYork));
+            var slots = PendingAlarm.Slots(Default, noon, newYork).Select(ClockOf).ToList();
+            Assert.Equal(480, slots.First());
+            Assert.Equal(1320, slots.Last());
+            Assert.Equal(29, slots.Count);                                 // 08:00 to 22:00 every 30 minutes
+            Assert.Equal(Local(month, day, 8), PendingAlarm.NextSlot(Default, Local(month, day - 1, 23), newYork));
+        }
+    }
+
+    [Fact]
     public void The_defaults_are_the_approved_ones()
     {
         Assert.True(Default.On);

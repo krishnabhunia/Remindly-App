@@ -32,6 +32,34 @@ class PendingAlarmTest {
             pendingAt = pendingAt ?: (now - 3_600_000), createdAt = now - 5 * dayMs, updatedAt = now - 5 * dayMs,
             dueAt = due, done = done, doneAt = if (done) now - 1000 else null)
 
+    @Test fun ringTimesAreClockTimesAlsoOnADayTheClocksChange() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        fun local(month: Int, day: Int, hour: Int, minute: Int = 0) = Calendar.getInstance(newYork).apply {
+            clear(); set(2027, month, day, hour, minute, 0)
+        }.timeInMillis
+        fun clock(ms: Long) = Calendar.getInstance(newYork).apply { timeInMillis = ms }.let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+        val twentyHours = default.copy(gapMin = 1200)                     // one ring a day, at 08:00
+        // 14 March 2027: the clocks go forward (a 23-hour day). 7 November 2027: back (a 25-hour day).
+        for ((month, day) in listOf(Calendar.MARCH to 14, Calendar.NOVEMBER to 7)) {
+            val noon = local(month, day, 12)
+            assertEquals(listOf(480), pendingAlarmSlots(twentyHours, noon, newYork).map(::clock))
+            assertEquals(local(month, day, 8), pendingAlarmDueSlot(twentyHours, noon, 0L, newYork))
+            val slots = pendingAlarmSlots(default, noon, newYork).map(::clock)
+            assertEquals(480, slots.first())
+            assertEquals(1320, slots.last())
+            assertEquals(29, slots.size)                                  // 08:00 to 22:00 every 30 minutes
+            // The evening before: the next ring is 08:00 on the changed day.
+            assertEquals(local(month, day, 8), pendingAlarmNextSlot(default, local(month, day - 1, 23), newYork))
+        }
+    }
+
+    @Test fun aTapOnTheAlarmLandsOnTasksFirst() {
+        assertEquals(PendingOpenRoute.TASKS_TAB, pendingOpenRoute(tasksTabVisible = true, shopMode = false, settingsPageOpen = false))
+        assertEquals(PendingOpenRoute.FLIP_TO_TASKS, pendingOpenRoute(tasksTabVisible = true, shopMode = true, settingsPageOpen = false))
+        assertEquals(PendingOpenRoute.FLIP_TO_TASKS, pendingOpenRoute(tasksTabVisible = true, shopMode = false, settingsPageOpen = true))
+        assertEquals(PendingOpenRoute.NOWHERE, pendingOpenRoute(tasksTabVisible = false, shopMode = true, settingsPageOpen = true))
+    }
+
     @Test fun theDefaultsAreTheApprovedOnes() {
         assertTrue(default.on)
         assertEquals(30, default.gapMin)

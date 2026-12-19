@@ -377,6 +377,19 @@ fun MainScaffold(initialTab: Int) {
         return true
     }
 
+    // 2.44: a tap on the Today's Pending alarm lands on Tasks first, from any mode, tab or settings page (the leave
+    // checks still ask); the Tasks page then opens the list. Also on a cold start, whatever tab was used last.
+    val pendingAlarmOpen by PendingOpen.requested.collectAsState()
+    LaunchedEffect(pendingAlarmOpen) {
+        if (pendingAlarmOpen) runCatching {
+            when (pendingOpenRoute(taskModeTabVisible(settings, 0), shopMode, gearTab != null)) {
+                PendingOpenRoute.NOWHERE -> PendingOpen.requested.value = false
+                PendingOpenRoute.FLIP_TO_TASKS -> requestModeFlip("TASK", thenTab = 0)
+                PendingOpenRoute.TASKS_TAB -> requestTab(0)
+            }
+        }.onFailure { Logger.e(context, "PENDING_ALARM", it, "opening Today's Pending from the alarm failed") }
+    }
+
     // Auto-lock Personal the instant navigation leaves the Shop tab.
     val sharePayload by ShareInbox.pending.collectAsState()
     LaunchedEffect(sharePayload) {
@@ -677,7 +690,7 @@ fun MainScaffold(initialTab: Int) {
 
     gearLeaveDiff?.let { diff ->
         AlertDialog(
-            onDismissRequest = { gearLeaveDiff = null },
+            onDismissRequest = { gearLeaveDiff = null; PendingOpen.requested.value = false },   // staying: the alarm's tap is dropped
             title = { Text("Save settings changes?", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
@@ -693,7 +706,10 @@ fun MainScaffold(initialTab: Int) {
             },
             dismissButton = {
                 TextButton(onClick = {
-                    gearSnapshot?.let { snap -> SettingsStore.update { cur -> keepListData(snap, cur) } }   // v2.11 (N48): lists are data, never discarded
+                    gearSnapshot?.let { snap ->
+                        SettingsStore.update { cur -> keepListData(snap, cur) }   // v2.11 (N48): lists are data, never discarded
+                        PendingAlarmEngine.schedule(context)                       // 2.44: the alarm that came back is armed again
+                    }
                     gearLeaveDiff = null; gearTab = null; gearSnapshot = null
                     Logger.e(context, "NAV", null, "settings page left with changes discarded by navigation")
                     applyNavTarget(gearNavTarget); gearNavTarget = null
@@ -712,7 +728,7 @@ fun MainScaffold(initialTab: Int) {
             pendingTab = null; pendingShopTab = null; pendingMode = null; pendingDiff = emptyList()
         }
         AlertDialog(
-            onDismissRequest = { pendingTab = null; pendingShopTab = null; pendingMode = null },
+            onDismissRequest = { pendingTab = null; pendingShopTab = null; pendingMode = null; PendingOpen.requested.value = false },
             title = { Text("Save settings changes?", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
@@ -735,6 +751,7 @@ fun MainScaffold(initialTab: Int) {
                     (if (shopMode) shopSettingsSnapshot else settingsSnapshot)?.let { snap ->
                         SettingsStore.update { cur -> keepListData(snap, cur) }   // v2.11 (N48): lists are data, never discarded
                         SettingsStore.persistNow()
+                        PendingAlarmEngine.schedule(context)                       // 2.44: the alarm that came back is armed again
                     }
                     finishGuard()
                 }) { Text("Discard", color = UrgentInk, fontWeight = FontWeight.Bold) }
