@@ -35,7 +35,7 @@ public static class TaskFind
         var foundLists = scope == ScopeTasks ? new List<TaskList>() : live.Where(l => Contains(l.Name, query))
             .OrderByDescending(l => l.Id == pending?.Id).ThenByDescending(l => l.Pinned)
             .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        // 2.42: Un-grouped is a standing list again, found by its name.
+        // 2.43: Un-grouped is a standing list again, found by its name.
         bool unsorted = scope != ScopeTasks && unsortedHasTasks && Contains(TaskLists.UngroupedName, query);
         var foundTasks = scope == ScopeLists ? new List<Item>() : tasks
             .Where(i => i.Tab == Tab.TASKS && i.DeletedAt == null && (Contains(i.Title, query) || Contains(i.Notes, query)))

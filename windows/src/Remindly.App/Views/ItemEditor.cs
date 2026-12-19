@@ -42,7 +42,7 @@ public sealed class ItemEditor : EditorWindow
     private ComboBox? _taskList, _taskStatus, _list, _unit, _shop, _product, _lapseUnit, _platform;
     private TextBox? _qty, _price, _lapse, _url, _topic, _hours;
     private CheckBox? _staple;
-    // 2.42: "Also add to Today's Pending" — the task is shown there as a reference.
+    // 2.43: "Also add to Today's Pending" — the task is shown there as a reference.
     private CheckBox? _alsoPending;
     private readonly bool _startReferenced;
     /// <summary>The list the popup opened with (0 = Un-grouped). Lists that arrive while it is open do not change it.</summary>
@@ -55,7 +55,7 @@ public sealed class ItemEditor : EditorWindow
         var item = state.NewItem(tab, title);
         if (dueAt is long due) item = item with { DueAt = due, DueHasTime = true };
         else item = state.WithNewDue(item, editor: true);
-        // 2.42: opened inside Today's Pending, the task is saved in Un-grouped and the checkbox starts ticked.
+        // 2.43: opened inside Today's Pending, the task is saved in Un-grouped and the checkbox starts ticked.
         bool fromPending = tab == Tab.TASKS && listId is > 0 && TaskLists.Pending(state.Settings.TaskLists)?.Id == listId;
         if (fromPending) listId = TaskLists.UngroupedId;
         if (tab == Tab.TASKS && listId is > 0)
@@ -87,6 +87,15 @@ public sealed class ItemEditor : EditorWindow
             TaskLists.NameOf(_chooseDestination ? null : TaskLists.HomeIdOf(item, state.Settings.TaskLists), state.Settings.TaskLists)));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
         _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
+        if (item.Tab == Tab.TASKS && TextCheckRules.Offered(Theme.Design))
+        {
+            // The check before saving: marks while typing, and a new answer is needed once the words change.
+            SpellMarks.Attach(_title); SpellMarks.Attach(_notes);
+            // Words typed after an answer need a new answer, and an older answer's Undo no longer fits them.
+            void Changed() { _checkAnswered = false; _typed = null; _corrected = 0; }
+            _title.TextChanged += (_, _) => Changed();
+            _notes.TextChanged += (_, _) => Changed();
+        }
         if (item.Tab == Tab.TASKS) BuildTaskList(item, state);
         if (item.Tab == Tab.SHOP) BuildBuy(item, state);
         if (item.Tab == Tab.LEARN) BuildLearn(item);
@@ -144,7 +153,7 @@ public sealed class ItemEditor : EditorWindow
     private void BuildTaskList(Item item, AppState state)
     {
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
-        // 2.42: no list means Un-grouped, the first choice. Today's Pending is not a list a task is stored in: it
+        // 2.43: no list means Un-grouped, the first choice. Today's Pending is not a list a task is stored in: it
         // shows references, which is what the checkbox under this row is for.
         _taskList.Items.Add(new TaskChoice(TaskLists.UngroupedId, TaskLists.UngroupedName + " (no list)"));
         var all = state.Settings.TaskLists;
@@ -284,8 +293,60 @@ public sealed class ItemEditor : EditorWindow
         ShowWarning(ItemRules.DupActiveMatch(state.Data.Items, _orig.Tab, title, _orig.Id) ? $"\"{title}\" is already on your {TabNames.Title(_orig.Tab)} list." : null);
     }
 
+    private bool _checkAnswered;
+    // What was typed in the fields the check corrected (null for a field it left alone), for Undo correction.
+    private (string? Title, string? Notes)? _typed;
+    private int _corrected;
+
+    /// <summary>
+    /// The check before saving (design A, Tasks, approved 19 Dec 2026): the title and the notes, when new or changed.
+    /// True when the check is now shown and Save must wait for its answer.
+    /// </summary>
+    private bool AskCheck()
+    {
+        if (_orig.Tab != Tab.TASKS) return false;
+        var s = AppState.Current.Settings;
+        string title = _title.Text.Trim(), notes = _notes.Text.Trim();
+        var fields = new List<CheckedField>();
+        var boxes = new List<TextBox>();
+        void Consider(string label, TextBox box, string now, string before)
+        {
+            // A new task is checked whole; an edit is asked only about the words it changed.
+            var found = _isNew ? TextCheckRules.ForAdd(now, s, Theme.Design, s.CheckEditor)
+                : TextCheckRules.ForEdit((before ?? "").Trim(), now, s, Theme.Design, s.CheckEditor);
+            if (found != null) { fields.Add(new CheckedField(label, found)); boxes.Add(box); }
+        }
+        Consider("Title", _title, title, _orig.Title);
+        Consider("Notes", _notes, notes, _orig.Notes);
+        if (fields.Count == 0) return false;
+        void Use(IReadOnlyList<string> texts, int corrected)
+        {
+            string? Typed(TextBox box, string was) => boxes.IndexOf(box) is >= 0 and var n && texts[n] != was ? was : null;
+            var typed = (Typed(_title, title), Typed(_notes, notes));
+            for (int i = 0; i < boxes.Count; i++) boxes[i].Text = texts[i];
+            // After the boxes: writing into them clears the earlier answer (see Changed above).
+            _typed = typed;
+            _corrected = corrected;
+            _checkAnswered = true;
+        }
+        if (CheckModes.Normalize(s.AddCheck) == CheckModes.Auto)
+        {
+            Use(fields.Select(f => f.Result.Apply()).ToList(), fields.Sum(f => f.Result.Fixes.Count()));
+            return false;
+        }
+        ShowCheck(new TextCheckPanel(fields, saving: true, outcome =>
+        {
+            ShowCheck(null);
+            if (outcome.Choice == CheckChoice.KeepEditing) { boxes[0].Focus(); return; }
+            Use(outcome.Texts, outcome.Corrected);
+            SaveAndClose();
+        }));
+        return true;
+    }
+
     protected override bool Save()
     {
+        if (_title.Text.Trim().Length > 0 && !_checkAnswered && AskCheck()) return false;
         var state = AppState.Current; var title = _title.Text.Trim();
         if (title.Length == 0) { ShowWarning("Give it a title."); _title.Focus(); return false; }
         if (!_isNew)
@@ -314,7 +375,7 @@ public sealed class ItemEditor : EditorWindow
             var list = choice.Id is > 0 ? TaskLists.Live(lists).FirstOrDefault(l => l.Id == choice.Id) : null;
             if (choice.Id is > 0 && list == null)
             { ShowWarning("That list is no longer available. Select another task list."); return false; }
-            // A task from before 2.42 that is left where it is, with the tick as it was, is not rewritten: it is
+            // A task from before 2.43 that is left where it is, with the tick as it was, is not rewritten: it is
             // shown by rule. Another list moves it; a change of the tick alone writes only the reference.
             draft = _isNew ? TaskLists.Place(draft, list, referenced, lists, state.Now)
                 : TaskLists.Edited(draft, _openedHome, list, referenced, _startReferenced, lists, state.Now);
@@ -357,13 +418,28 @@ public sealed class ItemEditor : EditorWindow
             HoursSpent = double.TryParse(_hours?.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) && hours >= 0 ? hours : 0,
         };
         state.Upsert(draft);
+        // Undo correction puts back the words as typed and keeps everything else of the save, a move included.
+        Action? undoCorrection = null;
+        if (_corrected > 0 && _typed is { } typed)
+        {
+            long saved = draft.Id;
+            undoCorrection = () =>
+            {
+                if (state.Item(saved) is not { DeletedAt: null } now) return;
+                state.Upsert(now with { Title = typed.Title ?? now.Title, Notes = typed.Notes ?? now.Notes });
+                App.Current.Main.Snack("Correction undone. The task shows what you typed.");
+            };
+        }
         bool movedTask = _orig.Tab == Tab.TASKS && !_isNew &&
             TaskLists.HomeIdOf(draft, state.Settings.TaskLists) != TaskLists.HomeIdOf(_orig, state.Settings.TaskLists);
         if (movedTask || (!_isNew && _orig.Tab != Tab.TASKS && draft.ListId != _orig.ListId))
         {
             var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.UngroupedName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
-            App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
+            if (undoCorrection == null) App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
+            else App.Current.Main.Snack($"Moved to {name}. {TextCheck.CorrectedNote(_corrected)}", () => state.Upsert(_orig), null, undoCorrection, "Undo correction");
         }
+        else if (undoCorrection != null)
+            App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), undoCorrection, "Undo correction");
         else if (_isNew && _orig.Tab == Tab.TASKS)
             App.Current.Main.Snack(TaskWorkspaceRules.AddedMessage(draft.Group ?? TaskLists.UngroupedName, draft.InPending == true));
         else App.Current.Main.Snack(_isNew ? $"Added \"{title}\"" : "Saved");

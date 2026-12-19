@@ -6,7 +6,7 @@ using Remindly.Core;
 namespace Remindly.App.Views;
 
 /// <summary>
-/// 2.42 (round 8, screen 6): Move a task to another list. A task lives in one list, or in Un-grouped without one;
+/// 2.43 (round 8, screen 6): Move a task to another list. A task lives in one list, or in Un-grouped without one;
 /// Today's Pending is not offered, because it only shows references. A reference the task has stays with it.
 /// </summary>
 public sealed class MoveTaskWindow : EditorWindow

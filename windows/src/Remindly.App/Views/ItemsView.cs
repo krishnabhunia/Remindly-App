@@ -60,18 +60,65 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         var destination = TaskListForNew ?? (CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id);
         bool? referenced = _tab == Tab.TASKS
             ? TaskWorkspaceRules.QuickAddReferenced(CurrentLocation, PendingListId(), _alsoPending.IsChecked == true) : null;
-        if (AddQuick(_tab, _quick.Text, destination, referenced)) _quick.Clear();
+        string typed = _quick.Text.Trim();
+        var settings = AppState.Current.Settings;
+        // Design A, Tasks: spelling and grammar are checked before the task is added (approved 19 Dec 2026).
+        var found = _tab == Tab.TASKS ? TextCheckRules.ForAdd(typed, settings, Theme.Design, settings.CheckQuickAdd) : null;
+        if (found == null) { if (AddQuick(_tab, typed, destination, referenced)) _quick.Clear(); return; }
+        if (CheckModes.Normalize(settings.AddCheck) == CheckModes.Auto)
+        {
+            if (AddChecked(_tab, typed, found.Apply(), found.Fixes.Count(), destination, referenced)) _quick.Clear();
+            return;
+        }
+        // Ask: always in a popup. Keep editing leaves the words in the box, and the next Add opens the popup again.
+        // The list and the Today's Pending choice are the ones of the moment Add was pressed.
+        TextCheckWindow.Open(found, outcome =>
+        {
+            if (outcome.Choice == CheckChoice.KeepEditing) { _quick.Focus(); _quick.CaretIndex = _quick.Text.Length; return; }
+            if (AddChecked(_tab, typed, outcome.Texts[0], outcome.Corrected, destination, referenced)) _quick.Clear();
+        });
     }
 
     /// <summary>
-    /// Command-bar callers use the same current-list destination rules as the page. 2.42: a task with no list goes
+    /// Adds a task whose words went through the check before adding. The message then offers Undo correction (the
+    /// task shows the typed words again) and Undo add (the task is removed).
+    /// </summary>
+    internal static bool AddChecked(Tab tab, string typed, string text, int corrected, long? taskListId, bool? inPending = null)
+    {
+        if (AddQuickItem(tab, text, taskListId, inPending) is not { } item) return false;
+        var state = AppState.Current;
+        var main = App.Current.Main;
+        string where = TaskWorkspaceRules.AddedMessage(item.Group ?? TaskLists.UngroupedName, item.InPending == true);
+        void UndoAdd()
+        {
+            if (state.Item(item.Id) is not { DeletedAt: null } added) return;
+            state.DeleteForever(added);
+            main.Snack("Add undone. The task was not kept.");
+        }
+        if (corrected > 0 && text != typed)
+            main.Snack($"{where}. {TextCheck.CorrectedNote(corrected)}", () =>
+            {
+                if (state.Item(item.Id) is not { DeletedAt: null } added) return;
+                state.Upsert(added with { Title = typed });
+                main.Snack($"{where}. Correction undone: the task shows what you typed.", UndoAdd, "Undo add");
+            }, "Undo correction", UndoAdd, "Undo add");
+        else main.Snack($"{where} as typed.", UndoAdd, "Undo add");
+        return true;
+    }
+
+    /// <summary>
+    /// Command-bar callers use the same current-list destination rules as the page. 2.43: a task with no list goes
     /// to Un-grouped; Today's Pending shows it as a reference when <paramref name="inPending"/> says so (null: the
     /// open page decides inside Today's Pending, else Settings → "Also add to Today's Pending" starts ticked).
     /// </summary>
-    public static bool AddQuick(Tab tab, string text, long? taskListId = null, bool? inPending = null)
+    public static bool AddQuick(Tab tab, string text, long? taskListId = null, bool? inPending = null) =>
+        AddQuickItem(tab, text, taskListId, inPending) != null;
+
+    /// <summary>Adds the task and returns it, or null when nothing was added.</summary>
+    private static Item? AddQuickItem(Tab tab, string text, long? taskListId, bool? inPending)
     {
         text = text.Trim();
-        if (text.Length == 0) return false;
+        if (text.Length == 0) return null;
         var state = AppState.Current;
         long pendingId = tab == Tab.TASKS ? PendingListId() : 0;
         if (tab == Tab.TASKS)
@@ -82,7 +129,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             inPending ??= open == pendingId || taskListId == pendingId || state.Settings.AddToPendingDefault;
             if (taskListId == pendingId) { taskListId = TaskLists.UngroupedId; inPending = true; }
         }
-        if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return false;
+        if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return null;
         var item = state.WithNewDue(state.NewItem(tab, text));
         if (tab == Tab.TASKS)
         {
@@ -90,14 +137,14 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             if (taskListId is > 0)
             {
                 list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == taskListId);
-                if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return false; }
+                if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return null; }
             }
             item = TaskLists.Place(item, list, inPending == true, state.Settings.TaskLists, state.Now);
         }
         state.Upsert(item);
         App.Current.Main.Snack(tab == Tab.TASKS
             ? TaskWorkspaceRules.AddedMessage(item.Group ?? TaskLists.UngroupedName, item.InPending == true) : $"Added to {TabNames.Title(tab)}");
-        return true;
+        return item;
     }
 
     /// <summary>The tasks a list shows now. Today's Pending: its references, a Done one until the next morning (or as set).</summary>
@@ -564,7 +611,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         App.Current.Main.Snack("Moved to the Bin", () => AppState.Current.Upsert(current));
     }
     /// <summary>
-    /// 2.42: Copy to or Remove from Today's Pending. Only the reference changes: the task stays in its own list
+    /// 2.43: Copy to or Remove from Today's Pending. Only the reference changes: the task stays in its own list
     /// (or in Un-grouped), and it is the same task in both places.
     /// </summary>
     internal static void SetPending(Item item, bool on)
@@ -657,7 +704,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         if (!string.IsNullOrWhiteSpace(item.Url)) Add("Open link", () => InstallInfo.OpenUrl(item.Url!));
         if (item.Tab == Tab.TASKS)
         {
-            // 2.42: the reference in Today's Pending, and the task's own list.
+            // 2.43: the reference in Today's Pending, and the task's own list.
             bool referenced = TaskLists.InPending(state.Item(item.Id) ?? item, state.Settings.TaskLists);
             menu.Items.Add(new Separator());
             Add(referenced ? "Remove from Today's Pending" : "Copy to Today's Pending", () => SetPending(item, !referenced));
@@ -669,7 +716,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     private static List<UIElement> TagList(Item item, long now, bool pendingView = false)
     {
         var tags = new List<UIElement>();
-        // 2.42: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
+        // 2.43: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
         if (PendingWord(item, now, pendingView) is { } word)
             tags.Add(WorkspaceUi.Identify(pendingView ? Ui.Tag(word, Ui.Res("AmberBrush"), Ui.Res("AmberSoftBrush"))
                 : Ui.Tag(word, Ui.Res("BlueBrush"), Ui.Res("BlueSoftBrush")), $"task-pending-tag-{item.Id}", word));

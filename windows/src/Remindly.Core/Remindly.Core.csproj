@@ -19,6 +19,8 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../docs/FEATURES.md" LogicalName="FEATURES.md" />
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <!-- The English word list of the spelling check (tools/build_wordlist.py; licence beside it). -->
+    <EmbeddedResource Include="Data/words-en.txt.gz" LogicalName="words-en.txt.gz" />
   </ItemGroup>
 
   <!-- Firebase client configuration is injected from the existing GitHub Actions secret.

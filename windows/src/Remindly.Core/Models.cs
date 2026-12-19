@@ -85,8 +85,8 @@ public sealed record Item
     /// <summary>TaskList for TASKS (null = Un-grouped), ShopList for SHOP (null = Unsorted).</summary>
     public long? ListId { get; init; }
     /// <summary>
-    /// 2.42: the task is also shown in Today's Pending, as a reference; it still lives in its own list. Unset on a
-    /// task from before 2.42: then a task without a list of its own counts as referenced (<see cref="TaskLists.InPending"/>).
+    /// 2.43: the task is also shown in Today's Pending, as a reference; it still lives in its own list. Unset on a
+    /// task from before 2.43: then a task without a list of its own counts as referenced (<see cref="TaskLists.InPending"/>).
     /// </summary>
     public bool? InPending { get; init; }
     /// <summary>When the task was put into Today's Pending; before today = "Carried over". Unset: the day it was added.</summary>
@@ -351,13 +351,29 @@ public sealed record AppSettings
     /// <summary>The task order the Tasks page starts with; empty = as on the phone.</summary>
     public string DefaultTaskSort { get; init; } = "";
 
-    // 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references. This PC's own choices.
+    // 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references. This PC's own choices.
     /// <summary>"Also add to Today's Pending" starts ticked on a new task (New task popup and quick add).</summary>
     public bool AddToPendingDefault { get; init; } = true;
     /// <summary>When a task marked Done leaves Today's Pending: <see cref="TaskLists.LeaveNextDay"/> or <see cref="TaskLists.LeaveNow"/>.</summary>
     public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
     /// <summary>Lists inside lists (2.44): "ANY" number of levels, or at most "THREE".</summary>
     public string ListLevels { get; init; } = TaskTree.LevelsAny;
+    // Spelling and grammar check before a task is added (design A, approved 19 Dec 2026). This PC's own choices
+    // and words: kept on import and never published to the phone (the Android app has no check yet).
+    /// <summary>When a task is added: <see cref="CheckModes"/> Ask (a popup), Auto (correct at once) or Off.</summary>
+    public string AddCheck { get; init; } = CheckModes.Default;
+    /// <summary>While typing: <see cref="TypingMarkModes"/> Mark (underlines) or Off.</summary>
+    public string TypingMarks { get; init; } = TypingMarkModes.Default;
+    public bool CheckSpelling { get; init; } = true;
+    public bool CheckGrammar { get; init; } = true;
+    /// <summary>Where the check runs: quick add, the New task and edit popup, tasks added by voice.</summary>
+    public bool CheckQuickAdd { get; init; } = true;
+    public bool CheckEditor { get; init; } = true;
+    public bool CheckVoice { get; init; } = true;
+    /// <summary>Off: a word that is not in the dictionary is left as it is and not asked about.</summary>
+    public bool AskUnknownWords { get; init; } = true;
+    /// <summary>The personal dictionary (<see cref="PersonalWords"/>): words the check never marks.</summary>
+    public List<string> PersonalDictionary { get; init; } = new();
 
     /// <summary>
     /// A read-only copy of the phone's own settings that Windows follows (approved S1–S16). It comes from the synced

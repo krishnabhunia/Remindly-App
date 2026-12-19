@@ -28,7 +28,7 @@ data class TaskList(
 
 private fun taskListKey(name: String) = name.trim().lowercase(Locale.ROOT)
 
-/** Un-grouped (2.42) is the standing place of every task without a list; it has no record, so its name is reserved. */
+/** Un-grouped (2.43) is the standing place of every task without a list; it has no record, so its name is reserved. */
 const val UNGROUPED_LIST_NAME = "Un-grouped"
 const val PENDING_LIST_NAME = "Today's Pending"
 const val PENDING_LEAVE_NEXT_DAY = "NEXT_DAY"
@@ -41,14 +41,14 @@ fun reservedTaskListName(name: String): Boolean = name.trim().let { n ->
 fun validTaskListName(name: String): Boolean = name.isNotBlank() && !reservedTaskListName(name)
 
 /**
- * A name a stored list may have. Only "Unsorted" was refused before 2.42, so a list that was named "Un-grouped" or
+ * A name a stored list may have. Only "Unsorted" was refused before 2.43, so a list that was named "Un-grouped" or
  * "Ungrouped" then is still a list, with its tasks; it is simply renamed when it is next edited.
  */
 fun storedTaskListName(name: String): Boolean = name.isNotBlank() && !name.trim().equals("Unsorted", ignoreCase = true)
 
 /**
- * 2.42: a task may be saved without a list — it then lives in Un-grouped. Only a list that is chosen must still
- * exist. (Before 2.42 a new task needed a list when Tasks opened on the lists.)
+ * 2.43: a task may be saved without a list — it then lives in Un-grouped. Only a list that is chosen must still
+ * exist. (Before 2.43 a new task needed a list when Tasks opened on the lists.)
  */
 @Suppress("UNUSED_PARAMETER")
 fun taskEditorListAllowed(
@@ -60,7 +60,7 @@ fun taskEditorListAllowed(
 fun healTaskList(list: TaskList): TaskList = list.copy(
     name = (list.name ?: "").trim(),
     icon = list.icon?.trim()?.takeIf { it.isNotBlank() },
-    // Today's Pending shows references (2.42): it is never Recursive, or its reset would reach tasks of other lists.
+    // Today's Pending shows references (2.43): it is never Recursive, or its reset would reach tasks of other lists.
     type = if (isRecursiveList(list) && !isPendingRecord(list)) TASK_LIST_RECURSIVE else null,
     color = cleanListColor(list.color),
     parentId = list.parentId?.takeIf { it > 0L && it != list.id },
@@ -82,7 +82,7 @@ fun taskListNamed(lists: List<TaskList>, name: String?): TaskList? {
     return liveTaskLists(lists).firstOrNull { taskListKey(it.name) == key }
 }
 
-// ───────────── Today's Pending: the default list, holding references (2.42, same rules as Windows' TaskLists) ─────────────
+// ───────────── Today's Pending: the default list, holding references (2.43, same rules as Windows' TaskLists) ─────────────
 
 /** The id comes from the name, like every seeded list, so the phone and the PC arrive at one list. */
 val pendingTaskListId: Long get() = seedTaskListId(PENDING_LIST_NAME)
@@ -109,7 +109,7 @@ fun ensurePendingTaskList(settings: AppSettings, now: Long): AppSettings {
 
 /**
  * The list a task lives in, or null for Un-grouped. A stamped task never falls back to an old name when its list
- * was removed. Today's Pending is never that list (2.42): it holds references, so a task that Windows 2.30 to 2.41
+ * was removed. Today's Pending is never that list (2.43): it holds references, so a task that Windows 2.30 to 2.41
  * stored in it lives in Un-grouped and is referenced from there.
  */
 fun taskListIdOf(item: Item, lists: List<TaskList>): Long? {
@@ -148,7 +148,7 @@ private fun startOfLocalDay(now: Long, zone: java.util.TimeZone): Long {
 }
 
 /**
- * True when the task is referenced from Today's Pending. The stored flag decides; a task from before 2.42 has none,
+ * True when the task is referenced from Today's Pending. The stored flag decides; a task from before 2.43 has none,
  * and then a task without a list of its own is referenced. One task, two places: nothing is copied, so Done, an
  * edit or a delete in either place is the same change.
  */
@@ -190,7 +190,7 @@ fun removeTaskFromPending(item: Item, lists: List<TaskList>): Item = settleTask(
 
 /**
  * The task in another list (null = Un-grouped). Its reference in Today's Pending moves with it: the flag is written
- * only when the move alone would change whether the task is referenced (a task from before 2.42 has no flag).
+ * only when the move alone would change whether the task is referenced (a task from before 2.43 has no flag).
  */
 fun moveTaskTo(item: Item, target: TaskList?, lists: List<TaskList>): Item {
     val was = taskReferenced(item, lists)

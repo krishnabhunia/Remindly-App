@@ -10,13 +10,19 @@ public class SettingsTabsTests
 {
     private static readonly string[] Five = { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" };
 
+    // Design A: the five tabs plus Typing before Account & sync (check before adding, approved 19 Dec 2026).
+    private static readonly string[] Six = { "General", "Appearance", "Tasks & lists", "Alerts", "Typing", "Account & sync" };
+
     [Fact]
-    public void Design_A_has_five_tabs_because_Bin_and_About_are_pages_of_their_own()
+    public void Design_A_has_six_tabs_because_Bin_and_About_are_pages_of_their_own_and_it_has_Typing()
     {
-        Assert.Equal(Five, SettingsTabs.For(Designs.Fluent).Select(t => t.Label));
-        Assert.Equal(new[] { SettingsTabs.General, SettingsTabs.Appearance, SettingsTabs.Tasks, SettingsTabs.Alerts, SettingsTabs.Account },
+        Assert.Equal(Six, SettingsTabs.For(Designs.Fluent).Select(t => t.Label));
+        Assert.Equal(new[] { SettingsTabs.General, SettingsTabs.Appearance, SettingsTabs.Tasks, SettingsTabs.Alerts, SettingsTabs.Typing, SettingsTabs.Account },
             SettingsTabs.For(Designs.Fluent).Select(t => t.Code));
-        Assert.Equal(Five, SettingsTabs.For(null).Select(t => t.Label));   // an unknown design is design A
+        Assert.Equal(Six, SettingsTabs.For(null).Select(t => t.Label));   // an unknown design is design A
+        Assert.Equal(new[] { SettingsTabs.SecTyping }, SettingsTabs.Sections(SettingsTabs.Typing, Designs.Fluent));
+        Assert.Equal(SettingsTabs.General, SettingsTabs.Normalize(SettingsTabs.Typing, Designs.Board));   // B, C and D have no Typing tab
+        Assert.Equal("Typing", SettingsTabs.Label(SettingsTabs.Typing));
     }
 
     [Theory]

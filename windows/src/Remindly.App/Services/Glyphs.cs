@@ -32,7 +32,7 @@ public static class Glyphs
     public const string Cloud = "\uE753";
     public const string Pin = "\uE718";
     public const string Microphone = "\uE720";
-    // 2.42: Copy to / Remove from Today's Pending, Move to another list, Un-grouped.
+    // 2.43: Copy to / Remove from Today's Pending, Move to another list, Un-grouped.
     public const string Bell = "\uEA8F";
     public const string BellOff = "\uE7ED";
     public const string MoveToList = "\uE8DE";
