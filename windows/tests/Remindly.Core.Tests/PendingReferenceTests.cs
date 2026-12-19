@@ -248,30 +248,35 @@ public class PendingReferenceTests
     {
         // The task's list (id 999) has not arrived on this PC yet, so the popup shows it under Un-grouped.
         var waiting = Task(1, 999, "Garden", false);
-        var ticked = TaskLists.Edited(waiting, waiting, null, referenced: true, wasReferenced: false, Lists, Now);
+        var ticked = TaskLists.Edited(waiting, 0, null, referenced: true, wasReferenced: false, Lists, Now);
         Assert.Equal(999, ticked.ListId);
         Assert.Equal("Garden", ticked.Group);
         Assert.True(ticked.InPending);
         Assert.Equal(Now, ticked.PendingAt);
-        var unticked = TaskLists.Edited(ticked, ticked, null, referenced: false, wasReferenced: true, Lists, Now);
+        var unticked = TaskLists.Edited(ticked, 0, null, referenced: false, wasReferenced: true, Lists, Now);
         Assert.Equal(999, unticked.ListId);
         Assert.False(unticked.InPending);
         // Nothing chosen differently: the task is not rewritten.
-        Assert.Same(waiting, TaskLists.Edited(waiting, waiting, null, false, false, Lists, Now));
+        Assert.Same(waiting, TaskLists.Edited(waiting, 0, null, false, false, Lists, Now));
         // Another list chosen: it moves, and the reference goes with it.
-        var moved = TaskLists.Edited(ticked, ticked, Office, referenced: true, wasReferenced: true, Lists, Now);
+        var moved = TaskLists.Edited(ticked, 0, Office, referenced: true, wasReferenced: true, Lists, Now);
         Assert.Equal(Office.Id, moved.ListId);
         Assert.True(TaskLists.InPending(moved, Lists));
         // A task in a list, tick changed only: same list, reference added.
         var home = Task(2, Home.Id, "Home");
-        var both = TaskLists.Edited(home, home, Home, referenced: true, wasReferenced: false, Lists, Now);
+        var both = TaskLists.Edited(home, Home.Id, Home, referenced: true, wasReferenced: false, Lists, Now);
         Assert.Equal(Home.Id, both.ListId);
         Assert.True(both.InPending);
         // A task that 2.30 to 2.41 stored in Today's Pending, unticked: its real place (no list) is written.
         var stored = Task(3, Pending.Id, TaskLists.PendingName);
-        var left = TaskLists.Edited(stored, stored, null, referenced: false, wasReferenced: true, Lists, Now);
+        var left = TaskLists.Edited(stored, 0, null, referenced: false, wasReferenced: true, Lists, Now);
         Assert.Null(left.ListId);
         Assert.False(TaskLists.InPending(left, Lists));
+        // The list arrives while the popup is open: the popup opened under Un-grouped and nothing else was chosen,
+        // so the task still keeps its list.
+        var arrived = Lists.Append(new TaskList { Id = 999, Name = "Garden", CreatedAt = 1, UpdatedAt = 1 }).ToArray();
+        Assert.Same(waiting, TaskLists.Edited(waiting, 0, null, false, false, arrived, Now));
+        Assert.Equal(999, TaskLists.Edited(waiting, 0, null, true, false, arrived, Now).ListId);
     }
 
     [Fact]

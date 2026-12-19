@@ -200,13 +200,14 @@ fun moveTaskTo(item: Item, target: TaskList?, lists: List<TaskList>): Item {
 }
 
 /**
- * An edited task with the list and the tick chosen in its editor. The task is moved only when another list was
- * chosen: a change of the tick alone leaves its place as it is, so a task whose list has not arrived on this phone
- * yet (it shows under Un-grouped until then) keeps that list.
+ * An edited task with the list and the tick chosen in its editor. The task is moved only when the person chose
+ * another list than the one the editor opened with ([openedListId], null = Un-grouped): a change of the tick alone
+ * leaves its place as it is. So a task whose list has not arrived on this phone yet (it shows under Un-grouped
+ * until then) keeps that list, also when the list arrives while the editor is open.
  */
-fun editedTaskPlace(item: Item, original: Item, chosen: TaskList?, alsoPending: Boolean, wasInPending: Boolean,
+fun editedTaskPlace(item: Item, openedListId: Long?, chosen: TaskList?, alsoPending: Boolean, wasInPending: Boolean,
                     lists: List<TaskList>, now: Long): Item {
-    val sameHome = taskListIdOf(original, lists) == chosen?.id
+    val sameHome = openedListId == chosen?.id
     val placed = if (sameHome) item else moveTaskTo(item, chosen, lists)
     return when {
         alsoPending == wasInPending -> placed

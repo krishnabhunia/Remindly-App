@@ -45,6 +45,8 @@ public sealed class ItemEditor : EditorWindow
     // 2.42: "Also add to Today's Pending" — the task is shown there as a reference.
     private CheckBox? _alsoPending;
     private readonly bool _startReferenced;
+    /// <summary>The list the popup opened with (0 = Un-grouped). Lists that arrive while it is open do not change it.</summary>
+    private long _openedHome;
     private Slider? _progress;
 
     public static void New(Tab tab, long? listId = null, string title = "", long? dueAt = null)
@@ -151,7 +153,8 @@ public sealed class ItemEditor : EditorWindow
         foreach (var (list, _) in tree.Flat())
             _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + tree.PathText(list.Id) +
                 (TaskListCycle.IsRecursive(list) ? "  ↻ repeats with the list" : "")));
-        long selected = _chooseDestination ? TaskLists.UngroupedId : TaskLists.HomeIdOf(item, all) ?? TaskLists.UngroupedId;
+        _openedHome = TaskLists.HomeIdOf(item, all) ?? TaskLists.UngroupedId;
+        long selected = _chooseDestination ? TaskLists.UngroupedId : _openedHome;
         _taskList.SelectedItem = _taskList.Items.Cast<TaskChoice>().First(c => c.Id == selected);
         _taskStatus = WorkspaceUi.Identify(Combo(new[] { "Active", "Done" }, item.Done ? "Done" : "Active"), "task-editor-status", "Task status");
         Form.Children.Add(TwoColumns(Labeled("Task list", _taskList), Labeled("Status", _taskStatus)));
@@ -314,7 +317,7 @@ public sealed class ItemEditor : EditorWindow
             // A task from before 2.42 that is left where it is, with the tick as it was, is not rewritten: it is
             // shown by rule. Another list moves it; a change of the tick alone writes only the reference.
             draft = _isNew ? TaskLists.Place(draft, list, referenced, lists, state.Now)
-                : TaskLists.Edited(draft, _orig, list, referenced, _startReferenced, lists, state.Now);
+                : TaskLists.Edited(draft, _openedHome, list, referenced, _startReferenced, lists, state.Now);
             // In a Recursive list the list is the repeat (2.32): the task's own Repeat is switched off, after asking.
             if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
             {
