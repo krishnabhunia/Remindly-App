@@ -1228,6 +1228,10 @@ public sealed class SettingsView : Grid, IPage
     /// what happens the next day, which tasks ring, and how it shows. One setting for the phone and this PC: a change
     /// here is sent to the phone at the next sync, and a change on the phone arrives here the same way.
     /// </summary>
+    /// <summary>Writes "Next ring" of the open alarm section again (2.45): the reminder tick calls it when that time has passed.</summary>
+    public static void RefreshPendingAlarmNext() { try { _alarmNextRefresh?.Invoke(); } catch { } }
+    private static Action? _alarmNextRefresh;
+
     private static StackPanel PendingAlarmSection(AppState state)
     {
         var sec = Section("Today's Pending alarm", "Rings at a regular gap while Today's Pending has pending tasks. Same on the phone and this PC.");
@@ -1250,6 +1254,7 @@ public sealed class SettingsView : Grid, IPage
             if (!fromBox.IsKeyboardFocused) fromBox.Text = PendingAlarm.TimeText(now.FromMin);
             if (!toBox.IsKeyboardFocused) toBox.Text = PendingAlarm.TimeText(now.ToMin);
         }
+        _alarmNextRefresh = Show;
         var alarm = state.Settings.PendingAlarm;
         sec.Children.Add(WorkspaceUi.Identify(Ui.Setting("Ring while Today's Pending has pending tasks", alarm.On,
             on => Change(s => s with { On = on }), "Turn this off and the list never rings."), "settings-pending-alarm-on", "Ring while Today's Pending has pending tasks"));

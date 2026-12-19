@@ -77,6 +77,19 @@ class PendingAlarmTest {
         assertEquals(at(20, 2, 30), pendingAlarmNextSlot(default, eveningUtc, kolkata))
     }
 
+    @Test fun aPageReadsTheClockAgainJustAfterItsNextRing() {
+        // 11:07: the next ring is 11:30, so the page waits 23 minutes and one second.
+        assertEquals(23 * 60_000L + 1_000L, pendingAlarmClockWait(default, now, utc))
+        // At 11:30:00.500 the ring has not passed for the page yet; it waits for 12:00.
+        assertEquals(at(19, 12) - at(19, 11, 30) + 1_000L, pendingAlarmClockWait(default, at(19, 11, 30), utc))
+        // Never longer than an hour (the alarm off, or the next ring tomorrow); always past the ring by a second.
+        assertEquals(3_600_000L, pendingAlarmClockWait(default.copy(on = false), now, utc))
+        assertEquals(3_600_000L, pendingAlarmClockWait(default, at(19, 22, 30), utc))
+        assertEquals(1_001L, pendingAlarmClockWait(default, at(19, 11, 30) - 1, utc))     // one millisecond before the ring
+        // After the wait the text names the ring after.
+        assertEquals("12:00 today", pendingAlarmNextText(default, at(19, 11, 30) + 1_000L, utc))
+    }
+
     @Test fun aTapOnTheAlarmLandsOnTasksFirst() {
         assertEquals(PendingOpenRoute.TASKS_TAB, pendingOpenRoute(tasksTabVisible = true, shopMode = false, settingsPageOpen = false))
         assertEquals(PendingOpenRoute.FLIP_TO_TASKS, pendingOpenRoute(tasksTabVisible = true, shopMode = true, settingsPageOpen = false))

@@ -163,6 +163,15 @@ fun parsePendingAlarmTime(text: String?): Int? {
     return if (h in 0..23 && m in 0..59) h * 60 + m else null
 }
 
+/**
+ * How long a page that shows "Next ring" may wait before reading the clock again: until just after that ring time,
+ * at least a second and at most an hour (the hour covers an alarm that is off, and the turn of the day).
+ */
+fun pendingAlarmClockWait(alarm: PendingAlarm, now: Long, zone: TimeZone = TimeZone.getDefault()): Long {
+    val next = pendingAlarmNextSlot(alarm, now, zone) ?: return 3_600_000L
+    return (next - now + 1_000L).coerceIn(1_000L, 3_600_000L)
+}
+
 /** The system broadcasts after which the alarm is armed again: a new time zone, or the clock set by hand. */
 fun clockChangeRearms(action: String?): Boolean =
     action == "android.intent.action.TIMEZONE_CHANGED" || action == "android.intent.action.TIME_SET"

@@ -942,7 +942,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                     ChoiceChips(PENDING_ALARM_GAPS.map { pendingAlarmGapLabel(it) }, PENDING_ALARM_GAPS.indexOf(alarm.gapMin), TasksPal.accent) { i ->
                         PendingAlarmEngine.change(context) { it.copy(gapMin = PENDING_ALARM_GAPS[i]) }
                     }
-                    Text("Next ring: " + pendingAlarmNextText(alarm, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                    Text("Next ring: " + pendingAlarmNextText(alarm, pendingAlarmClock(alarm)), style = MaterialTheme.typography.bodySmall, color = InkSubtle)
                     Text("Ring between", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     // What is typed stays in the two fields until the person leaves a field or presses Done; only then
                     // are the hours saved. Saving while typing turned "09:3" (on the way to "09:30") into 09:03.

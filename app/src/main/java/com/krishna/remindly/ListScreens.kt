@@ -642,7 +642,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             // 2.45 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
             if (inPendingView && !calendarMode) {
                 val alarm = healPendingAlarm(settings.pendingAlarm)
-                val nowMs = maxOf(System.currentTimeMillis(), pendingDay)
+                // The strip follows the clock: when its next ring has passed it names the one after.
+                val nowMs = maxOf(pendingAlarmClock(alarm), pendingDay)
                 val stopped = pendingAlarmStopped(alarm, nowMs)
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -3573,4 +3574,19 @@ private fun GroupMenuSheet(tab: Tab, name: String, items: List<Item>, pal: TabPa
             }
         }
     }
+}
+
+/**
+ * 2.45: the clock for a "Next ring" text. It is read again just after that ring time has passed, so an open page
+ * names the next ring also when nothing else on it changes.
+ */
+@Composable
+fun pendingAlarmClock(alarm: PendingAlarm): Long {
+    val now by produceState(initialValue = System.currentTimeMillis(), alarm) {
+        while (true) {
+            kotlinx.coroutines.delay(pendingAlarmClockWait(alarm, System.currentTimeMillis()))
+            value = System.currentTimeMillis()
+        }
+    }
+    return now
 }

@@ -125,7 +125,12 @@ public sealed class ReminderService
         if (PendingAlarm.StripStale(_alarmNextShown, next))
         {
             _alarmNextShown = next;
-            try { (App.Current.Main?.Page.Content as Views.ItemsView)?.RefreshAlarmStrip(); } catch (Exception e) { Log.Error("Alarm strip refresh failed", e); }
+            try
+            {
+                (App.Current.Main?.Page.Content as Views.ItemsView)?.RefreshAlarmStrip();
+                if (App.Current.Main?.Page.Content is Views.SettingsView) Views.SettingsView.RefreshPendingAlarmNext();
+            }
+            catch (Exception e) { Log.Error("Alarm strip refresh failed", e); }
         }
         if (_startupPending) return;
         if (PendingAlarm.DueSlot(settings, state.Now, state.Settings.PendingAlarmLastRung) is not long slot) return;
