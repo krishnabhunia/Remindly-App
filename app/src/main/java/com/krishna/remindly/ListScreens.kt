@@ -1421,6 +1421,8 @@ fun AddEditSheet(
     var selectedTaskListId by remember {
         mutableStateOf(existing?.let { taskListIdOf(it, settings.taskLists) } ?: if (existing == null) taskListPrefill?.id else null)
     }
+    // The list the editor opened with (null = Un-grouped). Lists that arrive while it is open do not change it.
+    val openedTaskListId = remember { existing?.let { taskListIdOf(it, settings.taskLists) } }
     var taskListError by remember { mutableStateOf(false) }
     // 2.42: "Also add to Today's Pending" — a reference to this task, not a second copy.
     val startInPending = remember(existing?.id) {
@@ -1558,13 +1560,13 @@ fun AddEditSheet(
         val placed = if (tab != Tab.TASKS) built else {
             val lists = currentSettings.taskLists
             val isNewTask = existing == null || duplicate
-            val sameHome = !isNewTask && taskListIdOf(base, lists) == selectedTaskList?.id
+            val sameHome = !isNewTask && openedTaskListId == selectedTaskList?.id
             when {
                 isNewTask -> placeTask(built, selectedTaskList, alsoPending, lists, System.currentTimeMillis())
                 sameHome && alsoPending == startInPending -> built.copy(listId = base.listId, group = base.group)
                 else -> editedTaskPlace(
                     built.copy(listId = base.listId, group = base.group, inPending = base.inPending, pendingAt = base.pendingAt),
-                    base, selectedTaskList, alsoPending, startInPending, lists, System.currentTimeMillis())
+                    openedTaskListId, selectedTaskList, alsoPending, startInPending, lists, System.currentTimeMillis())
             }
         }
         if (tab == Tab.TASKS && placed.inPending == true) TaskListStore.ensurePending(context)
