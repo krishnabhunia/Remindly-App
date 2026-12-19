@@ -26,6 +26,16 @@ public sealed partial class ItemsView
 
     // ───────────── Shared parts ─────────────
 
+    // Compact rows: a row narrower than this shows its tags on a second line, so they are never squeezed.
+    private const double ListRowWide = 1080, TaskRowWide = 940;
+
+    /// <summary>A row's grid gets a second line, used only while the row is narrow.</summary>
+    private static void TwoLines(Grid row)
+    {
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+    }
+
     /// <summary>A fixed width that grows with the text size chosen for the whole app (step 6), so words still fit.</summary>
     private static double DeckWidth(double drawn) => drawn * Math.Clamp(TextLook.Size(100) / 100, 1, 1.5);
 
@@ -203,14 +213,25 @@ public sealed partial class ItemsView
         var row = WorkspaceUi.ButtonsRight
             ? Ui.Columns("Auto,Auto,*,Auto,Auto,Auto", DeckIcon(icon, record, 32), nameHost, chips, progress, count, icons)
             : Ui.Columns("Auto,Auto,Auto,*,Auto,Auto", DeckIcon(icon, record, 32), nameHost, icons, chips, progress, count);
+        int chipsColumn = WorkspaceUi.ButtonsRight ? 2 : 3;
+        TwoLines(row);
         var card = DeckOpenCard(id, name, row, new Thickness(10, 5, 12, 5), 44);
         card.Margin = new Thickness(0, 0, 0, 4);
         WorkspaceUi.WatchActionVisibility(card, icons);
-        // In a narrow window the bar steps aside first, then the counts; the active count always stays.
+        // In a narrow window the tags go to a second line under the name, the bar steps aside, then the counts;
+        // the name, the icons and the active count always stay on the first line.
+        bool? below = null;
         card.SizeChanged += (_, _) =>
         {
             bar.Visibility = total == 0 || card.ActualWidth < 900 ? Visibility.Collapsed : Visibility.Visible;
             counts.Visibility = card.ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
+            bool narrow = chips.Children.Count > 0 && card.ActualWidth < ListRowWide;
+            if (narrow == below) return;
+            below = narrow;
+            Grid.SetRow(chips, narrow ? 1 : 0);
+            Grid.SetColumn(chips, narrow ? 1 : chipsColumn);
+            Grid.SetColumnSpan(chips, narrow ? 5 : 1);
+            chips.Margin = narrow ? new Thickness(10, 0, 0, 2) : new Thickness(0);
         };
         if (total == 0) bar.Visibility = Visibility.Collapsed;
         return Levelled(card, place, id, name, top: 6);
@@ -356,6 +377,7 @@ public sealed partial class ItemsView
         UIElement Added() => (UIElement?)added ?? new Border();
 
         FrameworkElement body;
+        Action<Border>? reflow = null;
         var padding = new Thickness(12, 8, 12, 8);
         if (mini)
         {
@@ -391,10 +413,25 @@ public sealed partial class ItemsView
             title.MaxWidth = 380;
             var nameHost = new Border { Child = title, MinWidth = 210, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             actions.Margin = new Thickness(0, 0, 4, 0);
-            body = right
+            var row = right
                 ? Ui.Columns("Auto,Auto,*,Auto,Auto", check, nameHost, chips, Added(), actions)
                 : Ui.Columns("Auto,Auto,Auto,*,Auto", check, nameHost, actions, chips, Added());
+            TwoLines(row);
+            body = row;
             padding = new Thickness(12, 4, 12, 4);
+            // In a narrow window the tags (and the day added) go to a second line; a task without tags stays one line.
+            bool? below = null;
+            reflow = card =>
+            {
+                bool narrow = chips.Children.Count > 0 && card.ActualWidth < TaskRowWide;
+                if (narrow == below) return;
+                below = narrow;
+                Grid.SetRow(chips, narrow ? 1 : 0);
+                Grid.SetColumn(chips, narrow ? 1 : right ? 2 : 3);
+                Grid.SetColumnSpan(chips, narrow ? (right ? 4 : 3) : 1);
+                chips.Margin = narrow ? new Thickness(2, 0, 0, 2) : new Thickness(0);
+                if (!right && added != null) Grid.SetRow(added, narrow ? 1 : 0);
+            };
         }
 
         var card = Ui.Card(body);
@@ -410,6 +447,7 @@ public sealed partial class ItemsView
         WorkspaceUi.Identify(card, $"task-card-{item.Id}", item.Title);
         WorkspaceUi.WatchActionVisibility(card, rowActions);
         if (item.Personal) card.BorderBrush = Ui.Res("AccentSoftBrush");
+        if (reflow != null) card.SizeChanged += (_, _) => reflow(card);
         return DoneFlow.Track(card, key);
     }
 

@@ -35,9 +35,10 @@ internal static class CardDeckSmoke
             TaskLists = TaskLists.Merge(s.TaskLists, new[] { list, inner, weekly }),
             Phone = s.Phone with { TasksMoveDelaySec = 3 },
         }), now));
-        Item In(TaskList home, string title) => state.NewItem(Tab.TASKS, title) with { ListId = home.Id, Group = home.Name, AlertType = "OFF" };
-        var overdue = In(list, "R9 Overdue task") with { DueAt = now - 2 * Day, DueHasTime = false, Notes = "R9 note" };
-        var later = In(list, "R9 Later task") with { DueAt = now + 3 * Day, DueHasTime = false };
+        Item In(TaskList home, string title) => state.NewItem(Tab.TASKS, title) with { ListId = home.Id, Group = home.Name };
+        // The two dated tasks are muted, so no reminder card opens over the page while it is checked.
+        var overdue = In(list, "R9 Overdue task") with { DueAt = now - 2 * Day, DueHasTime = false, Notes = "R9 note", AlertType = "OFF" };
+        var later = In(list, "R9 Later task") with { DueAt = now + 3 * Day, DueHasTime = false, AlertType = "OFF" };
         var plain = In(list, "R9 Plain task") with { DueAt = null };
         var done = In(list, "R9 Done task") with { Done = true, DoneAt = now, DueAt = null };
         var deep = In(inner, "R9 Inner task") with { DueAt = null };
@@ -103,11 +104,18 @@ internal static class CardDeckSmoke
             var card = Require<Border>(view, ListCardId(list.Id));
             var icons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
             var progress = Find<StackPanel>(view, $"task-list-progress-{list.Id}");
-            check(card.ActualHeight < 60 && SameRow<Grid>(Require<Button>(view, $"edit-task-list-{list.Id}"), icons) && progress != null
+            var listName = Require<Button>(view, $"edit-task-list-{list.Id}");
+            check(Require<Border>(view, ListCardId(inner.Id)).ActualHeight < 60 && SameRow<Grid>(listName, icons) && progress != null
                 && SameRow<Grid>(icons, progress!),
                 p + "a list is one slim row: name, action icons, then counts and progress in the same row");
-            check(progress != null && At(progress!).X > At(icons).X && At(Require<Border>(view, $"task-list-active-{list.Id}")).X > At(progress!).X,
+            // The counts and the bar step aside in a narrow window, so the active count may start where they would.
+            check(progress != null && At(progress!).X > At(icons).X && At(Require<Border>(view, $"task-list-active-{list.Id}")).X >= At(progress!).X,
                 p + "the icons come right after the name; the counts, the bar and the active count are at the right");
+            var insideTag = Find<TextBlock>(view, $"task-list-inside-{list.Id}");
+            check(insideTag != null && (card.ActualWidth < 1080
+                    ? At(insideTag!).Y > At(listName).Y + 12 && At(insideTag!).X < At(icons).X
+                    : Math.Abs(At(insideTag!).Y - At(listName).Y) < 12 && At(insideTag!).X > At(icons).X),
+                p + "the tags are on the row when it is wide enough, and on a second line under the name when it is not");
             check(Text(Require<Border>(view, $"task-list-active-{list.Id}")) == "3", p + "the active count is 3 for three active tasks and one done");
             check(Math.Abs(At(icons).X - At(Require<StackPanel>(view, $"task-list-icons-{weekly.Id}")).X) < 1.5,
                 p + "the icons of every row start in one column");
@@ -150,6 +158,12 @@ internal static class CardDeckSmoke
                 p + "the date is a tag: red when overdue, blue when later, none without a date");
             check(Find<TextBlock>(view, $"task-meta-{overdue.Id}")?.Text == "R9 note" && Find<Border>(view, $"task-pending-tag-{later.Id}") != null,
                 p + "the note and the In Today's Pending tag are on the row");
+            var laterDue = Find<TextBlock>(view, $"task-due-{later.Id}");
+            var laterName = Require<Button>(view, $"edit-task-{later.Id}");
+            check(laterDue != null && (Require<Border>(view, $"task-card-{later.Id}").ActualWidth < 940
+                    ? At(laterDue!).Y > At(laterName).Y + 12
+                    : Math.Abs(At(laterDue!).Y - At(laterName).Y) < 12 && At(laterDue!).X > At(Require<StackPanel>(view, $"task-row-actions-{later.Id}")).X),
+                p + "a task's tags are on its row when it is wide enough, and on a second line when it is not");
             check(Find<TextBlock>(view, "lists-inside-heading") != null && Find<Border>(view, ListCardId(inner.Id)) != null,
                 p + "the lists inside the open list are rows above its tasks");
             var tick = Require<CheckBox>(view, $"complete-task-{plain.Id}");
@@ -167,8 +181,10 @@ internal static class CardDeckSmoke
             capture(main, "r9-a-tasks");
             Require<TextBox>(view, "workspace-search").Text = "R9 Later";
             await Idle();
-            check(Find<TextBlock>(view, "search-tasks-heading") != null && Find<Border>(view, $"task-card-{later.Id}") is { } found && found.ActualHeight < 70,
-                p + "a search shows its tasks as rows too");
+            check(Find<TextBlock>(view, "search-tasks-heading") != null && Find<Border>(view, $"task-card-{later.Id}") is { } found && double.IsNaN(found.Width)
+                && SameRow<Grid>(Require<Button>(view, $"edit-task-{later.Id}"), Require<StackPanel>(view, $"task-row-actions-{later.Id}"))
+                && Find<Button>(view, $"task-list-badge-{later.Id}") != null,
+                p + "a search shows its tasks as rows too, each with its list");
             Require<TextBox>(view, "workspace-search").Text = "";
             await Idle();
 

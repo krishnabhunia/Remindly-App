@@ -915,7 +915,7 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 4 | A: click a list's name, then anywhere else on its row | The name opens the editor; the row opens the list |
 | 5 | A: inside a list | One row per task: tick box, name, icons, date tag (red overdue, amber today, blue later), "Added …" in green at the right |
 | 6 | A: tick a task | "Moving to Done … UNDO" shows on the same row, beside the name |
-| 7 | A: make the window narrow | The progress bar steps aside first, then the counts; names, icons and the active count stay |
+| 7 | A: make the window narrow | The tags go to a second line under the name; then the progress bar steps aside, then the counts; names, icons and the active count stay |
 | 8 | B · Tiles | Lists are tiles side by side with a ring, the next two pending tasks and icons along the bottom; a list with lists inside has "Show the lists inside" |
 | 9 | B: inside a list | Tasks are cards side by side |
 | 10 | C · Two panes | The list tree is on the left; the right side says "Choose a list" |
