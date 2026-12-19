@@ -36,6 +36,12 @@ public sealed partial class ItemsView
     private readonly TextBox _quick = new();
     private readonly ComboBox _destination = new() { DisplayMemberPath = "Label", MinWidth = 150, MaxWidth = 220 };
     private readonly TextBlock _addTo = Ui.Sub("");
+    // 2.42: beside Add — the new task is also shown in Today's Pending. Starts as Settings → Tasks & lists says.
+    private readonly CheckBox _alsoPending = WorkspaceUi.Identify(new CheckBox
+    {
+        Content = "Also add to " + TaskLists.PendingName, VerticalAlignment = VerticalAlignment.Center,
+        ToolTip = "Shown there as a reference: the task stays in its own list, and Done in one place is Done in both",
+    }, "quick-task-also-pending", "Also add to Today's Pending");
     private readonly ComboBox _sort = new() { Width = 110 };
     private readonly Border _composer = new();
     private readonly Dictionary<long, Button> _listButtons = new();
@@ -82,6 +88,8 @@ public sealed partial class ItemsView
     private long? TaskListForNew => _tab == Tab.TASKS && CurrentLocation.IsInsideList ? CurrentLocation.ListId : null;
     private TaskList? CurrentList => TaskLists.Live(AppState.Current.Settings.TaskLists)
         .FirstOrDefault(l => l.Id == CurrentLocation.ListId);
+    /// <summary>True while Un-grouped is open: the tasks without a list (2.42). It has no record, so no name to edit.</summary>
+    private bool InUngrouped => _tab == Tab.TASKS && CurrentLocation.IsInsideList && CurrentLocation.ListId == TaskLists.UngroupedId;
 
     /// <summary>Today's Pending, created the first time a task needs it.</summary>
     public static long PendingListId()
@@ -155,7 +163,7 @@ public sealed partial class ItemsView
         // New task beside New list on the overview; with no list chosen it goes to Today's Pending.
         // Design A (round 3): New task is the main button everywhere, so it carries the accent colour here too.
         _overviewTaskButton = WorkspaceUi.Identify(Ui.Btn("+ New task", () => ItemEditor.New(Tab.TASKS),
-            "New task — goes to Today's Pending unless you choose another list", _left ? "Primary" : ""), "workspace-new-task", "New task");
+            "New task — goes to Un-grouped unless you choose a list", _left ? "Primary" : ""), "workspace-new-task", "New task");
         _overviewTaskButton.Margin = new Thickness(0, 0, 8, 0);
         _title.TextWrapping = TextWrapping.NoWrap;
         _title.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -201,6 +209,8 @@ public sealed partial class ItemsView
         _destination.SelectionChanged += (_, _) => ValidateQuickAdd();
         _addButton = WorkspaceUi.Identify(Ui.Btn("Add task", QuickAdd), "quick-task-add", "Add task");
         _composer.Margin = new Thickness(0, 0, 0, 12);
+        _alsoPending.IsChecked = AppState.Current.Settings.AddToPendingDefault;
+        _alsoPending.Visibility = _tab == Tab.TASKS ? Visibility.Visible : Visibility.Collapsed;
 
         BuildVoiceControls();
         if (_left) LayoutLeft(clear); else LayoutClassic(clear);
@@ -226,7 +236,8 @@ public sealed partial class ItemsView
         SetDock(toolbar, Dock.Top); Children.Add(toolbar);
         var destinationArea = Ui.Stack(_destination, _addTo);
         destinationArea.Margin = new Thickness(10, 0, 10, 0);
-        _composer.Child = Ui.Columns("*,Auto,Auto", _quick, destinationArea, _addButton);
+        _alsoPending.Margin = new Thickness(0, 0, 10, 0);
+        _composer.Child = Ui.Columns("*,Auto,Auto,Auto", _quick, destinationArea, _alsoPending, _addButton);
         _composer.Padding = new Thickness(10);
         _composer.BorderThickness = new Thickness(1);
         _composer.BorderBrush = Ui.Res("BorderBrush");
@@ -287,7 +298,8 @@ public sealed partial class ItemsView
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
-        foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _addTo })
+        // Add stays right after the box (round 3); the Today's Pending box follows it (2.42).
+        foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _alsoPending, _addTo })
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
         _composer.Child = add;
         Top(_composer);
@@ -399,11 +411,7 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return;
         if (_design == Designs.Command && CurrentLocation.QuickView != CommandView)
             RestoreMemory(_navigation.Go(CommandView == AllView ? TaskLocation.Lists : new TaskLocation(-1, CommandView), ReadMemory()));
-        // 2.38: there is no Unsorted list. A place remembered from an earlier version opens Today's Pending, where
-        // tasks without a list are now shown, or the Lists page when it does not exist yet.
-        if (CurrentLocation.IsInsideList && CurrentLocation.ListId == 0)
-            RestoreMemory(_navigation.Go(TaskLists.Pending(AppState.Current.Settings.TaskLists) is { } home
-                ? new TaskLocation(home.Id) : TaskLocation.Lists, ReadMemory()));
+        // 2.42: list 0 is Un-grouped, a standing place again (2.38 to 2.41 sent it to Today's Pending).
         if (CurrentLocation.IsInsideList && CurrentLocation.ListId is > 0 && CurrentList == null)
         {
             RestoreMemory(_navigation.Go(TaskLocation.Lists, ReadMemory()));
@@ -461,11 +469,20 @@ public sealed partial class ItemsView
             _sort.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _composer.Visibility = location.ShowTaskControls || (tasks && location.IsOverview) ? Visibility.Visible : Visibility.Collapsed;
             _search.Hint = Finding ? TaskFind.Hint : tasks ? TaskWorkspaceRules.SearchHint(location, TaskScopeTitle("Tasks")) : "Search learning items";
-            _quick.ToolTip = tasks && location.IsInsideList ? "Add a task to " + TaskScopeTitle("this list")
-                : tasks ? "Add a task — with no list chosen it goes to " + TaskLists.PendingName : "Add a learning item";
+            bool inPending = InPendingList;
+            _quick.ToolTip = inPending ? $"Add a task — it is saved in {TaskLists.UngroupedName} and shown here"
+                : tasks && location.IsInsideList ? "Add a task to " + TaskScopeTitle("this list")
+                : tasks ? "Add a task — with no list chosen it goes to " + TaskLists.UngroupedName : "Add a learning item";
+            // Inside Today's Pending a new task is always shown there, so the box is ticked and cannot be changed.
+            if (tasks)
+            {
+                _alsoPending.IsEnabled = !inPending;
+                if (inPending) _alsoPending.IsChecked = true;
+            }
             _destination.Visibility = tasks && !location.IsInsideList && !location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _addTo.Visibility = _destination.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-            _addTo.Text = !tasks ? "Adds to Learn" : location.IsInsideList ? "Adds to " + TaskScopeTitle("this list") : "Adds to " + TaskLists.PendingName;
+            _addTo.Text = !tasks ? "Adds to Learn" : inPending ? $"Saved in {TaskLists.UngroupedName}, shown here"
+                : location.IsInsideList ? "Adds to " + TaskScopeTitle("this list") : "Adds to " + TaskLists.UngroupedName;
             if (_left) UpdateFinding(location, tasks);
             PopulateDestinations();
             if (_restoreView is { } restore)
@@ -504,8 +521,8 @@ public sealed partial class ItemsView
         var selected = (_destination.SelectedItem as DestinationChoice)?.Id;
         _destinationSignature = signature;
         _destination.Items.Clear();
-        // No list chosen means Today's Pending (id null here; the list is created on first use).
-        _destination.Items.Add(new DestinationChoice(null, TaskLists.PendingName));
+        // No list chosen means Un-grouped (id null here). Today's Pending is not a place to store a task (2.42).
+        _destination.Items.Add(new DestinationChoice(null, TaskLists.UngroupedName));
         foreach (var list in lists.Where(l => !TaskLists.IsPending(l, lists))) _destination.Items.Add(new DestinationChoice(list.Id, list.Name));
         _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == selected) ?? _destination.Items[0];
     }
@@ -597,12 +614,13 @@ public sealed partial class ItemsView
     }
 
     private IEnumerable<Item> ScopeToTaskList(IEnumerable<Item> items) => _tab == Tab.TASKS && CurrentLocation.IsInsideList
-        ? TaskLists.Members(items, CurrentLocation.ListId!.Value, AppState.Current.Settings.TaskLists) : items;
+        ? TaskLists.Members(items, CurrentLocation.ListId!.Value, AppState.Current.Settings.TaskLists, AppState.Current.Now,
+            AppState.Current.Settings.PendingDoneLeaves) : items;
 
     private string TaskScopeTitle(string fallback)
     {
         if (_tab != Tab.TASKS || HasCommandFilter || CurrentLocation.IsOverview) return fallback;
-        return CurrentLocation.IsAllTasks ? "All tasks" : CurrentList?.Name ?? fallback;
+        return CurrentLocation.IsAllTasks ? "All tasks" : InUngrouped ? TaskLists.UngroupedName : CurrentList?.Name ?? fallback;
     }
 
     private void ReplaceBody(UIElement content)
@@ -655,7 +673,17 @@ public sealed partial class ItemsView
             bool Shown(string name) => query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase);
             visible = sorted.Where(l => Shown(l.Name)).ToList();
         }
-        AddListCards(cards, visible, lists, pending);
+        // 2.42: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
+        bool standing = false;
+        if (pending != null && visible.Any(l => l.Id == pending.Id))
+        {
+            visible = visible.Where(l => l.Id != pending.Id).ToList();
+            cards.Children.Add(WorkspaceUi.Identify(Ui.Header("Always here"), "lists-standing-heading", "Always here"));
+            cards.Children.Add(ListCard(pending.Id, pending.Name, pending.Icon, pending, lists, pending));
+            cards.Children.Add(UngroupedCard(lists, pending));
+            standing = true;
+        }
+        AddListCards(cards, visible, lists, pending, standing);
         if (cards.Children.Count == 0)
         {
             if (filtered)
@@ -673,15 +701,20 @@ public sealed partial class ItemsView
     /// <summary>The counts a list's sort needs, and when the list or one of its tasks last changed.</summary>
     private static TaskFind.ListStat Stat(TaskList list, List<TaskList> lists)
     {
-        var members = TaskLists.Members(AppState.Current.Data.Items, list.Id, lists);
+        var members = ListMembers(list.Id);
         return new TaskFind.ListStat(list, members.Count(i => !i.Done), members.Count(i => i.Done),
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }
 
-    /// <summary>Pinned lists under their own heading above "All lists" (approved F7). There is no Unsorted card (2.38).</summary>
-    private void AddListCards(StackPanel cards, List<TaskList> ordered, List<TaskList> lists, TaskList? pending)
+    /// <summary>The card of Un-grouped: the tasks without a list. It has no record, so only Share and Copy (2.42).</summary>
+    private Border UngroupedCard(List<TaskList> lists, TaskList? pending) =>
+        ListCard(TaskLists.UngroupedId, TaskLists.UngroupedName, "🗂", null, lists, pending);
+
+    /// <summary>Pinned lists under their own heading above "All lists" (approved F7).</summary>
+    /// <param name="standing">The overview showed "Always here" above: the lists below then always get their headings.</param>
+    private void AddListCards(StackPanel cards, List<TaskList> ordered, List<TaskList> lists, TaskList? pending, bool standing = false)
     {
-        bool sections = ordered.Any(l => l.Pinned), othersHeading = false;
+        bool sections = ordered.Any(l => l.Pinned) || standing, othersHeading = false;
         void Heading(string id, string text, bool pinned)
         {
             var label = Ui.Header(text);
@@ -689,7 +722,7 @@ public sealed partial class ItemsView
             row.Margin = new Thickness(2, cards.Children.Count == 0 ? 0 : 10, 0, 6);
             cards.Children.Add(WorkspaceUi.Identify(row, id, text));
         }
-        if (sections) Heading("lists-pinned-heading", "Pinned", true);
+        if (sections && ordered.Any(l => l.Pinned)) Heading("lists-pinned-heading", "Pinned", true);
         foreach (var list in ordered)
         {
             if (sections && !list.Pinned && !othersHeading) { Heading("lists-all-heading", "All lists", false); othersHeading = true; }
@@ -705,7 +738,8 @@ public sealed partial class ItemsView
     {
         var state = AppState.Current;
         var lists = TaskLists.Live(state.Settings.TaskLists);
-        var found = TaskFind.Search(query, _searchScope, lists, state.LiveItems(Tab.TASKS), unsortedHasTasks: false);
+        var found = TaskFind.Search(query, _searchScope, lists, state.LiveItems(Tab.TASKS),
+            unsortedHasTasks: ListMembers(TaskLists.UngroupedId).Count > 0);
         _title.Text = "Search";
         _title.ToolTip = null;
         _count.Text = $"Search results for “{query}” in lists and tasks";
@@ -721,6 +755,7 @@ public sealed partial class ItemsView
         {
             cards.Children.Add(WorkspaceUi.Identify(Ui.Header($"Lists · {found.ListCount}"), "search-lists-heading", "Lists"));
             AddListCards(cards, found.Lists, lists, TaskLists.Pending(lists));
+            if (found.Unsorted) cards.Children.Add(UngroupedCard(lists, TaskLists.Pending(lists)));
         }
         if (found.Tasks.Count > 0)
         {
@@ -867,8 +902,7 @@ public sealed partial class ItemsView
     /// <summary>One list as a card: name, counts, progress. Used by the overview and by the search results.</summary>
     private Border ListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending)
     {
-        var state = AppState.Current;
-        var members = TaskLists.Members(state.Data.Items, id, state.Settings.TaskLists);
+        var members = ListMembers(id);
         int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
         // Designs B, C and D: ⋯ opens the list's menu. Design A (2.38, Round 6 option A): no ⋯ — the same actions are
         // coloured icons beside the name: Share · Copy · Pin · Reset now · Delete.
@@ -911,9 +945,15 @@ public sealed partial class ItemsView
         }
         if (record != null && pending?.Id == record.Id)
         {
-            var tag = Ui.Sub("Default list · tasks added without a list land here");
+            var tag = Ui.Sub("Default list · references to tasks in your lists");
             tag.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
+        }
+        if (record == null && id == TaskLists.UngroupedId)
+        {
+            var tag = Ui.Sub("Tasks added without a list");
+            tag.Margin = new Thickness(10, 2, 0, 0);
+            nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-ungrouped-tag", "Tasks added without a list"));
         }
         FrameworkElement counts, progress;
         TextBlock chevron;
@@ -1036,13 +1076,13 @@ public sealed partial class ItemsView
     {
         // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
         if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
-        // 2.38: a task without a list is shown in Today's Pending, so that is the list its badge names and opens.
-        long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? 0;
+        // 2.42: the list the task lives in; without one that is Un-grouped. Inside Today's Pending every row has it.
+        long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? TaskLists.UngroupedId;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
-        var name = record?.Name ?? TaskLists.PendingName;
+        var name = record?.Name ?? TaskLists.UngroupedName;
         // ↻ marks a task that lives in a Recursive list.
         var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name,
-            (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id > 0 ? id : PendingListId()), 11);
+            (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id), 11);
         button.Foreground = ListBrush(record) ?? Ui.Res("AccentBrush");
         return button;
     }
@@ -1196,7 +1236,7 @@ public sealed class TaskListEditor : EditorWindow
     {
         var state = AppState.Current;
         var name = _name.Text.Trim();
-        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name. \"Unsorted\" cannot be used."); return false; }
+        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name. \"Un-grouped\" and \"Unsorted\" cannot be used."); return false; }
         if (TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id != _original?.Id && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
         { ShowWarning("A task list already has that name."); return false; }
         var current = _original == null ? null : state.Settings.TaskLists.FirstOrDefault(l => l.Id == _original.Id);
@@ -1270,7 +1310,7 @@ public sealed class TaskListEditor : EditorWindow
         var current = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == list.Id);
         if (current == null) return;
         if (TaskLists.IsPending(current, state.Settings.TaskLists))
-        { Ui.Info(TaskLists.PendingName + " is the default list for tasks added without a list. It cannot be deleted."); return; }
+        { Ui.Info(TaskLists.PendingName + " is the default list. It shows references to tasks in your lists and cannot be deleted."); return; }
         int count = TaskLists.Members(state.Data.Items, current.Id, state.Settings.TaskLists).Count;
         if (!Ui.Confirm(TaskBin.DeleteQuestion(current.Name, count))) return;
         if (state.DeleteTaskList(current.Id) is not { } gone) return;

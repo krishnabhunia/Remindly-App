@@ -49,7 +49,11 @@ public static class SettingsSearch
             "font fonts size typeface type family bold colour color text heading title name"),
 
         new("pending", SettingsTabs.Tasks, "Task lists", "Task added without a list",
-            "Always goes to Today's Pending", "pending inbox unsorted default no list today"),
+            "Always goes to Un-grouped", "pending inbox unsorted ungrouped un-grouped default no list today"),
+        new("addpending", SettingsTabs.Tasks, "Task lists", "Start with “Also add to Today's Pending” ticked",
+            "The checkbox on a new task and beside quick add", "pending today checkbox tick reference copy default also add"),
+        new("pendingdone", SettingsTabs.Tasks, "Task lists", "A task marked Done in Today's Pending",
+            "Leaves the next morning, or at once", "pending today done completed leave remove next day morning"),
         new("added", SettingsTabs.Tasks, "Task lists", "Show the day a task was added",
             "The added day never changes when you edit the task", "added created date timestamp card day"),
         new("sortlists", SettingsTabs.Tasks, "Sort and filter", "Default sort for lists",

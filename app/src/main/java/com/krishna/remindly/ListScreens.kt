@@ -107,6 +107,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -140,6 +141,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.border
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Mic
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -178,7 +180,12 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     val theList: ShopList? = if (inShopList) liveLists(settings.shopLists).firstOrNull { it.id == openList } else null
     val taskList: TaskList? = if (inTaskList) liveTaskLists(settings.taskLists).firstOrNull { it.id == openList } else null
     val taskSort = if (inTaskList && settings.tasksSort == "GROUP") "DATE" else settings.tasksSort
-    val canCreateHere = tab != Tab.TASKS || !taskListsFirst(settings) || taskList != null
+    // 2.42: Today's Pending shows references. A task added there (or in Un-grouped) is saved without a list, so
+    // every open list can take a new task: homeTaskList is the list it is stored in (null = Un-grouped).
+    val inPendingView = inTaskList && openList == pendingTaskListIdIn(settings.taskLists)
+    val homeTaskList: TaskList? = taskList?.takeIf { !inPendingView }
+    val canCreateHere = tab != Tab.TASKS || !taskListsFirst(settings) || inTaskList
+    if (tab == Tab.TASKS) SideEffect { PendingView.open.value = inPendingView }
     // Items added OUTSIDE a real list (Classic, Unsorted is excluded on purpose, Buy Now) land in the default list.
     val addList: ShopList? = theList ?: if (tab == Tab.SHOP && openList != UNSORTED_LIST_ID)
         settings.shopDefaultListId?.let { d -> liveLists(settings.shopLists).firstOrNull { it.id == d } } else null
@@ -273,7 +280,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     val tabItems = allItems.filter { it.tab == tab && it.deletedAt == null }
         .let { items -> when {
             inShopList -> itemsInList(items, openList!!, settings.shopLists)
-            inTaskList -> tasksInList(items, openList!!, settings.taskLists)
+            inTaskList -> tasksInList(items, openList!!, settings.taskLists, System.currentTimeMillis(), settings.pendingDoneLeaves)
             else -> items
         } }
     // v1.79 (Q11): the header used to count tabItems while the list applied two further filters,
@@ -362,15 +369,21 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     fun quickAddNow() {
         val t = quickText.trim()
         if (t.isEmpty()) return
-        val targetTaskList = if (tab == Tab.TASKS) TaskListStore.get(taskList?.id) else null
-        if (!taskEditorListAllowed(SettingsStore.s.value, tab, targetTaskList?.id, existing = null)) {
-            Feedback.toast(context, "Create or choose a list before adding a task")
+        val targetTaskList = if (tab == Tab.TASKS) TaskListStore.get(homeTaskList?.id) else null
+        if (tab == Tab.TASKS && homeTaskList != null && targetTaskList == null) {
+            Feedback.toast(context, "This list is no longer available. Choose another list.")
             return
         }
+        // 2.42: with no list the task is saved in Un-grouped. Today's Pending shows it as a reference: always when
+        // it is added inside Today's Pending, else as Settings → "Also add to Today's Pending" says.
+        val quickInPending = tab == Tab.TASKS && (inPendingView || settings.taskAddToPending)
+        if (quickInPending) TaskListStore.ensurePending(context)
         val due = defaultNewDue(tab, settings)
         Engine.addOrUpdate(
             context,
             Item(
+                inPending = if (tab == Tab.TASKS) quickInPending else null,
+                pendingAt = if (quickInPending) System.currentTimeMillis() else null,
                 id = Ids.next(), tab = tab, title = t,
                 // v1.47 Feature 2c: date-only when the tab/global setting says "no due time".
                 dueAt = due, dueHasTime = due != null && newDueTimedFor(tab, settings),
@@ -410,9 +423,10 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             GradientHeader(
                 title = when {
                     calendarMode -> "From Calendar"
+                    inPendingView -> "📌 $PENDING_LIST_NAME"
                     taskList != null -> "${taskList.icon ?: "📋"} ${taskList.name}"
                     theList != null -> (theList.icon?.let { "$it " } ?: "") + theList.name
-                    openList == UNSORTED_LIST_ID -> "Unsorted"
+                    openList == UNSORTED_LIST_ID -> if (tab == Tab.TASKS) "🗂 $UNGROUPED_LIST_NAME" else "Unsorted"
                     openList == BUY_NOW_LIST_ID -> "Buy Now"
                     else -> tab.title
                 },
@@ -444,7 +458,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                     IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQ = "" }) {
                         Icon(Icons.Filled.Search, "Search tasks", tint = Color.White)
                     }
-                    if (taskList != null) IconButton(onClick = { listMenuOpen = true }) {
+                    // Today's Pending keeps its name and cannot be deleted, so it has no list options.
+                    if (taskList != null && !inPendingView) IconButton(onClick = { listMenuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, "List options", tint = Color.White)
                     }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Task settings", tint = Color.White) }
@@ -670,7 +685,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                     when {
                         view == ListView.BUY_NOW -> "Everything here is done 🎉  Tap Hide ✕ to close Buy Now."
                         isDone -> "Nothing in Done yet."
-                        inTaskList && taskList == null -> "Every task has a list. Unsorted is empty."
+                        inPendingView -> "Nothing pending today. Add a task below, or tick \"Also add to Today's Pending\" on a task."
+                        inTaskList && taskList == null -> "Nothing in $UNGROUPED_LIST_NAME. A task added without a list lands here."
                         taskList != null -> "No tasks in ${taskList.name} yet. Add your first task below."
                         tab == Tab.TASKS -> "No tasks yet. Tap + to add your first one."
                         theList != null -> "Nothing to buy on ${theList.name} yet — add items below."
@@ -859,7 +875,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             }
         }
 
-        if (!isDone && !calendarMode && canCreateHere && !(inTaskList && taskList == null)) {
+        if (!isDone && !calendarMode && canCreateHere) {
             // v1.60: WhatsApp-style quick-add (Krishna, with screenshot) — borderless text on a
             // full pill, subtle leading icon, ✕ inside, and the add action detached as a filled
             // accent circle. Dark mode finally gets a real dark surface here (was hardcoded white).
@@ -902,7 +918,9 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                                 placeholder = {
                                     Text(
                                         when {
+                                            inPendingView -> "Add a task for today…"
                                             taskList != null -> "Add to ${taskList.name}…"
+                                            inTaskList -> "Add to $UNGROUPED_LIST_NAME…"
                                             theList != null -> "Add to ${theList.name}…"
                                             tab == Tab.SHOP && personalFilter -> "Quick add personal item…"
                                             tab == Tab.SHOP -> "Quick add item…"
@@ -1021,7 +1039,8 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
                 prefillUrl = sharePrefill?.url,
                 prefillPlatform = sharePrefill?.platform,
                 listPrefill = if (tab == Tab.SHOP) addList else null,
-                taskListPrefill = taskList,
+                taskListPrefill = homeTaskList,
+                pendingPrefill = if (inPendingView) true else null,
                 prevItem = if (idx > 0) ordered[idx - 1] else null,
                 nextItem = if (idx >= 0 && idx < ordered.size - 1) ordered[idx + 1] else null,
                 onNav = { nxt -> editing = nxt },
@@ -1300,6 +1319,8 @@ fun AddEditSheet(
     // v2.11 (N48): a NEW Buy item opened from inside a list lands in that list (shop + Private follow it).
     listPrefill: ShopList? = null,
     taskListPrefill: TaskList? = null,
+    // 2.42: true when the sheet was opened inside Today's Pending — the checkbox then starts ticked.
+    pendingPrefill: Boolean? = null,
     prevItem: Item? = null,
     nextItem: Item? = null,
     onNav: ((Item) -> Unit)? = null,
@@ -1360,6 +1381,12 @@ fun AddEditSheet(
         mutableStateOf(existing?.let { taskListIdOf(it, settings.taskLists) } ?: if (existing == null) taskListPrefill?.id else null)
     }
     var taskListError by remember { mutableStateOf(false) }
+    // 2.42: "Also add to Today's Pending" — a reference to this task, not a second copy.
+    val startInPending = remember(existing?.id) {
+        if (tab != Tab.TASKS) false
+        else existing?.let { taskInPending(it, settings.taskLists) } ?: (pendingPrefill ?: settings.taskAddToPending)
+    }
+    var alsoPending by remember(existing?.id) { mutableStateOf(startInPending) }
     var topic by remember { mutableStateOf(existing?.topic ?: "") }
 
     var quantity by remember { mutableStateOf(existing?.quantity ?: "") }
@@ -1383,7 +1410,7 @@ fun AddEditSheet(
         if (title.isBlank()) { titleError = true; return@build null }
         val currentSettings = SettingsStore.s.value
         val selectedTaskList = liveTaskLists(currentSettings.taskLists).firstOrNull { it.id == selectedTaskListId }
-        if (!taskEditorListAllowed(currentSettings, tab, selectedTaskList?.id, existing, duplicate)) {
+        if (!taskEditorListAllowed(currentSettings, tab, selectedTaskListId, existing, duplicate)) {
             taskListError = true
             return@build null
         }
@@ -1484,11 +1511,29 @@ fun AddEditSheet(
         // v1.86 (N24): "No Reminders" saves through ONE gate — clearSchedule zeroes due/snooze/
         // repeat (⚑ a live snooze dies here; a never-alerting item must not ring — logged) and
         // preserves alertType, missedAt, returnAt, expiryAt. Shop can't reach NONE (D1 clamp).
+        // 2.42: the place and the reference. A task from before 2.42 that is left where it is, with the tick as it
+        // was, is not rewritten (it is shown by rule); any change writes the list and the reference down.
+        val placed = if (tab != Tab.TASKS) built else {
+            val lists = currentSettings.taskLists
+            val isNewTask = existing == null || duplicate
+            val sameHome = !isNewTask && taskListIdOf(base, lists) == selectedTaskList?.id
+            when {
+                isNewTask -> placeTask(built, selectedTaskList, alsoPending, lists, System.currentTimeMillis())
+                sameHome && alsoPending == startInPending -> built.copy(listId = base.listId, group = base.group)
+                else -> moveTaskTo(built.copy(listId = base.listId, group = base.group, inPending = base.inPending, pendingAt = base.pendingAt),
+                    selectedTaskList, lists).let { moved ->
+                        if (alsoPending == startInPending) moved
+                        else if (alsoPending) addTaskToPending(moved, lists, System.currentTimeMillis())
+                        else removeTaskFromPending(moved, lists)
+                    }
+            }
+        }
+        if (tab == Tab.TASKS && placed.inPending == true) TaskListStore.ensurePending(context)
         if (schedKind == SchedKind.NONE) {
-            if (built.snoozedUntil != null || existing?.snoozedUntil != null)
-                Logger.e(context, "EDITOR", null, "No Reminders save cleared a live snooze on '${built.title}'")
-            clearSchedule(built)
-        } else built
+            if (placed.snoozedUntil != null || existing?.snoozedUntil != null)
+                Logger.e(context, "EDITOR", null, "No Reminders save cleared a live snooze on '${placed.title}'")
+            clearSchedule(placed)
+        } else placed
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = SurfaceCard, windowInsets = sheetWindowInsets()) {
@@ -1524,12 +1569,13 @@ fun AddEditSheet(
 
             when (tab) {
                 Tab.TASKS -> {
+                    // 2.42: Today's Pending is not a list a task is stored in; "Un-grouped" means no list.
+                    val pickable = liveTaskLists(settings.taskLists).filter { !isPendingTaskList(it, settings.taskLists) }
                     if (taskListsFirst(settings)) TaskEditorListDropdown(
-                        lists = liveTaskLists(settings.taskLists), selectedId = selectedTaskListId,
-                        existingUnsorted = existing != null && selectedTaskListId == null,
+                        lists = pickable, selectedId = selectedTaskListId,
                         isError = taskListError,
-                        onPick = { list -> selectedTaskListId = list.id; group = list.name; taskListError = false }
-                    ) else GroupDropdown("Group (optional)", group, liveTaskLists(settings.taskLists).map { it.name },
+                        onPick = { list -> selectedTaskListId = list?.id; group = list?.name ?: ""; taskListError = false }
+                    ) else GroupDropdown("Group (optional)", group, pickable.map { it.name },
                         onPick = { name -> group = name; selectedTaskListId = taskListNamed(settings.taskLists, name)?.id },
                         onAddNew = { name ->
                             val list = TaskListStore.create(context, name, null) ?: taskListNamed(TaskListStore.all(), name)
@@ -1540,6 +1586,20 @@ fun AddEditSheet(
                         "↻ Repeats with the list — this list is Recursive, so the task's own Repeat is off.",
                         style = MaterialTheme.typography.bodySmall, color = InkSubtle
                     )
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, InkFaint, RoundedCornerShape(12.dp))
+                            .clickable { alsoPending = !alsoPending }.padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = alsoPending, onCheckedChange = { alsoPending = it },
+                            colors = CheckboxDefaults.colors(checkedColor = pal.accent))
+                        Column(Modifier.weight(1f)) {
+                            Text("Also add to $PENDING_LIST_NAME", color = InkPrimary, fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium)
+                            Text("Shown there as a reference. Done in one place is done in both.",
+                                color = InkSubtle, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     ScheduleBox(
                         schedKind, showNone = true, { schedKind = it },
                         dueDate, { dueDate = it }, dueTimeMin, { dueTimeMin = it },
@@ -2752,26 +2812,27 @@ private fun ShopPicker(value: String, onPick: (String) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskEditorListDropdown(
-    lists: List<TaskList>, selectedId: Long?, existingUnsorted: Boolean, isError: Boolean,
-    onPick: (TaskList) -> Unit
+    lists: List<TaskList>, selectedId: Long?, isError: Boolean,
+    onPick: (TaskList?) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = lists.firstOrNull { it.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && lists.isNotEmpty() }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(
-            value = selected?.let { "${it.icon ?: "📋"} ${it.name}" } ?: if (existingUnsorted) "Unsorted" else "Choose a list",
+            value = selected?.let { "${it.icon ?: "📋"} ${it.name}" } ?: "🗂 $UNGROUPED_LIST_NAME (no list)",
             onValueChange = {}, readOnly = true, label = { Text("List") }, isError = isError,
             supportingText = {
                 when {
-                    isError -> Text("Choose an existing list before saving a new task.", color = OverdueRed)
-                    lists.isEmpty() -> Text("Create a list from the Tasks page first.")
-                    existingUnsorted -> Text("This task stays in Unsorted until you choose a list.")
+                    isError -> Text("That list is no longer available. Choose another list.", color = OverdueRed)
+                    selected == null -> Text("With no list chosen the task is saved in $UNGROUPED_LIST_NAME.")
                 }
             },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier.menuAnchor().fillMaxWidth()
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // 2.42: Un-grouped is the first choice; choosing it takes the task out of its list.
+            DropdownMenuItem(text = { Text("🗂 $UNGROUPED_LIST_NAME (no list)") }, onClick = { onPick(null); expanded = false })
             lists.sortedBy { it.name.lowercase() }.forEach { list ->
                 DropdownMenuItem(text = { Text("${list.icon ?: "📋"} ${list.name}") }, onClick = { onPick(list); expanded = false })
             }

@@ -175,18 +175,22 @@ class TaskListsTest {
         assertTrue(taskListsFirst(AppSettings(globalTaskListsFirst = true, tasksListsFirst = -1)))
     }
 
-    @Test fun aNewTaskOrDuplicateCannotBeSavedUntilALiveListHasBeenChosen() {
+    @Test fun aNewTaskOrDuplicateNeedsNoList_onlyAChosenListMustStillExist() {
+        // 2.42 (approved 19 Dec 2026, replaces "a new task needs a list"): with no list the task is saved in
+        // Un-grouped. A list that is chosen must be live, and Today's Pending is never a list to store a task in.
         val work = list(10, "Work")
         val gone = list(20, "Removed").copy(deletedAt = now)
-        val settings = AppSettings(taskLists = listOf(work, gone))
-        assertFalse(taskEditorListAllowed(settings, Tab.TASKS, null, existing = null))
-        assertFalse(taskEditorListAllowed(settings, Tab.TASKS, UNSORTED_LIST_ID, existing = null))
+        val pending = list(pendingTaskListId, PENDING_LIST_NAME)
+        val settings = AppSettings(taskLists = listOf(work, gone, pending))
+        assertTrue(taskEditorListAllowed(settings, Tab.TASKS, null, existing = null))
+        assertTrue(taskEditorListAllowed(settings, Tab.TASKS, UNSORTED_LIST_ID, existing = null))
         assertFalse(taskEditorListAllowed(settings, Tab.TASKS, 999, existing = null))
         assertFalse(taskEditorListAllowed(settings, Tab.TASKS, gone.id, existing = null))
+        assertFalse(taskEditorListAllowed(settings, Tab.TASKS, pending.id, existing = null))
         assertTrue(taskEditorListAllowed(settings, Tab.TASKS, work.id, existing = null))
         val oldUnsorted = task(1)
         val oldAssigned = task(2, work.name, work.id)
-        assertFalse(taskEditorListAllowed(settings, Tab.TASKS, null, oldUnsorted, duplicate = true))
+        assertTrue(taskEditorListAllowed(settings, Tab.TASKS, null, oldUnsorted, duplicate = true))
         assertFalse(taskEditorListAllowed(settings, Tab.TASKS, gone.id, oldAssigned, duplicate = true))
         assertTrue(taskEditorListAllowed(settings, Tab.TASKS, work.id, oldUnsorted, duplicate = true))
     }
@@ -197,7 +201,8 @@ class TaskListsTest {
         assertTrue(taskEditorListAllowed(settings, Tab.TASKS, null, task(2, "Old group", 999)))
         assertTrue(taskEditorListAllowed(settings.copy(globalTaskListsFirst = false), Tab.TASKS, null, null))
         assertTrue(taskEditorListAllowed(settings.copy(tasksListsFirst = 0), Tab.TASKS, null, null))
-        assertFalse(taskEditorListAllowed(settings.copy(globalTaskListsFirst = false, tasksListsFirst = 1),
+        // 2.42: lists-first no longer blocks a task without a list — it is saved in Un-grouped.
+        assertTrue(taskEditorListAllowed(settings.copy(globalTaskListsFirst = false, tasksListsFirst = 1),
             Tab.TASKS, null, null))
         assertTrue(taskEditorListAllowed(settings, Tab.SHOP, null, null))
         assertTrue(taskEditorListAllowed(settings, Tab.LEARN, null, null))

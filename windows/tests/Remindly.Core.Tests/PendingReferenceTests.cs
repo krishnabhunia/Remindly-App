@@ -1,0 +1,211 @@
+using System.Linq;
+using Remindly.Core;
+using Xunit;
+
+namespace Remindly.Core.Tests;
+
+/// <summary>
+/// 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references. A task lives in exactly one list, or in
+/// Un-grouped without one; a flag on the task shows it in Today's Pending as well. One record, two places.
+/// </summary>
+public class PendingReferenceTests
+{
+    private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
+    private static readonly long Now = new DateTimeOffset(2026, 12, 19, 11, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+    private const long Day = 86_400_000L;
+    private static readonly TaskList Pending = new() { Id = TaskLists.PendingId, Name = TaskLists.PendingName, CreatedAt = 1, UpdatedAt = 1 };
+    private static readonly TaskList Home = new() { Id = 77, Name = "Home", CreatedAt = 1, UpdatedAt = 1 };
+    private static readonly TaskList Office = new() { Id = 78, Name = "Office", CreatedAt = 1, UpdatedAt = 1 };
+    private static readonly TaskList[] Lists = { Pending, Home, Office };
+    private static Item Task(long id, long? listId = null, string? group = null, bool? inPending = null) => new()
+    { Id = id, Tab = Tab.TASKS, Title = "Task " + id, ListId = listId, Group = group, InPending = inPending, CreatedAt = Now - 3 * Day };
+
+    [Fact]
+    public void The_flag_decides_and_a_task_from_before_has_the_old_rule()
+    {
+        Assert.True(TaskLists.InPending(Task(1), Lists));                              // no list, no flag: as 2.38 showed it
+        Assert.True(TaskLists.InPending(Task(2, Pending.Id, TaskLists.PendingName), Lists));
+        Assert.False(TaskLists.InPending(Task(3, Home.Id, "Home"), Lists));            // in a list, no flag
+        Assert.True(TaskLists.InPending(Task(4, Home.Id, "Home", true), Lists));       // copied to Today's Pending
+        Assert.False(TaskLists.InPending(Task(5, inPending: false), Lists));           // added with the checkbox off
+        Assert.False(TaskLists.InPending(Task(6, inPending: true) with { DeletedAt = Now }, Lists));
+        Assert.False(TaskLists.InPending(new Item { Id = 7, Tab = Tab.LEARN, InPending = true }, Lists));
+    }
+
+    [Fact]
+    public void A_referenced_task_is_one_record_in_two_places()
+    {
+        var copied = Task(4, Home.Id, "Home", true);
+        var items = new[] { Task(3, Home.Id, "Home"), copied, Task(5, inPending: false) };
+        Assert.Equal(new long[] { 3, 4 }, TaskLists.Members(items, Home.Id, Lists).Select(i => i.Id));
+        Assert.Equal(new long[] { 4 }, TaskLists.Members(items, Pending.Id, Lists).Select(i => i.Id));
+        Assert.Equal(new long[] { 5 }, TaskLists.Members(items, TaskLists.UngroupedId, Lists).Select(i => i.Id));
+        Assert.Same(copied, TaskLists.Members(items, Pending.Id, Lists).Single());      // the same task, not a copy
+        Assert.Equal(Home.Id, TaskLists.HomeIdOf(copied, Lists));
+        Assert.Equal("Home", TaskLists.NameOf(TaskLists.HomeIdOf(copied, Lists), Lists));
+        Assert.Equal(TaskLists.UngroupedName, TaskLists.NameOf(TaskLists.UngroupedId, Lists));
+        Assert.Equal(TaskLists.UngroupedName, TaskLists.NameOf(null, Lists));
+    }
+
+    [Fact]
+    public void Copy_and_remove_change_only_the_reference()
+    {
+        var task = Task(3, Home.Id, "Home");
+        var copied = TaskLists.AddToPending(task, Lists, Now);
+        Assert.True(copied.InPending);
+        Assert.Equal(Now, copied.PendingAt);
+        Assert.Equal(Home.Id, copied.ListId);
+        Assert.Equal("Home", copied.Group);
+
+        var removed = TaskLists.RemoveFromPending(copied, Lists);
+        Assert.False(removed.InPending);
+        Assert.Null(removed.PendingAt);
+        Assert.Equal(Home.Id, removed.ListId);
+        Assert.Equal(new long[] { 3 }, TaskLists.Members(new[] { removed }, Home.Id, Lists).Select(i => i.Id));
+        Assert.Empty(TaskLists.Members(new[] { removed }, Pending.Id, Lists));
+    }
+
+    [Fact]
+    public void Removing_an_old_task_from_Todays_Pending_leaves_it_in_Ungrouped()
+    {
+        // Stored in Today's Pending by 2.30 to 2.41: taking the reference away must not leave it nowhere.
+        var stored = Task(2, Pending.Id, TaskLists.PendingName);
+        var removed = TaskLists.RemoveFromPending(stored, Lists);
+        Assert.Null(removed.ListId);
+        Assert.Null(removed.Group);
+        Assert.False(removed.InPending);
+        Assert.Equal(new long[] { 2 }, TaskLists.Members(new[] { removed }, TaskLists.UngroupedId, Lists).Select(i => i.Id));
+        Assert.Empty(TaskLists.Members(new[] { removed }, Pending.Id, Lists));
+        // A loose one: the flag is written, the list stays none.
+        var loose = TaskLists.RemoveFromPending(Task(1), Lists);
+        Assert.Null(loose.ListId);
+        Assert.False(loose.InPending);
+    }
+
+    [Fact]
+    public void Moving_a_task_keeps_its_reference()
+    {
+        var copied = Task(4, Home.Id, "Home", true) with { PendingAt = Now - Day };
+        var moved = TaskLists.MoveTo(copied, Office, Lists);
+        Assert.Equal(Office.Id, moved.ListId);
+        Assert.Equal("Office", moved.Group);
+        Assert.True(moved.InPending);
+        Assert.Equal(Now - Day, moved.PendingAt);
+
+        var plain = TaskLists.MoveTo(Task(3, Home.Id, "Home"), Office, Lists);
+        Assert.Null(plain.InPending);                                    // not referenced before or after: nothing is written
+        Assert.False(TaskLists.InPending(plain, Lists));
+        // A task from before 2.42 in a list, moved to Un-grouped, must not start to show in Today's Pending.
+        var taken = TaskLists.MoveTo(Task(3, Home.Id, "Home"), null, Lists);
+        Assert.False(taken.InPending);
+        Assert.False(TaskLists.InPending(taken, Lists));
+
+        // An old task stored in Today's Pending moves to a list and stays referenced, now by the stored flag.
+        var old = TaskLists.MoveTo(Task(2, Pending.Id, TaskLists.PendingName), Home, Lists);
+        Assert.Equal(Home.Id, old.ListId);
+        Assert.True(old.InPending);
+
+        var ungrouped = TaskLists.MoveTo(copied, null, Lists);
+        Assert.Null(ungrouped.ListId);
+        Assert.Null(ungrouped.Group);
+        Assert.True(ungrouped.InPending);
+        // Today's Pending is never a place to move a task to: it becomes Un-grouped.
+        Assert.Null(TaskLists.MoveTo(copied, Pending, Lists).ListId);
+    }
+
+    [Fact]
+    public void A_new_task_is_placed_with_or_without_a_reference()
+    {
+        var blank = new Item { Id = 9, Tab = Tab.TASKS, Title = "Call the plumber", CreatedAt = Now };
+        var inList = TaskLists.Place(blank, Home, true, Lists, Now);
+        Assert.Equal((Home.Id, "Home", true, Now), (inList.ListId!.Value, inList.Group, inList.InPending!.Value, inList.PendingAt!.Value));
+        var quiet = TaskLists.Place(blank, Home, false, Lists, Now);
+        Assert.False(quiet.InPending);
+        Assert.Null(quiet.PendingAt);
+        var loose = TaskLists.Place(blank, null, true, Lists, Now);
+        Assert.Null(loose.ListId);
+        Assert.Null(loose.Group);
+        Assert.True(loose.InPending);
+        Assert.Null(TaskLists.Place(blank, Pending, true, Lists, Now).ListId);   // never stored in Today's Pending
+    }
+
+    [Fact]
+    public void A_done_task_leaves_Todays_Pending_the_next_morning_or_at_once()
+    {
+        var active = Task(4, Home.Id, "Home", true);
+        var doneToday = active with { Done = true, DoneAt = Now - 3_600_000 };
+        var doneYesterday = active with { Done = true, DoneAt = Now - Day };
+        Assert.True(TaskLists.ShownInPending(active, Lists, Now, TaskLists.LeaveNextDay, Utc));
+        Assert.True(TaskLists.ShownInPending(doneToday, Lists, Now, TaskLists.LeaveNextDay, Utc));
+        Assert.False(TaskLists.ShownInPending(doneYesterday, Lists, Now, TaskLists.LeaveNextDay, Utc));
+        Assert.False(TaskLists.ShownInPending(doneToday, Lists, Now, TaskLists.LeaveNow, Utc));
+        Assert.True(TaskLists.ShownInPending(active, Lists, Now, TaskLists.LeaveNow, Utc));
+        // It stays Done in its own list either way, and Back to Active shows it in Today's Pending again.
+        Assert.Single(TaskLists.Members(new[] { doneYesterday }, Home.Id, Lists));
+        Assert.True(TaskLists.ShownInPending(doneYesterday with { Done = false, DoneAt = null }, Lists, Now, TaskLists.LeaveNextDay, Utc));
+        Assert.Equal(TaskLists.LeaveNextDay, TaskLists.NormalizeLeave(null));
+        Assert.Equal(TaskLists.LeaveNextDay, TaskLists.NormalizeLeave("nonsense"));
+        Assert.Equal(TaskLists.LeaveNow, TaskLists.NormalizeLeave(" now "));
+    }
+
+    [Fact]
+    public void Carried_over_means_put_there_before_today_and_still_pending()
+    {
+        var today = Task(1, inPending: true) with { PendingAt = Now - 3_600_000 };
+        var yesterday = Task(2, inPending: true) with { PendingAt = Now - Day };
+        var old = Task(3);                                              // from before 2.42: the day it was added counts
+        Assert.False(TaskLists.CarriedOver(today, Lists, Now, Utc));
+        Assert.True(TaskLists.CarriedOver(yesterday, Lists, Now, Utc));
+        Assert.True(TaskLists.CarriedOver(old, Lists, Now, Utc));
+        Assert.False(TaskLists.CarriedOver(yesterday with { Done = true, DoneAt = Now }, Lists, Now, Utc));
+        Assert.False(TaskLists.CarriedOver(Task(4, Home.Id, "Home"), Lists, Now, Utc));   // not in Today's Pending at all
+    }
+
+    [Fact]
+    public void Ungrouped_and_Unsorted_are_reserved_names()
+    {
+        Assert.False(TaskLists.ValidName("Un-grouped"));
+        Assert.False(TaskLists.ValidName(" ungrouped "));
+        Assert.False(TaskLists.ValidName("Unsorted"));
+        Assert.True(TaskLists.ValidName("Groceries"));
+        Assert.True(TaskLists.ValidName(TaskLists.PendingName));
+    }
+
+    [Fact]
+    public void The_row_offers_copy_or_remove_and_move_before_delete()
+    {
+        Assert.Equal(new[] { TaskWorkspaceRules.MenuDone, TaskWorkspaceRules.MenuToday, TaskWorkspaceRules.MenuPendingAdd,
+                TaskWorkspaceRules.MenuMove, TaskWorkspaceRules.RowDelete },
+            TaskWorkspaceRules.TaskMenuActions(done: false, hasDue: false, hasLink: false, inPending: false));
+        Assert.Equal(new[] { TaskWorkspaceRules.MenuDone, TaskWorkspaceRules.MenuPendingRemove, TaskWorkspaceRules.MenuMove, TaskWorkspaceRules.RowDelete },
+            TaskWorkspaceRules.TaskMenuActions(done: false, hasDue: false, hasLink: false, shownAsToday: true, inPending: true));
+        Assert.DoesNotContain(TaskWorkspaceRules.MenuMove, TaskWorkspaceRules.TaskMenuActions(false, false, false));   // Learn rows: unchanged
+        Assert.Empty(TaskWorkspaceRules.TaskMenuActions(false, false, false, countingDown: true, inPending: true));
+    }
+
+    [Fact]
+    public void Quick_add_inside_Todays_Pending_is_always_referenced_elsewhere_the_checkbox_decides()
+    {
+        Assert.True(TaskWorkspaceRules.QuickAddReferenced(new TaskLocation(7), 7, ticked: false));
+        Assert.True(TaskWorkspaceRules.QuickAddReferenced(new TaskLocation(42), 7, ticked: true));
+        Assert.False(TaskWorkspaceRules.QuickAddReferenced(new TaskLocation(42), 7, ticked: false));
+        Assert.False(TaskWorkspaceRules.QuickAddReferenced(TaskLocation.AllTasks, 7, ticked: false));
+        Assert.Equal("Added to Home and to Today's Pending", TaskWorkspaceRules.AddedMessage("Home", true));
+        Assert.Equal("Added to Un-grouped", TaskWorkspaceRules.AddedMessage(TaskLists.UngroupedName, false));
+    }
+
+    [Fact]
+    public void The_new_fields_travel_in_the_task_json_and_old_json_reads_as_unset()
+    {
+        var task = Task(4, Home.Id, "Home", true) with { PendingAt = Now };
+        string json = Json.Serialize(new RemindlyData { Items = { task } });
+        Assert.Contains("\"inPending\": true", json);
+        Assert.Contains("\"pendingAt\": " + Now, json);
+        var back = Json.Deserialize(json)!.Items.Single();
+        Assert.True(back.InPending);
+        Assert.Equal(Now, back.PendingAt);
+        var old = Json.Deserialize("{\"items\":[{\"id\":5,\"tab\":\"TASKS\",\"title\":\"Old\"}]}")!.Items.Single();
+        Assert.Null(old.InPending);
+        Assert.Null(old.PendingAt);
+    }
+}

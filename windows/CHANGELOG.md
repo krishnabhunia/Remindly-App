@@ -4,6 +4,37 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.42.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
+
+Round 8, part 1 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
+Lists inside lists and the Today's Pending alarm come in parts 2 and 3.
+
+### Changed
+- **Today's Pending shows references.** A task lives in one list. Today's Pending shows it too when it is ticked
+  "Also add to Today's Pending": it is the same task in both places, so Done, an edit or a delete in one place is
+  the same change in the other. This replaces the rule of 12 December (a task without a list is stored in Today's
+  Pending) and the rule of 15 December (no Unsorted list).
+- **Un-grouped.** A task saved without a list goes to **Un-grouped**, a standing list that cannot be renamed or
+  deleted. The Tasks page shows **Always here** on top: Today's Pending and Un-grouped, then your lists.
+- Tasks from before this version are not rewritten: a task that had no list (or was stored in Today's Pending) is
+  now in Un-grouped and is still shown in Today's Pending, until you remove it from there.
+
+### Added
+- **Also add to Today's Pending** — a checkbox in the New task popup (and when you edit a task) and beside quick
+  add. Inside Today's Pending it is always ticked. Settings → Tasks & lists decides whether it starts ticked.
+- **Copy to Today's Pending**, **Remove from Today's Pending** and **Move to another list…** on every task row
+  (coloured icons in design A, lines in the ⋯ menu of designs B, C and D). Remove takes only the reference away;
+  the task stays in its list. Move keeps the reference.
+- Inside Today's Pending every row names the list the task lives in (click it to open that list) and a task put
+  there on an earlier day says **Carried over**. In its own list a referenced task says **In Today's Pending**.
+- **A task marked Done in Today's Pending** stays under Done for that day and leaves the next morning; Settings →
+  Tasks & lists can make it leave at once. It stays Done in its own list either way.
+- The task popup's list box starts with **Un-grouped (no list)**; Today's Pending is not a list to store a task in.
+
+### Good to know
+- Both the phone and the PC need 2.42.0 or newer. An older Remindly does not know the reference and drops it when
+  it edits a task.
+- Voice: "Add …" with no list named now goes to Un-grouped (and to Today's Pending as the checkbox says).
 ## 2.41.0 — Voice add and voice search (16-Dec-2026)
 
 Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only.

@@ -871,3 +871,23 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 8 | Windows | Settings → Updates → choose 2.25.0 after step 5. | The confirmation warns that the first profile was removed and the Start menu opens an empty profile. |
 | 9 | Android | Two IDs saved, Home active → ⋮ on Home → Remove from this phone → choose Work → Remove. | Signed out of Home, backup listed in Backup & Restore → set-aside data, Home gone, phone switches to Work (chooser only if Google asks). |
 | 10 | Android | Only one ID saved, active → Remove. | Phone stays on "This phone, no account"; backup kept. |
+
+## R8. TODAY'S PENDING AS REFERENCES · UN-GROUPED (2.42.0) — phone and PC both on 2.42.0, same Google ID
+
+| SrNo. | Do this | Expect |
+|---|---|---|
+| 1 | PC: open Tasks | "Always here" with Today's Pending and Un-grouped, then your lists |
+| 2 | PC: inside a list, tick nothing, press the green bell icon on a task | Message "Copied to Today's Pending as a reference"; the row says "In Today's Pending" |
+| 3 | PC: open Today's Pending | The task is there with its list's name; click the name of the list: that list opens |
+| 4 | PC: tick the task Done in Today's Pending, open its own list → Done | It is Done there too (one task) |
+| 5 | PC: amber bell-off icon on a task in Today's Pending | It leaves Today's Pending and stays in its list; Undo brings it back |
+| 6 | PC: blue Move icon → choose another list → Move | The task is in the new list; if it was in Today's Pending it still is |
+| 7 | PC: New task, leave the list as "Un-grouped (no list)", untick the box, Save | The task is in Un-grouped only |
+| 8 | PC: quick add inside Today's Pending | The box is ticked and greyed; the task shows there and in Un-grouped |
+| 9 | Phone: Tasks | "Always here" with Today's Pending and Un-grouped; neither has a ⋮ menu |
+| 10 | Phone: new task with "Also add to Today's Pending" ticked, list Home | PC shows it in Home and in Today's Pending within seconds |
+| 11 | Phone: open that task, untick the box, Save | It leaves Today's Pending on both devices and stays in Home |
+| 12 | Phone: open a task, List → "Un-grouped (no list)", Save | It moves to Un-grouped on both devices |
+| 13 | Leave a pending task overnight | Next day it says "Carried over"; a task done yesterday is gone from Today's Pending and still Done in its list |
+| 14 | PC: Settings → Tasks & lists | "Start with Also add to Today's Pending ticked" and "A task marked Done in Today's Pending" |
+| 15 | Icons | The bell, bell-off and move icons are drawn (not empty squares) |

@@ -1016,8 +1016,19 @@ private fun ItemChipList(item: Item, pal: TabPalette, isDoneList: Boolean) {
             "returns " + formatDay(item.dueAt) else lbl0
         chips.add { MetaChip("↻ " + lbl.substringBefore(" · "), GreenSoft, ShopTeal) }
     }
-    if ((item.tab == Tab.SHOP || item.tab == Tab.TASKS) && !item.group.isNullOrBlank() && suppress != "GROUP" && !listsMode) {
+    // 2.42: Today's Pending is never the list a task lives in, so its name is not shown as the task's list.
+    val storedInPending = item.tab == Tab.TASKS && item.group.equals(PENDING_LIST_NAME, ignoreCase = true)
+    if ((item.tab == Tab.SHOP || item.tab == Tab.TASKS) && !item.group.isNullOrBlank() && suppress != "GROUP" && !listsMode && !storedInPending) {
         chips.add { MetaChip(item.group, TasksSoft, PurpleInk) }
+    }
+    if (item.tab == Tab.TASKS) {
+        if (PendingView.open.value) {
+            // Inside Today's Pending every card names the list the task lives in, and a task from an earlier day says so.
+            if (item.group.isNullOrBlank() || storedInPending) chips.add { MetaChip(UNGROUPED_LIST_NAME, TasksSoft, PurpleInk) }
+            if (taskCarriedOver(item, settings.taskLists, System.currentTimeMillis())) chips.add { MetaChip("Carried over", LearnSoft, AmberInk) }
+        } else if (taskInPending(item, settings.taskLists)) {
+            chips.add { MetaChip("In $PENDING_LIST_NAME", BlueSoft, SettingsAccent) }
+        }
     }
     if (item.tab == Tab.LEARN && !item.topic.isNullOrBlank() && suppress != "TOPIC") {
         chips.add { MetaChip(item.topic, TasksSoft, PurpleInk) }

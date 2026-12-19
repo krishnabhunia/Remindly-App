@@ -71,7 +71,8 @@ public sealed partial class ItemsView
     private void Act(VoiceCommand command, VoiceMode mode)
     {
         string heard = command.Heard.Length == 0 ? "" : $"Heard: “{command.Heard}”";
-        string defaultList = CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.PendingName;
+        // 2.42: with no list named and none open the task goes to Un-grouped; Today's Pending shows it as quick add does.
+        string defaultList = CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.UngroupedName;
         string will = VoiceCommands.Preview(command, defaultList);
         switch (command.Kind)
         {
@@ -96,9 +97,11 @@ public sealed partial class ItemsView
 
     private void ConfirmVoiceAdd(VoiceCommand command, long? openList)
     {
-        // A named list wins; with none named, the list that was open when the preview was shown, else Today's Pending.
-        long listId = command.ListId ?? (command.ListName == TaskLists.PendingName ? PendingListId() : openList ?? PendingListId());
-        if (AddQuick(_tab, command.Text, listId)) HideVoice();
+        // A named list wins; with none named, the list that was open when the preview was shown, else Un-grouped.
+        // "to Today's Pending" (or that list open) adds to Un-grouped with a reference there.
+        long listId = command.ListId ?? (command.ListName == TaskLists.PendingName ? PendingListId() : openList ?? TaskLists.UngroupedId);
+        bool? referenced = listId == PendingListId() ? true : TaskWorkspaceRules.QuickAddReferenced(CurrentLocation, PendingListId(), _alsoPending.IsChecked == true);
+        if (AddQuick(_tab, command.Text, listId, referenced)) HideVoice();
     }
 
     private void ShowVoice(string heard, string will, params Button[] buttons)

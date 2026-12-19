@@ -40,7 +40,7 @@ internal static class TaskWorkspaceSmoke
                 var search = Require<TextBox>(view, "workspace-search");
                 Check(Require<RadioButton>(view, "view-lists").IsChecked == true, "Lists selected on overview");
                 Check(!Require<RadioButton>(view, "filter-active").IsVisible, "task filters hidden on overview");
-                Check(Require<TextBox>(view, "quick-task-title").IsVisible, "task composer shown on overview (adds to Today's Pending)");
+                Check(Require<TextBox>(view, "quick-task-title").IsVisible, "task composer shown on overview (adds to Un-grouped)");
                 Check(Require<Button>(view, "workspace-new-task").IsVisible, "overview offers New task beside New list");
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New list", "overview action is New list");
                 search.Text = "R1";
@@ -102,11 +102,12 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "New list absent from All tasks");
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
-                Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Today's Pending when no list is chosen");
-                // 2.38: there is no Unsorted choice; the first entry is Today's Pending and the rest are the lists.
+                Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Un-grouped when no list is chosen");
+                // 2.42: the first entry is Un-grouped (no list) and the rest are the lists; Today's Pending is not offered.
                 var destinations = Require<ComboBox>(view, "quick-task-list");
-                Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted")) && destinations.Items.Count >= 2,
-                    "the destination box offers Today's Pending and the lists, with no Unsorted");
+                Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted") && !(c.ToString() ?? "").Contains(TaskLists.PendingName))
+                        && (destinations.Items[0]?.ToString() ?? "").Contains(TaskLists.UngroupedName) && destinations.Items.Count >= 2,
+                    "the destination box offers Un-grouped and the lists, without Today's Pending");
                 destinations.SelectedIndex = 1; // an explicit list
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "an explicit list is allowed");
                 destinations.SelectedIndex = 0;
@@ -183,9 +184,12 @@ internal static class TaskWorkspaceSmoke
                 Click(Require<Button>(editor, "editor-save"));
                 await Idle();
                 var pendingList = TaskLists.Pending(state.Settings.TaskLists);
-                Check(!editor.IsVisible && pendingList != null && state.LiveItems(Tab.TASKS).Any(i =>
-                        i.Title == "R1 Explicit destination " + design.Letter && i.ListId == pendingList.Id && i.Group == TaskLists.PendingName),
-                    "new task with no list chosen goes to Today's Pending, never to Unsorted");
+                // 2.42 (approved 19 Dec 2026): no list means Un-grouped; Today's Pending shows the task as a reference.
+                var explicitTask = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R1 Explicit destination " + design.Letter);
+                Check(!editor.IsVisible && pendingList != null && explicitTask is { ListId: null, Group: null, InPending: true }
+                        && TaskLists.Members(state.Data.Items, TaskLists.UngroupedId, state.Settings.TaskLists).Any(i => i.Id == explicitTask.Id)
+                        && TaskLists.Members(state.Data.Items, pendingList.Id, state.Settings.TaskLists).Any(i => i.Id == explicitTask.Id),
+                    "new task with no list chosen is saved in Un-grouped and referenced from Today's Pending");
                 Check(ItemsView.ListMenu(pendingList, pendingList?.Id ?? 0).Items.Count == 2, "Today's Pending cannot be edited or deleted from its menu");
                 view.ShowTaskLists();
                 await Idle();
@@ -259,8 +263,8 @@ internal static class TaskWorkspaceSmoke
 
         view.VoiceHeardForTest("add v1 spoken pending task", VoiceMode.Command);
         await Idle();
-        check(Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201cV1 spoken pending task\u201d to {TaskLists.PendingName}."),
-            p + "with no list named the task goes to Today's Pending");
+        check(Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201cV1 spoken pending task\u201d to {TaskLists.UngroupedName}."),
+            p + "with no list named the task goes to Un-grouped");
         Click(Require<Button>(view, "voice-cancel"));
         await Idle();
         check(!voiceBar.IsVisible && !state.LiveItems(Tab.TASKS).Any(i => i.Title == "V1 spoken pending task"), p + "Cancel adds nothing");
@@ -754,12 +758,12 @@ internal static class TaskWorkspaceSmoke
             Choose(view.SortMenu(), "sort-list-active");
             await Idle();
             var firstCard = Descendants(view).OfType<Button>().Select(AutomationProperties.GetAutomationId).First(id => id.StartsWith("open-task-list-"));
-            check(Text(sort).Contains("Most active tasks") && (pending == null || firstCard == $"open-task-list-{pending.Id}") && Find<StackPanel>(view, "lists-pinned-heading") != null,
-                p + "another list order keeps Today's Pending first and the Pinned heading");
+            check(Text(sort).Contains("Most active tasks") && (pending == null || (firstCard == $"open-task-list-{pending.Id}" && Find<TextBlock>(view, "lists-standing-heading") != null)),
+                p + "another list order keeps Today's Pending first, under Always here");
             Choose(view.FilterMenu(), "filter-type-recursive");
             await Idle();
             check(Find<Button>(view, $"open-task-list-{list.Id}") == null && Text(filter).StartsWith("Filter · 1 on") && Find<Button>(view, "open-task-list-0") == null,
-                p + "Recursive lists only hides the normal lists; there is no Unsorted card");
+                p + "Recursive lists only hides the normal lists, and Always here with them");
             Choose(view.FilterMenu(), "filter-type-normal");
             await Idle();
             check(Find<Button>(view, $"open-task-list-{list.Id}") != null, p + "Normal lists shows the normal lists");
@@ -972,7 +976,7 @@ internal static class TaskWorkspaceSmoke
         var card = ItemsView.ListMenu(list, list.Id).Items.OfType<MenuItem>().ToList();
         check(card.Take(2).Select(m => (string)m.Header).SequenceEqual(new[] { "Share…", "Copy full list" }) && card.Take(2).All(m => m.IsEnabled),
             "Share: a list card's menu starts with Share… and Copy full list");
-        check(ItemsView.ListMenu(null, 0).Items.Count == 2, "Share: Unsorted's menu holds the two share lines only");
+        check(ItemsView.ListMenu(null, 0).Items.Count == 2, "Share: Un-grouped's menu holds the two share lines only");
 
         view.OpenTaskList(list.Id);
         await Idle();
@@ -1171,7 +1175,7 @@ internal static class TaskWorkspaceSmoke
             Check(listRow.Opacity == 1 && listRow.IsHitTestVisible, "Always shown exposes the list card's icons without pointing at it");
             Check(Ancestors(listRow).OfType<FrameworkElement>().All(e => e.ContextMenu == null),
                 "right-clicking a Fluent list card has no attached context menu");
-            Check(Find<Button>(view, "open-task-list-0") == null, "the Lists page has no Unsorted card");
+            Check(Find<Button>(view, "open-task-list-0") == null, "a search for a list's name does not show the Un-grouped card");
 
             view.OpenTaskList(list.Id);
             await Idle();
@@ -1200,7 +1204,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"));
             Check(Find<Button>(view, $"edit-task-{loose.Id}") != null && state.Item(loose.Id) is { ListId: null, Group: null },
-                "a task without a list is shown in Today's Pending and is not rewritten");
+                "a task without a list from before 2.42 is still shown in Today's Pending and is not rewritten");
             var looseDate = Require<TextBlock>(view, $"task-meta-{loose.Id}");
             Check(looseDate.Text.StartsWith("Today · ") && !looseDate.Text.Contains(':') && !SameBrush(looseDate.Foreground, Ui.Res("DangerBrush")),
                 "a Today's Pending card reads today's date without a time, even when its stored due date has passed");
@@ -1212,7 +1216,9 @@ internal static class TaskWorkspaceSmoke
                 "a Today's Pending card has no Move to today icon");
             view.OpenTaskList(0);
             await Idle();
-            Check(view.CurrentLocation.ListId == pendingId, "the old Unsorted place opens Today's Pending");
+            Check(view.CurrentLocation.ListId == TaskLists.UngroupedId && Find<Button>(view, $"edit-task-{loose.Id}") != null
+                && !Require<StackPanel>(view, "current-list-icons").IsVisible,
+                "Un-grouped opens as a list of its own and shows the task without a list");
 
             view.OpenTaskList(list.Id);
             await Idle();
@@ -1225,14 +1231,15 @@ internal static class TaskWorkspaceSmoke
                 "the Added date is green");
             Check(row.Opacity == 1 && row.IsHitTestVisible, "Always shown exposes the row's icons without pointing at it");
             Check(Find<Button>(view, $"task-menu-{task.Id}") == null, "a Fluent task row has no ⋯ button");
+            // 2.42: Copy to Today's Pending and Move to another list sit before Delete.
             Icons(ItemsView.ItemMenu(task), ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
-                ("task-action-link", "sky"), ("task-action-delete", "red"));
+                ("task-action-link", "sky"), ("task-action-topending", "green"), ("task-action-move", "blue"), ("task-action-delete", "red"));
             RowIcons(row, ($"task-done-{task.Id}", "green"), ($"task-snooze-{task.Id}", "indigo"), ($"task-today-{task.Id}", "orange"),
-                ($"task-link-{task.Id}", "sky"), ($"task-delete-{task.Id}", "red"));
+                ($"task-link-{task.Id}", "sky"), ($"task-topending-{task.Id}", "green"), ($"task-move-{task.Id}", "blue"), ($"task-delete-{task.Id}", "red"));
             Check(Require<Button>(view, $"task-delete-{task.Id}").Margin.Left > Require<Button>(view, $"task-link-{task.Id}").Margin.Left,
                 "Delete is the last task icon, with a separate gap");
             Check(Require<StackPanel>(view, $"task-row-actions-{undated.Id}").Children.OfType<Button>().Select(AutomationProperties.GetAutomationId)
-                    .SequenceEqual(new[] { $"task-done-{undated.Id}", $"task-today-{undated.Id}", $"task-delete-{undated.Id}" }),
+                    .SequenceEqual(new[] { $"task-done-{undated.Id}", $"task-today-{undated.Id}", $"task-topending-{undated.Id}", $"task-move-{undated.Id}", $"task-delete-{undated.Id}" }),
                 "undated tasks without links omit unavailable actions");
             Require<RadioButton>(view, "filter-done").IsChecked = true;
             await Idle();
@@ -1281,6 +1288,73 @@ internal static class TaskWorkspaceSmoke
             Click(Require<Button>(view, $"done-undo-item-{task.Id}"));
             await Idle();
             Check(!state.Item(task.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(task)), "countdown Undo keeps the task Active");
+
+            // ── 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
+            Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsVisible: true, IsEnabled: true, IsChecked: true },
+                "beside quick add, Also add to Today's Pending starts ticked and can be changed inside a list");
+            Click(Require<Button>(view, $"task-topending-{undated.Id}"));
+            await Idle();
+            Check(state.Item(undated.Id) is { InPending: true } copied && copied.ListId == list.Id
+                && Find<Button>(view, $"task-offpending-{undated.Id}") != null && Find<Button>(view, $"task-topending-{undated.Id}") == null
+                && Find<Border>(view, $"task-pending-tag-{undated.Id}") != null,
+                "Copy to Today's Pending adds a reference: the task stays in its list and its row says In Today's Pending");
+            view.OpenTaskList(pendingId);
+            await Idle();
+            Check(Find<Button>(view, $"edit-task-{undated.Id}") != null && Find<Button>(view, $"task-list-badge-{undated.Id}") != null
+                && Require<CheckBox>(view, "quick-task-also-pending") is { IsEnabled: false, IsChecked: true },
+                "Today's Pending shows the copied task with the list it lives in, and a task added there is always shown there");
+            Click(Require<Button>(view, $"task-offpending-{undated.Id}"));
+            await Idle();
+            Check(state.Item(undated.Id) is { InPending: false, DeletedAt: null } removed && removed.ListId == list.Id
+                && Find<Button>(view, $"edit-task-{undated.Id}") == null,
+                "Remove from Today's Pending takes only the reference away: the task stays in its list");
+            Click(Require<Button>(view, "message-undo"));
+            await Idle();
+            Check(state.Item(undated.Id)?.InPending == true && Find<Button>(view, $"edit-task-{undated.Id}") != null, "Undo puts the reference back");
+            ItemsView.SetPending(state.Item(undated.Id)!, false);
+            view.OpenTaskList(list.Id);
+            await Idle();
+            Click(Require<Button>(view, $"task-move-{undated.Id}"));
+            await Idle();
+            var move = Application.Current.Windows.OfType<MoveTaskWindow>().Single();
+            Check(Require<RadioButton>(move, $"move-task-to-{list.Id}").IsChecked == true && Find<RadioButton>(move, $"move-task-to-{pendingId}") == null,
+                "Move shows the lists with the task's own list chosen; Today's Pending is not a place to move to");
+            Require<RadioButton>(move, "move-task-to-0").IsChecked = true;
+            Click(Require<Button>(move, "editor-save"));
+            await Idle();
+            Check(!move.IsVisible && state.Item(undated.Id) is { ListId: null, Group: null }, "Move to Un-grouped takes the task out of its list");
+            view.OpenTaskList(TaskLists.UngroupedId);
+            await Idle();
+            Check(Find<Button>(view, $"edit-task-{undated.Id}") != null && Find<Button>(view, $"edit-task-{loose.Id}") != null,
+                "the moved task is in Un-grouped with the other tasks that have no list");
+            state.Upsert(state.Item(undated.Id)! with { ListId = list.Id, Group = list.Name, InPending = false });
+            view.OpenTaskList(list.Id);
+            await Idle();
+            Click(Require<Button>(view, "workspace-new"));
+            await Idle();
+            var newTask = Application.Current.Windows.OfType<ItemEditor>().Single();
+            var newTaskList = Require<ComboBox>(newTask, "task-editor-list");
+            Check(Require<CheckBox>(newTask, "task-editor-also-pending").IsChecked == true && newTaskList.Text.Contains(list.Name)
+                && (newTaskList.Items[0]?.ToString() ?? "").Contains(TaskLists.UngroupedName)
+                && newTaskList.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains(TaskLists.PendingName)),
+                "New task has the Also add to Today's Pending box, ticked to start with, and Un-grouped as the first list choice");
+            Require<TextBox>(newTask, "task-editor-title").Text = "R8 Not in pending";
+            Require<CheckBox>(newTask, "task-editor-also-pending").IsChecked = false;
+            Click(Require<Button>(newTask, "editor-save"));
+            await Idle();
+            var quiet = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R8 Not in pending");
+            Check(!newTask.IsVisible && quiet is { InPending: false } && quiet.ListId == list.Id
+                && !TaskLists.Members(state.Data.Items, pendingId, state.Settings.TaskLists).Any(i => i.Id == quiet.Id),
+                "with the box unticked the task is saved in its list only");
+            if (quiet != null) state.DeleteForever(quiet);
+            view.ShowTaskLists();
+            Require<TextBox>(view, "workspace-search").Clear();
+            await Idle();
+            Check(Find<TextBlock>(view, "lists-standing-heading") != null && Find<Button>(view, "open-task-list-0") != null
+                && Find<Button>(view, $"open-task-list-{pendingId}") != null && Find<TextBlock>(view, "task-list-ungrouped-tag") != null,
+                "the Lists page keeps Today's Pending and Un-grouped under Always here");
+            view.OpenTaskList(list.Id);
+            await Idle();
 
             main.Go(main.SettingsTab);
             await Idle();
@@ -1579,8 +1653,9 @@ internal static class TaskWorkspaceSmoke
             capture(main, "s6-a-settings-appearance");
             await OpenTab(SettingsTabs.Tasks);
             check(Shown("settings-pending-list") && Shown("settings-show-added") && Shown("settings-default-list-sort-box")
-                && Shown("settings-default-task-sort-box") && Shown("settings-task-share-status") && !Shown("settings-design"),
-                p + "Tasks & lists holds Today's Pending, the added day, the default sorts and Sharing a list");
+                && Shown("settings-default-task-sort-box") && Shown("settings-task-share-status") && !Shown("settings-design")
+                && Shown("settings-add-to-pending") && Shown("settings-pending-done-box"),
+                p + "Tasks & lists holds Un-grouped, the two Today's Pending choices, the added day, the default sorts and Sharing a list");
             await OpenTab(SettingsTabs.Alerts);
             check(Shown("settings-popup-layout") && Shown("settings-startup-popups-on") && !Shown("settings-task-share"), p + "Alerts holds the reminder popups");
             await OpenTab(SettingsTabs.Account);

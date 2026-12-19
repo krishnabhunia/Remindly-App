@@ -290,6 +290,7 @@ public static class DataStore
             TextStyles = TextStyleRules.Normalize(s.TextStyles),
             DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),
             DefaultTaskSort = TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "",
+            PendingDoneLeaves = TaskLists.NormalizeLeave(s.PendingDoneLeaves),
             Phone = s.Phone ?? new PhonePrefs(),
         };
         Ids.InitTag(s.DeviceTag);

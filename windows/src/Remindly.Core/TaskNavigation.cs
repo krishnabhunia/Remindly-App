@@ -85,17 +85,33 @@ public static class TaskWorkspaceRules
         return id == 0 || (id is > 0 && liveListIds.Contains(id.Value));
     }
 
-    /// <summary>Where a quick-added task goes: the open list, the list chosen in All tasks, or Today's Pending
-    /// when no list is chosen (overview included). Null means it cannot be added.</summary>
+    /// <summary>
+    /// Where a quick-added task goes (2.42): the open list, the list chosen in All tasks, or Un-grouped (0) when no
+    /// list is chosen. Today's Pending is never where a task lives, so adding inside it also gives Un-grouped; the
+    /// task is then shown there by its reference (<see cref="QuickAddReferenced"/>). Null means it cannot be added.
+    /// </summary>
     public static long? QuickAddTarget(string title, TaskLocation location, long? destination,
         IEnumerable<long> liveListIds, long pendingId)
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
         if (location.IsInsideList)
-            return location.ListId == 0 || liveListIds.Contains(location.ListId!.Value) ? location.ListId : null;
-        if (destination == null || location.IsOverview) return pendingId;
-        return destination == 0 || liveListIds.Contains(destination.Value) ? destination : null;
+        {
+            long open = location.ListId!.Value;
+            if (open == TaskLists.UngroupedId || open == pendingId) return TaskLists.UngroupedId;
+            return liveListIds.Contains(open) ? open : null;
+        }
+        if (destination == null || location.IsOverview || destination == TaskLists.UngroupedId || destination == pendingId)
+            return TaskLists.UngroupedId;
+        return liveListIds.Contains(destination.Value) ? destination : null;
     }
+
+    /// <summary>Whether a quick-added task also gets a reference in Today's Pending: always inside that list, else the checkbox.</summary>
+    public static bool QuickAddReferenced(TaskLocation location, long pendingId, bool ticked) =>
+        (location.IsInsideList && location.ListId == pendingId) || ticked;
+
+    /// <summary>The message after a task was added: where it lives and whether Today's Pending shows it.</summary>
+    public static string AddedMessage(string listName, bool inPending) =>
+        inPending ? $"Added to {listName} and to {TaskLists.PendingName}" : $"Added to {listName}";
 
     public static string SearchHint(TaskLocation location, string listName) => location.IsOverview
         ? "Search lists" : location.IsInsideList ? "Search in " + listName : "Search all tasks";
@@ -115,20 +131,29 @@ public static class TaskWorkspaceRules
         : new[] { RowDelete, RowMore };
 
     public const string MenuDone = "DONE", MenuActive = "ACTIVE", MenuToday = "TODAY", MenuLink = "LINK";
+    // 2.42: Copy to / Remove from Today's Pending (the reference only) and Move to another list.
+    public const string MenuPendingAdd = "TOPENDING", MenuPendingRemove = "OFFPENDING", MenuMove = "MOVE";
 
     /// <summary>
     /// Round 6 task icons in reading order. Done and Back to Active share the first position; Delete stays last.
     /// A done task has no scheduling actions. While Moving to Done counts down, Undo owns the row and its menu.
     /// </summary>
     /// <param name="shownAsToday">2.38: inside Today's Pending every card already reads today, so there is no Move to today.</param>
+    /// <param name="inPending">2.42: whether the task is referenced from Today's Pending. Given, the row also offers
+    /// Copy to or Remove from Today's Pending and Move to another list, before Delete. Null leaves them out.</param>
     public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false,
-        bool shownAsToday = false)
+        bool shownAsToday = false, bool? inPending = null)
     {
         if (countingDown) return Array.Empty<string>();
         var actions = new List<string> { done ? MenuActive : MenuDone };
         if (!done && hasDue) actions.Add(RowSnooze);
         if (!done && !shownAsToday) actions.Add(MenuToday);
         if (hasLink) actions.Add(MenuLink);
+        if (inPending is bool referenced)
+        {
+            actions.Add(referenced ? MenuPendingRemove : MenuPendingAdd);
+            actions.Add(MenuMove);
+        }
         actions.Add(RowDelete);
         return actions;
     }
@@ -142,7 +167,7 @@ public static class TaskWorkspaceRules
     public static IReadOnlyList<string> PopupOrder(bool buttonsLeft) => buttonsLeft
         ? new[] { PopupSave, PopupCancel, PopupExtra } : new[] { PopupExtra, PopupCancel, PopupSave };
 
-    /// <summary>A list's name opens its editor when clicked. Unsorted has no record and Today's Pending keeps its name.</summary>
+    /// <summary>A list's name opens its editor when clicked. Un-grouped has no record and Today's Pending keeps its name.</summary>
     public static bool ListNameEditable(TaskList? list, IEnumerable<TaskList> lists) =>
         list is { DeletedAt: null } && !TaskLists.IsPending(list, lists);
 }

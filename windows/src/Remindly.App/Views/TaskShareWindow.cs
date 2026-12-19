@@ -23,8 +23,8 @@ internal sealed record TaskShareSource(string Name, List<Item> Items, int Hidden
     {
         var state = AppState.Current;
         var lists = state.Settings.TaskLists;
-        var name = TaskLists.Live(lists).FirstOrDefault(l => l.Id == listId)?.Name ?? "List";
-        return From(name, TaskLists.Members(state.Data.Items, listId, lists), Tab.TASKS, insideTaskList: true);
+        var name = listId == TaskLists.UngroupedId ? TaskLists.UngroupedName : TaskLists.Live(lists).FirstOrDefault(l => l.Id == listId)?.Name ?? "List";
+        return From(name, ItemsView.ListMembers(listId), Tab.TASKS, insideTaskList: true);
     }
 
     public int Count(bool done) => Items.Count(i => i.Done == done);

@@ -25,13 +25,27 @@ data class TaskList(
 )
 
 private fun taskListKey(name: String) = name.trim().lowercase(Locale.ROOT)
-fun validTaskListName(name: String): Boolean = name.isNotBlank() && !name.trim().equals("Unsorted", ignoreCase = true)
 
-/** Existing Unsorted reminders stay editable; creating or copying a task requires a list. */
+/** Un-grouped (2.42) is the standing place of every task without a list; it has no record, so its name is reserved. */
+const val UNGROUPED_LIST_NAME = "Un-grouped"
+const val PENDING_LIST_NAME = "Today's Pending"
+const val PENDING_LEAVE_NEXT_DAY = "NEXT_DAY"
+const val PENDING_LEAVE_NOW = "NOW"
+
+fun reservedTaskListName(name: String): Boolean = name.trim().let { n ->
+    listOf("Unsorted", UNGROUPED_LIST_NAME, "Ungrouped").any { it.equals(n, ignoreCase = true) }
+}
+fun validTaskListName(name: String): Boolean = name.isNotBlank() && !reservedTaskListName(name)
+
+/**
+ * 2.42: a task may be saved without a list — it then lives in Un-grouped. Only a list that is chosen must still
+ * exist. (Before 2.42 a new task needed a list when Tasks opened on the lists.)
+ */
+@Suppress("UNUSED_PARAMETER")
 fun taskEditorListAllowed(
     settings: AppSettings, tab: Tab, selectedListId: Long?, existing: Item?, duplicate: Boolean = false
-): Boolean = tab != Tab.TASKS || !taskListsFirst(settings) || (existing != null && !duplicate) ||
-    liveTaskLists(settings.taskLists).any { it.id == selectedListId }
+): Boolean = tab != Tab.TASKS || selectedListId == null || selectedListId == UNSORTED_LIST_ID ||
+    liveTaskLists(settings.taskLists).any { it.id == selectedListId && !isPendingTaskList(it, settings.taskLists) }
 
 @Suppress("USELESS_ELVIS")
 fun healTaskList(list: TaskList): TaskList = list.copy(
@@ -52,17 +66,129 @@ fun taskListNamed(lists: List<TaskList>, name: String?): TaskList? {
     return liveTaskLists(lists).firstOrNull { taskListKey(it.name) == key }
 }
 
-/** A stamped task never falls back to an old name when its list was removed. */
-fun taskListIdOf(item: Item, lists: List<TaskList>): Long? {
-    if (item.tab != Tab.TASKS) return null
-    item.listId?.let { id -> return liveTaskLists(lists).firstOrNull { it.id == id }?.id }
-    return taskListNamed(lists, item.group)?.id
+// ───────────── Today's Pending: the default list, holding references (2.42, same rules as Windows' TaskLists) ─────────────
+
+/** The id comes from the name, like every seeded list, so the phone and the PC arrive at one list. */
+val pendingTaskListId: Long get() = seedTaskListId(PENDING_LIST_NAME)
+
+fun pendingTaskList(lists: List<TaskList>): TaskList? {
+    val live = liveTaskLists(lists)
+    return live.firstOrNull { it.id == pendingTaskListId } ?: taskListNamed(live, PENDING_LIST_NAME)
 }
 
-fun tasksInList(items: List<Item>, listId: Long, lists: List<TaskList>): List<Item> =
-    items.filter { it.tab == Tab.TASKS && it.deletedAt == null }.filter {
-        if (listId == UNSORTED_LIST_ID) taskListIdOf(it, lists) == null else taskListIdOf(it, lists) == listId
+fun isPendingTaskList(list: TaskList?, lists: List<TaskList>): Boolean = list != null && pendingTaskList(lists)?.id == list.id
+
+/** The id Today's Pending is opened by. Its record is created the first time a task is put there; until then this id stands for it. */
+fun pendingTaskListIdIn(lists: List<TaskList>): Long = pendingTaskList(lists)?.id ?: pendingTaskListId
+
+/** Settings with a live Today's Pending. A deleted one is revived, never duplicated under a new id. */
+fun ensurePendingTaskList(settings: AppSettings, now: Long): AppSettings {
+    if (pendingTaskList(settings.taskLists) != null) return settings
+    val old = settings.taskLists.firstOrNull { it.id == pendingTaskListId }
+    val stamp = maxOf(now, if (old == null) 0L else old.updatedAt + 1L)
+    val list = (old ?: TaskList(pendingTaskListId, createdAt = now))
+        .copy(name = PENDING_LIST_NAME, pinned = true, deletedAt = null, updatedAt = stamp)
+    return mirrorTaskListsIntoSettings(settings.copy(taskLists = mergeTaskLists(settings.taskLists, listOf(list))))
+}
+
+/**
+ * The list a task lives in, or null for Un-grouped. A stamped task never falls back to an old name when its list
+ * was removed. Today's Pending is never that list (2.42): it holds references, so a task that Windows 2.30 to 2.41
+ * stored in it lives in Un-grouped and is referenced from there.
+ */
+fun taskListIdOf(item: Item, lists: List<TaskList>): Long? {
+    if (item.tab != Tab.TASKS) return null
+    val live = liveTaskLists(lists)
+    val stamped = item.listId
+    val id = if (stamped != null) live.firstOrNull { it.id == stamped }?.id else taskListNamed(live, item.group)?.id
+    return id?.takeIf { it != pendingTaskList(live)?.id }
+}
+
+fun taskListNameOf(listId: Long?, lists: List<TaskList>): String =
+    listId?.let { id -> liveTaskLists(lists).firstOrNull { it.id == id }?.name } ?: UNGROUPED_LIST_NAME
+
+fun normalizePendingLeave(code: String?): String =
+    if (code?.trim().equals(PENDING_LEAVE_NOW, ignoreCase = true)) PENDING_LEAVE_NOW else PENDING_LEAVE_NEXT_DAY
+
+private fun startOfLocalDay(now: Long, zone: java.util.TimeZone): Long {
+    val cal = java.util.Calendar.getInstance(zone)
+    cal.timeInMillis = now
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+}
+
+/**
+ * True when the task is referenced from Today's Pending. The stored flag decides; a task from before 2.42 has none,
+ * and then a task without a list of its own is referenced. One task, two places: nothing is copied, so Done, an
+ * edit or a delete in either place is the same change.
+ */
+fun taskInPending(item: Item, lists: List<TaskList>): Boolean =
+    item.tab == Tab.TASKS && item.deletedAt == null && (item.inPending ?: (taskListIdOf(item, lists) == null))
+
+/** A Done task stays under Done for the day it was done and leaves the next morning (or at once, by the setting). */
+fun taskShownInPending(
+    item: Item, lists: List<TaskList>, now: Long, leave: String? = null, zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+): Boolean {
+    if (!taskInPending(item, lists)) return false
+    if (!item.done) return true
+    return normalizePendingLeave(leave) == PENDING_LEAVE_NEXT_DAY && (item.doneAt ?: now) >= startOfLocalDay(now, zone)
+}
+
+/** A pending task that was put there before today: it shows the "Carried over" tag. */
+fun taskCarriedOver(item: Item, lists: List<TaskList>, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Boolean {
+    val since = item.pendingAt ?: item.createdAt
+    return !item.done && taskInPending(item, lists) && since > 0L && since < startOfLocalDay(now, zone)
+}
+
+/** Referenced from Today's Pending, whether or not the task is in the Bin (taskInPending adds "and not deleted"). */
+private fun taskReferenced(item: Item, lists: List<TaskList>): Boolean =
+    item.tab == Tab.TASKS && (item.inPending ?: (taskListIdOf(item, lists) == null))
+
+/**
+ * A task that Windows 2.30 to 2.41 stored in Today's Pending gets its real place written: no list (Un-grouped).
+ * It stays referenced, by the same rule as before, so nothing else is written.
+ */
+fun settleTask(item: Item, lists: List<TaskList>): Item =
+    if (item.tab == Tab.TASKS && item.listId != null && pendingTaskList(lists)?.id == item.listId) item.copy(listId = null, group = null)
+    else item
+
+/** The task with a reference in Today's Pending. Its own list is not changed. */
+fun addTaskToPending(item: Item, lists: List<TaskList>, now: Long): Item = settleTask(item, lists).copy(inPending = true, pendingAt = now)
+
+/** The task without its reference; it stays in its own list. */
+fun removeTaskFromPending(item: Item, lists: List<TaskList>): Item = settleTask(item, lists).copy(inPending = false, pendingAt = null)
+
+/**
+ * The task in another list (null = Un-grouped). Its reference in Today's Pending moves with it: the flag is written
+ * only when the move alone would change whether the task is referenced (a task from before 2.42 has no flag).
+ */
+fun moveTaskTo(item: Item, target: TaskList?, lists: List<TaskList>): Item {
+    val was = taskReferenced(item, lists)
+    val own = target?.takeIf { !isPendingTaskList(it, lists) }
+    val moved = settleTask(item, lists).copy(listId = own?.id, group = own?.name)
+    return if (taskReferenced(moved, lists) == was) moved else moved.copy(inPending = was)
+}
+
+/** A new task for a list (null = Un-grouped), with or without a reference in Today's Pending. */
+fun placeTask(item: Item, list: TaskList?, inPending: Boolean, lists: List<TaskList>, now: Long): Item {
+    val own = list?.takeIf { !isPendingTaskList(it, lists) }
+    return item.copy(listId = own?.id, group = own?.name, inPending = inPending, pendingAt = if (inPending) now else null)
+}
+
+/**
+ * The tasks of a list. Today's Pending: the tasks referenced from it (with [now], as it shows them today).
+ * Un-grouped (UNSORTED_LIST_ID): the tasks without a list. Any other list: the tasks that live in it.
+ */
+fun tasksInList(items: List<Item>, listId: Long, lists: List<TaskList>, now: Long? = null, leave: String? = null): List<Item> {
+    val live = liveTaskLists(lists)
+    val tasks = items.filter { it.tab == Tab.TASKS && it.deletedAt == null }
+    if (listId > 0L && pendingTaskListIdIn(live) == listId)
+        return tasks.filter { if (now != null) taskShownInPending(it, live, now, leave) else taskInPending(it, live) }
+    return tasks.filter {
+        if (listId == UNSORTED_LIST_ID) taskListIdOf(it, live) == null else taskListIdOf(it, live) == listId
     }
+}
 
 /** The Task prefix differs from Buy's 0x7E and lies outside device-generated IDs. */
 fun seedTaskListId(name: String): Long {

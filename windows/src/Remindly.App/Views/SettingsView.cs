@@ -50,7 +50,8 @@ public sealed class SettingsView : Grid, IPage
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
         ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
-        ["pending"] = "settings-pending-list", ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
+        ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done",
+        ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
         ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
         ["popstart"] = "settings-startup-popups", ["google"] = "settings-account", ["cloud"] = "settings-cloud-sync",
         ["browser"] = "settings-signin-browser", ["profiles"] = "settings-profiles", ["backup"] = "settings-backup",
@@ -658,9 +659,20 @@ public sealed class SettingsView : Grid, IPage
     {
         var s = state.Settings;
         var lists = Section("Task lists", null);
-        var pending = Ui.Text(TaskLists.PendingName, 14, FontWeights.SemiBold, Ui.Res("AccentInkBrush"));
+        var pending = Ui.Text(TaskLists.UngroupedName, 14, FontWeights.SemiBold, Ui.Res("AccentInkBrush"));
         lists.Children.Add(SettingRow("settings-pending-list", "Task added without a list",
-            "Always goes to this list. Its card keeps the day it was added.", pending));
+            "Always goes to this list. Today's Pending shows it as a reference when the box below is ticked on the task.", pending));
+        // 2.42 (round 8, screen 9): the two choices about Today's Pending. Kept on this PC.
+        lists.Children.Add(WorkspaceUi.Identify(Ui.Setting("Start with “Also add to Today's Pending” ticked", s.AddToPendingDefault,
+            on => state.UpdateSettingsQuiet(x => x with { AddToPendingDefault = on }),
+            "In the New task popup and beside quick add. You can still untick it on the task before saving."),
+            "settings-add-to-pending", "Start with Also add to Today's Pending ticked"));
+        lists.Children.Add(SettingRow("settings-pending-done", "A task marked Done in Today's Pending",
+            "It is always marked Done in its own list at the same moment.",
+            Choice("settings-pending-done-box", "A task marked Done in Today's Pending", new[]
+            {
+                (TaskLists.LeaveNextDay, "Leaves the next morning"), (TaskLists.LeaveNow, "Leaves at once"),
+            }, TaskLists.NormalizeLeave(s.PendingDoneLeaves), v => state.UpdateSettingsQuiet(x => x with { PendingDoneLeaves = v }))));
         lists.Children.Add(WorkspaceUi.Identify(Ui.Setting("Show the day a task was added", s.ShowAddedDay,
             on => state.UpdateSettingsQuiet(x => x with { ShowAddedDay = on }),
             "On each task card. The added day never changes when you edit the task."), "settings-show-added", "Show the day a task was added"));

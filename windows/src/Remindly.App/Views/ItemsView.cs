@@ -58,36 +58,53 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         ValidateQuickAdd();
         if (!_addButton.IsEnabled) return;
         var destination = TaskListForNew ?? (CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id);
-        if (AddQuick(_tab, _quick.Text, destination)) _quick.Clear();
+        bool? referenced = _tab == Tab.TASKS
+            ? TaskWorkspaceRules.QuickAddReferenced(CurrentLocation, PendingListId(), _alsoPending.IsChecked == true) : null;
+        if (AddQuick(_tab, _quick.Text, destination, referenced)) _quick.Clear();
     }
 
-    /// <summary>Command-bar callers use the same current-list destination rules as the page.</summary>
-    public static bool AddQuick(Tab tab, string text, long? taskListId = null)
+    /// <summary>
+    /// Command-bar callers use the same current-list destination rules as the page. 2.42: a task with no list goes
+    /// to Un-grouped; Today's Pending shows it as a reference when <paramref name="inPending"/> says so (null: the
+    /// open page decides inside Today's Pending, else Settings → "Also add to Today's Pending" starts ticked).
+    /// </summary>
+    public static bool AddQuick(Tab tab, string text, long? taskListId = null, bool? inPending = null)
     {
         text = text.Trim();
         if (text.Length == 0) return false;
         var state = AppState.Current;
-        if (tab == Tab.TASKS && taskListId == null)
+        long pendingId = tab == Tab.TASKS ? PendingListId() : 0;
+        if (tab == Tab.TASKS)
         {
-            if (App.Current.Main.Page.Content is ItemsView view && view._tab == Tab.TASKS && view.CurrentLocation.IsInsideList)
-                taskListId = view.TaskListForNew;
-            else
-            {
-                // No list chosen: the task goes to Today's Pending (approved 12 Dec 2026), never to Unsorted.
-                taskListId = PendingListId();
-            }
+            var open = App.Current.Main.Page.Content is ItemsView view && view._tab == Tab.TASKS && view.CurrentLocation.IsInsideList
+                ? view.TaskListForNew : null;
+            taskListId ??= open;
+            inPending ??= open == pendingId || taskListId == pendingId || state.Settings.AddToPendingDefault;
+            if (taskListId == pendingId) { taskListId = TaskLists.UngroupedId; inPending = true; }
         }
         if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return false;
         var item = state.WithNewDue(state.NewItem(tab, text));
-        if (tab == Tab.TASKS && taskListId is > 0)
+        if (tab == Tab.TASKS)
         {
-            var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == taskListId);
-            if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return false; }
-            item = item with { ListId = list.Id, Group = list.Name };
+            TaskList? list = null;
+            if (taskListId is > 0)
+            {
+                list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == taskListId);
+                if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return false; }
+            }
+            item = TaskLists.Place(item, list, inPending == true, state.Settings.TaskLists, state.Now);
         }
         state.Upsert(item);
-        App.Current.Main.Snack(tab == Tab.TASKS ? $"Added to {item.Group ?? TaskLists.PendingName}" : $"Added to {TabNames.Title(tab)}");
+        App.Current.Main.Snack(tab == Tab.TASKS
+            ? TaskWorkspaceRules.AddedMessage(item.Group ?? TaskLists.UngroupedName, item.InPending == true) : $"Added to {TabNames.Title(tab)}");
         return true;
+    }
+
+    /// <summary>The tasks a list shows now. Today's Pending: its references, a Done one until the next morning (or as set).</summary>
+    internal static List<Item> ListMembers(long listId)
+    {
+        var state = AppState.Current;
+        return TaskLists.Members(state.Data.Items, listId, state.Settings.TaskLists, state.Now, state.Settings.PendingDoneLeaves);
     }
 
     public void Refresh()
@@ -179,7 +196,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             var header = Ui.Header($"{group.Label} · {group.Items.Count}");
             if (group.Key == "overdue") header.Foreground = Ui.Res("DangerBrush");
             list.Children.Add(header);
-            foreach (var item in group.Items) list.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item), asToday: InPendingList));
+            foreach (var item in group.Items) list.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item, always: InPendingList), asToday: InPendingList));
         }
         return Ui.Scroll(list);
     }
@@ -250,14 +267,14 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     private Border BoardCard(Item item, long now)
     {
         var body = Ui.Stack(Ui.Columns("Auto,*", CompletionCheck(item), TitleButton(item, 14.5)));
-        if (TaskBadge(item) is { } badge) body.Children.Add(badge);
+        if (TaskBadge(item, always: InPendingList) is { } badge) body.Children.Add(badge);
         var chips = new WrapPanel { Margin = new Thickness(25, 6, 0, 0) };
         bool asToday = InPendingList && !(item.Done && item.RepeatMode != "OFF");
         bool late = !asToday && !item.Done && item.DueAt is long d && d < now;
         if (asToday) chips.Children.Add(Chip(Clock.FormatDay(now), Ui.Res("InkSubtleBrush"), Ui.Res("NavSelectedBrush")));
         else if (item.DueAt is long due && (item.Done || Parts(item).DateTime)) chips.Children.Add(Chip(item.DueHasTime ? Clock.FormatTime(due) : Clock.FormatDay(due),
             late ? Ui.Res("DangerBrush") : Ui.Res("InkSubtleBrush"), late ? Ui.Res("DangerSoftBrush") : Ui.Res("NavSelectedBrush")));
-        foreach (var tag in TagList(item, now)) chips.Children.Add(tag);
+        foreach (var tag in TagList(item, now, InPendingList)) chips.Children.Add(tag);
         if (item.Tab == Tab.LEARN && item.Progress > 0) chips.Children.Add(Chip($"{item.Progress}%", Ui.Res("AccentInkBrush"), Ui.Res("AccentSoftBrush")));
         if (chips.Children.Count > 0) body.Children.Add(chips);
         if (!string.IsNullOrWhiteSpace(item.Notes))
@@ -308,8 +325,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     private Border TableRow(Item item, long now)
     {
         var title = Ui.Stack(TitleButton(item));
-        if (TaskBadge(item) is { } badge) title.Children.Add(badge);
+        if (TaskBadge(item, always: InPendingList) is { } badge) title.Children.Add(badge);
         var tags = new WrapPanel();
+        if (PendingWord(item, now, InPendingList) is { } word) tags.Children.Add(Outline(word));
         if (item.Tab == Tab.LEARN && !string.IsNullOrWhiteSpace(item.Topic)) tags.Children.Add(Outline(item.Topic!));
         if (item.Personal) tags.Children.Add(Outline("personal"));
         if (item.SnoozedUntil is long snooze && snooze > now) tags.Children.Add(Outline("snoozed " + Clock.FormatTime(snooze)));
@@ -360,9 +378,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         var time = Ui.Text(!asToday && item.DueAt is long d && item.DueHasTime && (item.Done || Parts(item).DateTime) ? Clock.FormatTime(d) : "—", 15, FontWeights.ExtraBold, wrap: false);
         time.Width = 64;
         var mid = Ui.Stack(TitleButton(item, 15));
-        if (TaskBadge(item) is { } badge) mid.Children.Add(badge);
+        if (TaskBadge(item, always: InPendingList) is { } badge) mid.Children.Add(badge);
         var meta = new List<string>();
         if (asToday && !headingIsToday) meta.Add(TaskFind.TodayLabel(now));
+        if (PendingWord(item, now, InPendingList) is { } word) meta.Add(word);
         if (Parts(item).Repeat && Recurrence.Label(item) is string repeat) meta.Add("repeats " + repeat.ToLowerInvariant());
         if (item.Tab == Tab.LEARN && !string.IsNullOrWhiteSpace(item.Platform)) meta.Add(item.Platform!);
         if (item.Progress > 0) meta.Add($"{item.Progress}%");
@@ -502,6 +521,33 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         AppState.Current.SoftDelete(new[] { current });
         App.Current.Main.Snack("Moved to the Bin", () => AppState.Current.Upsert(current));
     }
+    /// <summary>
+    /// 2.42: Copy to or Remove from Today's Pending. Only the reference changes: the task stays in its own list
+    /// (or in Un-grouped), and it is the same task in both places.
+    /// </summary>
+    internal static void SetPending(Item item, bool on)
+    {
+        var state = AppState.Current;
+        var current = state.Item(item.Id);
+        if (current == null || current.DeletedAt != null || current.Tab != Tab.TASKS) { App.Current.Main.Snack("This task is no longer available."); return; }
+        var lists = state.Settings.TaskLists;
+        if (TaskLists.InPending(current, lists) == on) return;
+        if (on) PendingListId();
+        string home = TaskLists.NameOf(TaskLists.HomeIdOf(current, lists), lists);
+        state.Upsert(on ? TaskLists.AddToPending(current, lists, state.Now) : TaskLists.RemoveFromPending(current, lists));
+        App.Current.Main.Snack(on ? $"Copied to {TaskLists.PendingName} as a reference. The task stays in {home}."
+            : $"Removed from {TaskLists.PendingName} only. The task stays in {home}.", () => state.Upsert(current));
+    }
+
+    /// <summary>The word a row shows about Today's Pending: "Carried over" inside it, "In Today's Pending" everywhere else.</summary>
+    internal static string? PendingWord(Item item, long now, bool pendingView)
+    {
+        if (item.Tab != Tab.TASKS) return null;
+        var lists = AppState.Current.Settings.TaskLists;
+        if (pendingView) return TaskLists.CarriedOver(item, lists, now) ? "Carried over" : null;
+        return TaskLists.InPending(item, lists) ? "In " + TaskLists.PendingName : null;
+    }
+
     internal static ContextMenu ItemMenu(Item item, bool asToday = false)
     {
         var state = AppState.Current;
@@ -511,10 +557,14 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             var current = state.Item(item.Id) ?? item;
             if (current.DeletedAt != null) return panel;
             foreach (var code in TaskWorkspaceRules.TaskMenuActions(current.Done, current.DueAt != null,
-                !string.IsNullOrWhiteSpace(current.Url), DoneFlow.IsBusy(DoneFlow.Key(current)), asToday))
+                !string.IsNullOrWhiteSpace(current.Url), DoneFlow.IsBusy(DoneFlow.Key(current)), asToday,
+                TaskLists.InPending(current, state.Settings.TaskLists)))
             {
                 var (name, glyph, tone) = code switch
                 {
+                    TaskWorkspaceRules.MenuPendingAdd => ("Copy to Today's Pending", Glyphs.Bell, "green"),
+                    TaskWorkspaceRules.MenuPendingRemove => ("Remove from Today's Pending (the task stays in its list)", Glyphs.BellOff, "amber"),
+                    TaskWorkspaceRules.MenuMove => ("Move to another list…", Glyphs.MoveToList, "blue"),
                     TaskWorkspaceRules.MenuDone => ("Done", Glyphs.Check, "green"),
                     TaskWorkspaceRules.MenuActive => ("Back to Active", Glyphs.Back, "green"),
                     TaskWorkspaceRules.RowSnooze => ($"Snooze {state.Phone.SnoozeMinutes} min", Glyphs.Snooze, "indigo"),
@@ -540,6 +590,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
                             case TaskWorkspaceRules.MenuLink:
                                 if (!string.IsNullOrWhiteSpace(latest.Url)) InstallInfo.OpenUrl(latest.Url);
                                 break;
+                            case TaskWorkspaceRules.MenuPendingAdd: SetPending(latest, true); break;
+                            case TaskWorkspaceRules.MenuPendingRemove: SetPending(latest, false); break;
+                            case TaskWorkspaceRules.MenuMove: MoveTaskWindow.Open(latest); break;
                             case TaskWorkspaceRules.RowDelete: Delete(latest); break;
                         }
                     }, separated: code == TaskWorkspaceRules.RowDelete));
@@ -560,12 +613,24 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             App.Current.Main.Snack("Moved to today", () => state.Upsert(current));
         });
         if (!string.IsNullOrWhiteSpace(item.Url)) Add("Open link", () => InstallInfo.OpenUrl(item.Url!));
+        if (item.Tab == Tab.TASKS)
+        {
+            // 2.42: the reference in Today's Pending, and the task's own list.
+            bool referenced = TaskLists.InPending(state.Item(item.Id) ?? item, state.Settings.TaskLists);
+            menu.Items.Add(new Separator());
+            Add(referenced ? "Remove from Today's Pending" : "Copy to Today's Pending", () => SetPending(item, !referenced));
+            Add("Move to another list…", () => MoveTaskWindow.Open(item));
+        }
         menu.Items.Add(new Separator()); Add("Delete (to the Bin)…", () => Delete(item));
         return menu;
     }
-    private static List<UIElement> TagList(Item item, long now)
+    private static List<UIElement> TagList(Item item, long now, bool pendingView = false)
     {
         var tags = new List<UIElement>();
+        // 2.42: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
+        if (PendingWord(item, now, pendingView) is { } word)
+            tags.Add(WorkspaceUi.Identify(pendingView ? Ui.Tag(word, Ui.Res("AmberBrush"), Ui.Res("AmberSoftBrush"))
+                : Ui.Tag(word, Ui.Res("BlueBrush"), Ui.Res("BlueSoftBrush")), $"task-pending-tag-{item.Id}", word));
         var phone = AppState.Current.Phone;
         var parts = phone.Card(item.Tab);
         // Priority chip: Medium only when the phone shows it (approved S6); all chips follow Card details (S5).
@@ -616,7 +681,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             rowActions = RowActions(item, asToday);
             actionHost.Children.Add(rowActions);
         }
-        foreach (var tag in TagList(item, now)) titleRow.Children.Add(tag);
+        foreach (var tag in TagList(item, now, asToday)) titleRow.Children.Add(tag);
         var mid = Ui.Stack(titleRow);
         if (taskBadge != null) mid.Children.Add(taskBadge);
         var meta = new List<string>();

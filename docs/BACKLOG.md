@@ -4496,3 +4496,27 @@ Design: revision 4 on the canvas https://claude.ai/artifact/6PqGAdgdKQtZB3mgzZH1
 | 4 | Android | Not part of this request: the Android app keeps its own updater, which has no list of versions |
 
 Not verified by eye: the app's smoke test does not open this window.
+
+## Approved request — Today's Pending as references, Un-grouped, alarm, lists inside lists (19 December 2026, round 8)
+
+Krishna asked for six changes and approved the designs with every recommended option ("Perfect and Build"): https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh
+
+| SrNo. | Item | Part | State |
+|---|---|---|---|
+| 1 | Today's Pending holds references; a task without a list goes to Un-grouped | 1 | Built in 2.42.0 (Windows and Android) |
+| 2 | Checkbox "Also add to Today's Pending" on a new task, with a setting | 1 | Built in 2.42.0 |
+| 3 | Work on a task shows the same in Today's Pending and in its own list | 1 | Built in 2.42.0 (one record) |
+| 4 | Copy a task to Today's Pending; move a task to another list | 1 | Built in 2.42.0 |
+| 5 | A list inside another list, many levels | 2 | Queued, approved |
+| 6 | Today's Pending alarm at a regular gap (15, 30, 45 min; 1 to 20 h), hours, next-day rule | 3 | Queued, approved |
+
+Decisions taken (all A): pending tasks carry over and the alarm starts again the next day · ring for every pending task · 08:00 to 22:00 ·
+one alarm setting for phone and PC · checkbox starts ticked · a Done task leaves the next morning · copy = reference · any number of list
+levels · a Recursive list resets its own tasks only · three PRs.
+
+Three companions for part 1: (1) every new path checks that the task and the list still exist and says so when they do not; a task is never
+left without a place (Remove from Today's Pending of a task stored there puts it in Un-grouped); (2) Android failures are logged with
+`Logger.e("TASK_LISTS", …)`; (3) rules are unit-tested on both platforms, and the screens are in `docs/DEVICE-CHECKLIST.md` section R8.
+
+⚑ Behaviour changes: a task without a list is no longer stored in Today's Pending; Android no longer asks for a list before a task can be saved;
+Android's "Unsorted" for tasks is now "Un-grouped"; Today's Pending cannot be renamed or deleted on Android.
