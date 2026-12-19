@@ -21,7 +21,7 @@ public static class TaskBin
         long cutoff = ItemRules.PurgeCutoff(now);
         return (lists ?? Array.Empty<TaskList>())
             .Where(l => l != null && l.Id > 0 && l.Id != TaskLists.PendingId && l.DeletedAt is long at && at >= cutoff &&
-                        !gone.Contains(l.Id) && TaskLists.ValidName(l.Name))
+                        !gone.Contains(l.Id) && TaskLists.StoredName(l.Name))
             .OrderByDescending(l => l.DeletedAt).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 

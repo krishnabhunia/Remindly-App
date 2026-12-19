@@ -42,6 +42,7 @@ public sealed partial class ItemsView
         Content = "Also add to " + TaskLists.PendingName, VerticalAlignment = VerticalAlignment.Center,
         ToolTip = "Shown there as a reference: the task stays in its own list, and Done in one place is Done in both",
     }, "quick-task-also-pending", "Also add to Today's Pending");
+    private bool _alsoPendingForced, _alsoPendingOwn;
     private readonly ComboBox _sort = new() { Width = 110 };
     private readonly Border _composer = new();
     private readonly Dictionary<long, Button> _listButtons = new();
@@ -474,10 +475,21 @@ public sealed partial class ItemsView
                 : tasks && location.IsInsideList ? "Add a task to " + TaskScopeTitle("this list")
                 : tasks ? "Add a task — with no list chosen it goes to " + TaskLists.UngroupedName : "Add a learning item";
             // Inside Today's Pending a new task is always shown there, so the box is ticked and cannot be changed.
+            // The user's own choice is kept aside meanwhile and comes back when another list opens.
             if (tasks)
             {
+                if (inPending && !_alsoPendingForced)
+                {
+                    _alsoPendingOwn = _alsoPending.IsChecked == true;
+                    _alsoPendingForced = true;
+                    _alsoPending.IsChecked = true;
+                }
+                else if (!inPending && _alsoPendingForced)
+                {
+                    _alsoPendingForced = false;
+                    _alsoPending.IsChecked = _alsoPendingOwn;
+                }
                 _alsoPending.IsEnabled = !inPending;
-                if (inPending) _alsoPending.IsChecked = true;
             }
             _destination.Visibility = tasks && !location.IsInsideList && !location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _addTo.Visibility = _destination.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
@@ -674,14 +686,16 @@ public sealed partial class ItemsView
             visible = sorted.Where(l => Shown(l.Name)).ToList();
         }
         // 2.42: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
-        bool standing = false;
-        if (pending != null && visible.Any(l => l.Id == pending.Id))
+        // A name search (designs B, C and D) matches Un-grouped on its own name, whatever Today's Pending does.
+        var (showPending, showUngrouped) = TaskWorkspaceRules.StandingCards(
+            pending != null && visible.Any(l => l.Id == pending.Id), Finding ? null : query);
+        bool standing = showPending || showUngrouped;
+        if (standing)
         {
-            visible = visible.Where(l => l.Id != pending.Id).ToList();
+            if (pending != null) visible = visible.Where(l => l.Id != pending.Id).ToList();
             cards.Children.Add(WorkspaceUi.Identify(Ui.Header("Always here"), "lists-standing-heading", "Always here"));
-            cards.Children.Add(ListCard(pending.Id, pending.Name, pending.Icon, pending, lists, pending));
-            cards.Children.Add(UngroupedCard(lists, pending));
-            standing = true;
+            if (showPending) cards.Children.Add(ListCard(pending!.Id, pending.Name, pending.Icon, pending, lists, pending));
+            if (showUngrouped) cards.Children.Add(UngroupedCard(lists, pending));
         }
         AddListCards(cards, visible, lists, pending, standing);
         if (cards.Children.Count == 0)
@@ -1236,7 +1250,7 @@ public sealed class TaskListEditor : EditorWindow
     {
         var state = AppState.Current;
         var name = _name.Text.Trim();
-        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name. \"Un-grouped\" and \"Unsorted\" cannot be used."); return false; }
+        if (!TaskLists.ValidName(name)) { ShowWarning("Enter a name. \"Un-grouped\", \"Ungrouped\" and \"Unsorted\" cannot be used: Un-grouped is the standing list for tasks without a list."); return false; }
         if (TaskLists.Live(state.Settings.TaskLists).Any(l => l.Id != _original?.Id && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
         { ShowWarning("A task list already has that name."); return false; }
         var current = _original == null ? null : state.Settings.TaskLists.FirstOrDefault(l => l.Id == _original.Id);

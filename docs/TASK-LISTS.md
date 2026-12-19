@@ -206,8 +206,9 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 3 to 7, 9
 | 6 | Row actions | Copy to Today's Pending, Remove from Today's Pending (the reference only), Move to another list… (keeps the reference). Windows: icons in design A, ⋯ lines in B, C, D. Android: the checkbox and the List field in the task's sheet |
 | 7 | Done | A Done task stays in Today's Pending for the day it was done and leaves the next morning; setting "Leaves at once". It stays Done in its own list. Back to Active shows it again |
 | 8 | Labels | Inside Today's Pending: the task's own list on every row, **Carried over** when `pendingAt` (else the day added) is before today. Elsewhere: **In Today's Pending** |
-| 9 | Settings | "Start with Also add to Today's Pending ticked" (default on) and "A task marked Done in Today's Pending". Kept per device |
+| 9 | Settings | "Start with Also add to Today's Pending ticked" (default on) and "A task marked Done in Today's Pending". On Windows they are kept on that PC. On Android they are part of the phone's settings, so they sync between the phones of one account like the phone's other settings; a PC does not follow them |
 | 10 | Older versions | A Remindly older than 2.42 ignores `inPending` and drops it when it edits the task; both devices need 2.42 |
+| 11 | Names that are now reserved | "Un-grouped" and "Ungrouped" are refused for a new list or a rename. A list that already had such a name (only "Unsorted" was refused before 2.42) stays a list with its tasks (`StoredName` / `storedTaskListName`) and is renamed when it is next edited |
 
 Code: `TaskLists.cs` (InPending, ShownInPending, CarriedOver, AddToPending, RemoveFromPending, MoveTo, Place, Settle, Members),
 `TaskNavigation.cs` (QuickAddTarget, QuickAddReferenced, TaskMenuActions), `Views/MoveTaskWindow.cs`, `ItemsView.cs`, `TaskListNavigation.cs`,

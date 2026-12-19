@@ -1292,6 +1292,17 @@ internal static class TaskWorkspaceSmoke
             // ── 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
             Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsVisible: true, IsEnabled: true, IsChecked: true },
                 "beside quick add, Also add to Today's Pending starts ticked and can be changed inside a list");
+            // The box is forced on only while Today's Pending is open; the user's own choice comes back afterwards.
+            Require<CheckBox>(view, "quick-task-also-pending").IsChecked = false;
+            view.OpenTaskList(pendingId);
+            await Idle();
+            Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsChecked: true, IsEnabled: false },
+                "inside Today's Pending the box is ticked and cannot be changed");
+            view.OpenTaskList(list.Id);
+            await Idle();
+            Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsChecked: false, IsEnabled: true },
+                "leaving Today's Pending gives the box back as the user left it");
+            Require<CheckBox>(view, "quick-task-also-pending").IsChecked = true;
             Click(Require<Button>(view, $"task-topending-{undated.Id}"));
             await Idle();
             Check(state.Item(undated.Id) is { InPending: true } copied && copied.ListId == list.Id
