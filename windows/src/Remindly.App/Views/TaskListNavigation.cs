@@ -30,7 +30,7 @@ public sealed partial class ItemsView
         if (place is not Kept kept) return;
         _navigation = kept.Navigation;
         _searchScope = kept.Scope;
-        // The quick-add draft comes back with the choice made for it, not with the Settings default (2.42).
+        // The quick-add draft comes back with the choice made for it, not with the Settings default (2.43).
         _alsoPendingForced = false;
         _alsoPending.IsChecked = kept.AlsoPending;
         RestoreMemory(kept.Memory);
@@ -42,7 +42,7 @@ public sealed partial class ItemsView
     private readonly TextBox _quick = new();
     private readonly ComboBox _destination = new() { DisplayMemberPath = "Label", MinWidth = 150, MaxWidth = 220 };
     private readonly TextBlock _addTo = Ui.Sub("");
-    // 2.42: beside Add — the new task is also shown in Today's Pending. Starts as Settings → Tasks & lists says.
+    // 2.43: beside Add — the new task is also shown in Today's Pending. Starts as Settings → Tasks & lists says.
     private readonly CheckBox _alsoPending = WorkspaceUi.Identify(new CheckBox
     {
         Content = "Also add to " + TaskLists.PendingName, VerticalAlignment = VerticalAlignment.Center,
@@ -95,7 +95,7 @@ public sealed partial class ItemsView
     private long? TaskListForNew => _tab == Tab.TASKS && CurrentLocation.IsInsideList ? CurrentLocation.ListId : null;
     private TaskList? CurrentList => TaskLists.Live(AppState.Current.Settings.TaskLists)
         .FirstOrDefault(l => l.Id == CurrentLocation.ListId);
-    /// <summary>True while Un-grouped is open: the tasks without a list (2.42). It has no record, so no name to edit.</summary>
+    /// <summary>True while Un-grouped is open: the tasks without a list (2.43). It has no record, so no name to edit.</summary>
     private bool InUngrouped => _tab == Tab.TASKS && CurrentLocation.IsInsideList && CurrentLocation.ListId == TaskLists.UngroupedId;
 
     /// <summary>Today's Pending, created the first time a task needs it.</summary>
@@ -115,7 +115,7 @@ public sealed partial class ItemsView
         ", " + Clock.FormatTime(item.CreatedAt);
 
     private Button _overviewTaskButton = null!;
-    // 2.43 (round 8, screen 4): lists inside lists. The branches that are open on the Tasks page, for this session.
+    // 2.44 (round 8, screen 4): lists inside lists. The branches that are open on the Tasks page, for this session.
     private static readonly HashSet<long> _openBranches = new();
     /// <summary>Where a list's card stands on the page: its level, its arrow, and what the card says about the tree.</summary>
     private sealed record CardPlace(int Depth = 0, bool? Open = null, bool Gutter = false, string? Path = null, string? Inside = null);
@@ -293,6 +293,8 @@ public sealed partial class ItemsView
         _quick.MinWidth = 80;
         _quick.TextChanged += (_, _) => ValidateQuickAdd();
         _quick.KeyDown += (_, e) => { if (e.Key == Key.Enter) { QuickAdd(); e.Handled = true; } };
+        // Design A, Tasks: the words the check before adding would ask about are underlined while typing.
+        if (_left && _tab == Tab.TASKS) SpellMarks.Attach(_quick);
         WorkspaceUi.Identify(_destination, "quick-task-list", "Choose destination list");
         _destination.SelectionChanged += (_, _) => ValidateQuickAdd();
         _addButton = WorkspaceUi.Identify(Ui.Btn("Add task", QuickAdd), "quick-task-add", "Add task");
@@ -388,7 +390,7 @@ public sealed partial class ItemsView
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
-        // Add stays right after the box (round 3); the Today's Pending box follows it (2.42).
+        // Add stays right after the box (round 3); the Today's Pending box follows it (2.43).
         foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _alsoPending, _addTo })
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
         _composer.Child = add;
@@ -502,7 +504,7 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return;
         if (_design == Designs.Command && CurrentLocation.QuickView != CommandView)
             RestoreMemory(_navigation.Go(CommandView == AllView ? TaskLocation.Lists : new TaskLocation(-1, CommandView), ReadMemory()));
-        // 2.42: list 0 is Un-grouped, a standing place again (2.38 to 2.41 sent it to Today's Pending).
+        // 2.43: list 0 is Un-grouped, a standing place again (2.38 to 2.41 sent it to Today's Pending).
         if (CurrentLocation.IsInsideList && CurrentLocation.ListId is > 0 && CurrentList == null)
         {
             RestoreMemory(_navigation.Go(TaskLocation.Lists, ReadMemory()));
@@ -603,7 +605,7 @@ public sealed partial class ItemsView
             {
                 _breadcrumbs.Children.Add(Ui.Sub("  ›  "));
                 _breadcrumbs.Children.Add(WorkspaceUi.Link("crumb-lists", "Back to Lists", "Lists", ShowTaskLists, 12));
-                // 2.43: every list this one is inside, from the top level down; each opens its list.
+                // 2.44: every list this one is inside, from the top level down; each opens its list.
                 if (location.ListId is > 0)
                     foreach (var up in TaskTree.Of(AppState.Current.Settings.TaskLists).Path(location.ListId.Value).SkipLast(1))
                     {
@@ -628,7 +630,7 @@ public sealed partial class ItemsView
 
     private void PopulateDestinations()
     {
-        // 2.43: in tree order, each list with the lists it is inside ("Home › Kitchen").
+        // 2.44: in tree order, each list with the lists it is inside ("Home › Kitchen").
         var tree = TaskTree.Of(AppState.Current.Settings.TaskLists);
         var lists = tree.Flat().Select(r => r.List).ToList();
         var signature = System.Text.Json.JsonSerializer.Serialize(lists.Select(l => new { l.Id, l.Name, l.ParentId }));
@@ -636,7 +638,7 @@ public sealed partial class ItemsView
         var selected = (_destination.SelectedItem as DestinationChoice)?.Id;
         _destinationSignature = signature;
         _destination.Items.Clear();
-        // No list chosen means Un-grouped (id null here). Today's Pending is not a place to store a task (2.42).
+        // No list chosen means Un-grouped (id null here). Today's Pending is not a place to store a task (2.43).
         _destination.Items.Add(new DestinationChoice(null, TaskLists.UngroupedName));
         foreach (var list in lists) _destination.Items.Add(new DestinationChoice(list.Id, tree.PathText(list.Id)));
         _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == selected) ?? _destination.Items[0];
@@ -767,7 +769,7 @@ public sealed partial class ItemsView
         _count.Text = $"{lists.Count} lists · {state.LiveItems(Tab.TASKS).Count(i => !i.Done)} active tasks";
         var cards = new StackPanel(); _listButtons.Clear();
         var pending = TaskLists.Pending(lists);
-        // 2.43 (round 8, screen 4): the lists are a tree. The top level is shown; an arrow opens the lists inside a
+        // 2.44 (round 8, screen 4): the lists are a tree. The top level is shown; an arrow opens the lists inside a
         // list. Sort orders the lists of each level. A filter or a name search shows every match on one level, each
         // with the lists it is inside.
         var tree = TaskTree.Of(lists);
@@ -798,7 +800,7 @@ public sealed partial class ItemsView
             visible = order(flat ? lists.Where(l => l.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) : tree.Children(0));
         }
         var branch = flat ? null : new Branch(tree, order, lists.Any(l => tree.HasChildren(l.Id)));
-        // 2.42: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
+        // 2.43: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
         // A name search (designs B, C and D) matches Un-grouped on its own name, whatever Today's Pending does.
         var (showPending, showUngrouped) = TaskWorkspaceRules.StandingCards(
             pending != null && visible.Any(l => l.Id == pending.Id), Finding ? null : query);
@@ -834,7 +836,7 @@ public sealed partial class ItemsView
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }
 
-    /// <summary>The card of Un-grouped: the tasks without a list. It has no record, so only Share and Copy (2.42).</summary>
+    /// <summary>The card of Un-grouped: the tasks without a list. It has no record, so only Share and Copy (2.43).</summary>
     private FrameworkElement UngroupedCard(List<TaskList> lists, TaskList? pending, CardPlace? place = null) =>
         ListCard(TaskLists.UngroupedId, TaskLists.UngroupedName, "🗂", null, lists, pending, place);
 
@@ -1104,7 +1106,7 @@ public sealed partial class ItemsView
             tag.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-ungrouped-tag", "Tasks added without a list"));
         }
-        // 2.43: what the list holds ("2 lists inside · 7 tasks in all") and, on a one-level page, where it is.
+        // 2.44: what the list holds ("2 lists inside · 7 tasks in all") and, on a one-level page, where it is.
         if (!string.IsNullOrEmpty(place?.Inside))
         {
             var tag = Ui.Sub("📁 " + place.Inside);
@@ -1189,7 +1191,7 @@ public sealed partial class ItemsView
         if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
         else if (icons != null) WorkspaceUi.WatchActionVisibility(card, icons);
         if (place == null || (!place.Gutter && place.Depth == 0 && place.Open == null)) return card;
-        // 2.43: the arrow that shows or hides the lists inside, and one step to the right for each level.
+        // 2.44: the arrow that shows or hides the lists inside, and one step to the right for each level.
         FrameworkElement lead;
         if (place.Open is bool isOpen)
         {
@@ -1223,7 +1225,7 @@ public sealed partial class ItemsView
             if (record == null || TaskLists.IsPending(record, AppState.Current.Settings.TaskLists)) return icons;
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-pin", record.Pinned ? "Unpin list" : "Pin list", Glyphs.Pin, "amber",
                 () => TaskListEditor.TogglePin(record)));
-            // 2.43 (round 8, screen 4): a list can hold lists.
+            // 2.44 (round 8, screen 4): a list can hold lists.
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-sub", "New list inside this list", Glyphs.Add, "green",
                 () => TaskListEditor.Create(record.Id)));
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-move", "Move this list into another list…", Glyphs.MoveToList, "blue",
@@ -1263,7 +1265,7 @@ public sealed partial class ItemsView
     {
         // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
         if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
-        // 2.42: the list the task lives in; without one that is Un-grouped. Inside Today's Pending every row has it.
+        // 2.43: the list the task lives in; without one that is Un-grouped. Inside Today's Pending every row has it.
         long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? TaskLists.UngroupedId;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
         var name = record?.Name ?? TaskLists.UngroupedName;
@@ -1271,7 +1273,7 @@ public sealed partial class ItemsView
         var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name,
             (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id), 11);
         button.Foreground = ListBrush(record) ?? Ui.Res("AccentBrush");
-        // 2.43: a list inside another list says where it is.
+        // 2.44: a list inside another list says where it is.
         if (record != null && TaskTree.Of(AppState.Current.Settings.TaskLists).InsideText(record.Id) is { Length: > 0 } inside)
             button.ToolTip = $"Open {name} — inside {inside}";
         return button;
@@ -1281,7 +1283,7 @@ public sealed partial class ItemsView
 public sealed class TaskListEditor : EditorWindow
 {
     private readonly TaskList? _original;
-    // 2.43: the list a new list is made inside (0 = the top level). An existing list is moved with Move list.
+    // 2.44: the list a new list is made inside (0 = the top level). An existing list is moved with Move list.
     private readonly long _parentId;
     private readonly TextBox _name = new();
     private readonly WrapPanel _icons = new();
@@ -1432,7 +1434,7 @@ public sealed class TaskListEditor : EditorWindow
     }
     public static void Create() => new TaskListEditor(null).Open();
 
-    /// <summary>New list inside another list (2.43). The reason is shown when that list cannot hold one.</summary>
+    /// <summary>New list inside another list (2.44). The reason is shown when that list cannot hold one.</summary>
     public static void Create(long parentId)
     {
         var settings = AppState.Current.Settings;
@@ -1525,7 +1527,7 @@ public sealed class TaskListEditor : EditorWindow
         if (current == null) return;
         if (TaskLists.IsPending(current, state.Settings.TaskLists))
         { Ui.Info(TaskLists.PendingName + " is the default list. It shows references to tasks in your lists and cannot be deleted."); return; }
-        // 2.43: the lists inside it and all their tasks go to the Bin with it; Restore brings all of it back.
+        // 2.44: the lists inside it and all their tasks go to the Bin with it; Restore brings all of it back.
         var inside = TaskTree.Of(state.Settings.TaskLists).Descendants(current.Id);
         int count = inside.Prepend(current).Sum(l => TaskLists.Members(state.Data.Items, l.Id, state.Settings.TaskLists).Count);
         if (!Ui.Confirm(TaskBin.DeleteQuestion(current.Name, inside.Count, count))) return;

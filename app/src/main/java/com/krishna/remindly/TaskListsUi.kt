@@ -102,7 +102,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
     var showSharedHub by remember { mutableStateOf(false) }
     val lists = settings.taskLists
     val taskItems = remember(allItems) { allItems.filter { it.tab == Tab.TASKS && it.deletedAt == null } }
-    // 2.42: Today's Pending (references) and Un-grouped (no list) are always here, above the lists.
+    // 2.43: Today's Pending (references) and Un-grouped (no list) are always here, above the lists.
     val pendingId = remember(lists) { pendingTaskListIdIn(lists) }
     val stats = remember(taskItems, lists) {
         liveTaskLists(lists).associate { list -> list.id to taskListStats(tasksInList(taskItems, list.id, lists), list.updatedAt) }
@@ -111,7 +111,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
         tasksInList(taskItems, pendingId, lists, System.currentTimeMillis(), settings.pendingDoneLeaves).count { !it.done }
     }
     val ordered = sortedTaskLists(lists, settings.taskListSort) { stats[it.id]?.lastActivity ?: 0L }.filter { it.id != pendingId }
-    // 2.43 (round 8 part 2): the lists are a tree. The top level is shown; the arrow on a list shows the lists
+    // 2.44 (round 8 part 2): the lists are a tree. The top level is shown; the arrow on a list shows the lists
     // inside it. The sort orders the lists of each level. A search shows every match with the lists it is inside.
     val tree = remember(lists) { TaskListTree.of(lists) }
     val openBranches by TaskListBranches.open
@@ -280,7 +280,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
 private fun TaskListCard(
     list: TaskList, stats: TaskListStats, pal: TabPalette, onOpen: () -> Unit, onMenu: () -> Unit,
     modifier: Modifier = Modifier,
-    // 2.43: where the list stands in the tree, and what it holds.
+    // 2.44: where the list stands in the tree, and what it holds.
     depth: Int = 0, open: Boolean? = null, onToggle: () -> Unit = {}, insideLine: String = "", pathLine: String = ""
 ) {
     val total = stats.active + stats.done
@@ -338,19 +338,19 @@ private fun TaskListCard(
     }
 }
 
-/** 2.43: the branches that are open on the Tasks page. Kept while the app runs, so Back from a list finds them as left. */
+/** 2.44: the branches that are open on the Tasks page. Kept while the app runs, so Back from a list finds them as left. */
 object TaskListBranches {
     val open = mutableStateOf(setOf<Long>())
     fun toggle(id: Long) { open.value = if (id in open.value) open.value - id else open.value + id }
     fun show(id: Long) { if (id > 0L) open.value = open.value + id }
 }
 
-/** 2.42: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
+/** 2.43: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
 object PendingView {
     val open = mutableStateOf(false)
 }
 
-/** 2.42: the card of a standing list — Today's Pending or Un-grouped. It has no menu: neither can be renamed or deleted. */
+/** 2.43: the card of a standing list — Today's Pending or Un-grouped. It has no menu: neither can be renamed or deleted. */
 @Composable
 private fun TaskStandingCard(icon: String, name: String, caption: String, active: Int, pal: TabPalette, onOpen: () -> Unit) {
     Row(
@@ -399,7 +399,7 @@ fun taskListNameColor(list: TaskList?): Color? =
 fun TaskListEditorSheet(
     list: TaskList?, prefillName: String, pal: TabPalette,
     createLabel: String = "Create & add tasks",
-    // 2.43: the list a new list is made inside; null = the top level. An existing list is moved with Move list.
+    // 2.44: the list a new list is made inside; null = the top level. An existing list is moved with Move list.
     parentId: Long? = null,
     onDismiss: () -> Unit, onSaved: (TaskList?) -> Unit
 ) {
@@ -588,7 +588,7 @@ fun TaskListOptionsSheet(
             onDismiss()
             onDeleted()
         }
-        // 2.43 (round 8 part 2): a list can hold lists.
+        // 2.44 (round 8 part 2): a list can hold lists.
         insideOpen -> TaskListEditorSheet(null, "", pal, createLabel = "Create list", parentId = list.id, onDismiss = onDismiss) { saved ->
             if (saved != null) {
                 TaskListBranches.show(list.id)
@@ -652,7 +652,7 @@ private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () ->
     ) {
         Text("Delete “${list.name}”? Its $taskCount task${if (taskCount == 1) "" else "s"} will stay in $UNGROUPED_LIST_NAME, with their reminders and completion status.",
             style = MaterialTheme.typography.bodyMedium, color = InkSubtle)
-        // 2.43: the phone has no Bin for lists, so nothing inside is deleted with it.
+        // 2.44: the phone has no Bin for lists, so nothing inside is deleted with it.
         if (listsInside > 0) Text(
             "The ${if (listsInside == 1) "list" else "$listsInside lists"} inside it move${if (listsInside == 1) "s" else ""} up one level and keep${if (listsInside == 1) "s" else ""} every list and task in ${if (listsInside == 1) "it" else "them"}.",
             style = MaterialTheme.typography.bodyMedium, color = InkSubtle, modifier = Modifier.padding(top = 8.dp))
@@ -660,7 +660,7 @@ private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () ->
 }
 
 /**
- * 2.43 (round 8, screen 6): Move a list into another list, or to the top level. The lists are shown as a tree; a
+ * 2.44 (round 8, screen 6): Move a list into another list, or to the top level. The lists are shown as a tree; a
  * place the list cannot go (itself, a list under it) is shown but cannot be picked, with the reason.
  */
 @OptIn(ExperimentalMaterial3Api::class)

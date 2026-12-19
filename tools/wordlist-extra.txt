@@ -1,0 +1,45 @@
+# Extra words for windows/src/Remindly.Core/Data/words-en.txt.gz (tools/build_wordlist.py).
+# Everyday words of Indian English and of a task app that the SCOWL lists up to size 60 do not hold.
+# One word per line, lower case. A person's own words belong in the personal dictionary, not here.
+aadhaar
+app
+apps
+atta
+biryani
+chai
+chapati
+crore
+crores
+curd
+dal
+diwali
+dosa
+eid
+email
+emails
+ghee
+holi
+idli
+kirana
+lakh
+lakhs
+laptop
+login
+masala
+metro
+online
+okay
+postpaid
+prepaid
+puja
+recharge
+rickshaw
+roti
+rupee
+rupees
+sabzi
+samosa
+signup
+smartphone
+website
+wifi

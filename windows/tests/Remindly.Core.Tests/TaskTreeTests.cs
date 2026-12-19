@@ -5,7 +5,7 @@ using Xunit;
 namespace Remindly.Core.Tests;
 
 /// <summary>
-/// 2.43 (round 8 part 2, approved 19 Dec 2026): lists inside lists. A list may name a parent list; any number of
+/// 2.44 (round 8 part 2, approved 19 Dec 2026): lists inside lists. A list may name a parent list; any number of
 /// levels. A list cannot go inside itself or a list under it, deleting a list sends everything inside it to the Bin,
 /// and a Recursive list resets its own tasks only.
 /// </summary>
@@ -208,7 +208,7 @@ public class TaskTreeTests
         var json = System.Text.Json.JsonSerializer.Serialize(Kitchen, Json.Options);
         Assert.Contains("\"parentId\":1", json.Replace(" ", ""));
         Assert.Equal(1, System.Text.Json.JsonSerializer.Deserialize<TaskList>(json, Json.Options)!.ParentId);
-        // A list from before 2.43 has no parent.
+        // A list from before 2.44 has no parent.
         Assert.Null(System.Text.Json.JsonSerializer.Deserialize<TaskList>("{\"id\":9,\"name\":\"Old\"}", Json.Options)!.ParentId);
         var top = Kitchen with { ParentId = null };
         Assert.True(TaskLists.Compare(Kitchen, top) > 0);

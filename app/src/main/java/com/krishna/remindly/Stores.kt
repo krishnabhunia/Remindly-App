@@ -1441,7 +1441,7 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     fun listViewOverride(value: Int) = when (value) { 0 -> "Classic tasks"; 1 -> "Lists first"; else -> "Inherit" }
     add("Tasks opening view", listViewOverride(old.tasksListsFirst), listViewOverride(new.tasksListsFirst))
     add("Task list order", old.taskListSort, new.taskListSort)
-    // 2.42: the two Today's Pending choices.
+    // 2.43: the two Today's Pending choices.
     add("Start with Also add to Today's Pending ticked", onOff(old.taskAddToPending), onOff(new.taskAddToPending))
     add("A task marked Done in Today's Pending",
         if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
@@ -1460,7 +1460,7 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
         add("Alarm popup", onOff(was.popup), onOff(now.popup))
         add("Alarm sound", onOff(was.sound), onOff(now.sound))
     }
-    // 2.43: lists inside lists.
+    // 2.44: lists inside lists.
     add("Lists inside lists",
         if (normalizeListLevels(old.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels",
         if (normalizeListLevels(new.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels")

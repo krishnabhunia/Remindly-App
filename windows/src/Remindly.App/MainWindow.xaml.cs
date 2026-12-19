@@ -41,7 +41,10 @@ public partial class MainWindow : Window
 {
     private readonly Dictionary<TabItem, FrameworkElement> _pages = new();
     private readonly DispatcherTimer _snackTimer = new() { Interval = TimeSpan.FromSeconds(6) };
-    private Action? _undo;
+    private Action? _undo, _second;
+    private string? _undoLabel, _secondLabel;
+    private Button? _messageSecond;
+    private TextBlock? _messageUndoText, _messageSecondText;
     private string? _snackMessage;
     private Border? _messageStrip;
     private TextBlock? _messageText;
@@ -500,10 +503,15 @@ public partial class MainWindow : Window
 
     // ───────────────────────── snackbar ─────────────────────────
 
-    public void Snack(string message, Action? undo = null)
+    /// <param name="undoLabel">The words on the Undo button; "Undo" when null.</param>
+    /// <param name="second">A second action beside it (design A's strip), e.g. Undo add next to Undo correction.</param>
+    public void Snack(string message, Action? undo = null, string? undoLabel = null, Action? second = null, string? secondLabel = null)
     {
         _snackMessage = message;
         _undo = undo;
+        _undoLabel = undoLabel;
+        _second = second;
+        _secondLabel = secondLabel;
         PlaceSnack();
         _snackTimer.Stop();
         _snackTimer.Interval = TimeSpan.FromSeconds(WorkspaceUi.ButtonsLeft ? 8 : 6);
@@ -530,6 +538,14 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(host.Content, _messageStrip)) { ClearStrip(); host.Content = _messageStrip; }
         _messageText.Text = _snackMessage;
         _messageUndo.Visibility = _undo == null ? Visibility.Collapsed : Visibility.Visible;
+        if (_messageUndoText != null) _messageUndoText.Text = _undoLabel ?? "Undo";
+        System.Windows.Automation.AutomationProperties.SetName(_messageUndo, _undoLabel ?? "Undo");
+        if (_messageSecond != null && _messageSecondText != null)
+        {
+            _messageSecond.Visibility = _second == null ? Visibility.Collapsed : Visibility.Visible;
+            _messageSecondText.Text = _secondLabel ?? "";
+            System.Windows.Automation.AutomationProperties.SetName(_messageSecond, _secondLabel ?? "Second action");
+        }
         host.Visibility = Visibility.Visible;
     }
 
@@ -547,16 +563,23 @@ public partial class MainWindow : Window
         // The text has the middle column and wraps there, so Undo stays inside the page in a narrow window.
         _messageText = WorkspaceUi.Identify(Ui.Text("", 13.5), "message-text", "Message");
         _messageText.MaxWidth = 560;
-        _messageUndo = WorkspaceUi.Action("message-undo", "Undo", Ui.Text("Undo", 13, FontWeights.Bold, Ui.Res("AccentInkBrush"), wrap: false), UndoSnack);
+        _messageUndoText = Ui.Text("Undo", 13, FontWeights.Bold, Ui.Res("AccentInkBrush"), wrap: false);
+        _messageUndo = WorkspaceUi.Action("message-undo", "Undo", _messageUndoText, UndoSnack);
         _messageUndo.Padding = new Thickness(10, 3, 10, 3);
         _messageUndo.Margin = new Thickness(10, 0, 0, 0);
+        // A second action for messages that offer two (Undo correction · Undo add after the check before adding).
+        _messageSecondText = Ui.Text("", 13, FontWeights.Bold, Ui.Res("AccentInkBrush"), wrap: false);
+        _messageSecond = WorkspaceUi.Action("message-second", "Second action", _messageSecondText, SecondSnack);
+        _messageSecond.Padding = new Thickness(10, 3, 10, 3);
+        _messageSecond.Margin = new Thickness(4, 0, 0, 0);
+        _messageSecond.Visibility = Visibility.Collapsed;
         var tick = Ui.Glyph(Glyphs.Check, 13, Ui.Res("SuccessBrush"));
         tick.Margin = new Thickness(0, 0, 8, 0);
         _messageStrip = WorkspaceUi.Identify(new Border
         {
             Background = Ui.Res("AccentSoftBrush"), BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 6, 5), HorizontalAlignment = HorizontalAlignment.Left,
-            Child = Ui.Columns("Auto,*,Auto", tick, _messageText, _messageUndo),
+            Child = Ui.Columns("Auto,*,Auto,Auto", tick, _messageText, _messageUndo, _messageSecond),
         }, "message-strip", "Message");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_messageStrip, System.Windows.Automation.AutomationLiveSetting.Polite);
     }
@@ -567,6 +590,8 @@ public partial class MainWindow : Window
         SnackBar.Visibility = Visibility.Collapsed;
         ClearStrip();
         _undo = null;
+        _second = null;
+        _undoLabel = _secondLabel = null;
         _snackMessage = null;
     }
 
@@ -575,6 +600,13 @@ public partial class MainWindow : Window
         var u = _undo;
         HideSnack();
         u?.Invoke();
+    }
+
+    private void SecondSnack()
+    {
+        var second = _second;
+        HideSnack();
+        second?.Invoke();
     }
 
     private void SnackUndo_Click(object sender, RoutedEventArgs e) => UndoSnack();

@@ -86,7 +86,7 @@ public static class TaskWorkspaceRules
     }
 
     /// <summary>
-    /// Where a quick-added task goes (2.42): the open list, the list chosen in All tasks, or Un-grouped (0) when no
+    /// Where a quick-added task goes (2.43): the open list, the list chosen in All tasks, or Un-grouped (0) when no
     /// list is chosen. Today's Pending is never where a task lives, so adding inside it also gives Un-grouped; the
     /// task is then shown there by its reference (<see cref="QuickAddReferenced"/>). Null means it cannot be added.
     /// </summary>
@@ -131,7 +131,7 @@ public static class TaskWorkspaceRules
         : new[] { RowDelete, RowMore };
 
     public const string MenuDone = "DONE", MenuActive = "ACTIVE", MenuToday = "TODAY", MenuLink = "LINK";
-    // 2.42: Copy to / Remove from Today's Pending (the reference only) and Move to another list.
+    // 2.43: Copy to / Remove from Today's Pending (the reference only) and Move to another list.
     public const string MenuPendingAdd = "TOPENDING", MenuPendingRemove = "OFFPENDING", MenuMove = "MOVE";
 
     /// <summary>
@@ -139,7 +139,7 @@ public static class TaskWorkspaceRules
     /// A done task has no scheduling actions. While Moving to Done counts down, Undo owns the row and its menu.
     /// </summary>
     /// <param name="shownAsToday">2.38: inside Today's Pending every card already reads today, so there is no Move to today.</param>
-    /// <param name="inPending">2.42: whether the task is referenced from Today's Pending. Given, the row also offers
+    /// <param name="inPending">2.43: whether the task is referenced from Today's Pending. Given, the row also offers
     /// Copy to or Remove from Today's Pending and Move to another list, before Delete. Null leaves them out.</param>
     public static IReadOnlyList<string> TaskMenuActions(bool done, bool hasDue, bool hasLink, bool countingDown = false,
         bool shownAsToday = false, bool? inPending = null)

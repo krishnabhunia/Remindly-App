@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -103,7 +104,7 @@ internal static class TaskWorkspaceSmoke
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Un-grouped when no list is chosen");
-                // 2.42: the first entry is Un-grouped (no list) and the rest are the lists; Today's Pending is not offered.
+                // 2.43: the first entry is Un-grouped (no list) and the rest are the lists; Today's Pending is not offered.
                 var destinations = Require<ComboBox>(view, "quick-task-list");
                 Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted") && !(c.ToString() ?? "").Contains(TaskLists.PendingName))
                         && (destinations.Items[0]?.ToString() ?? "").Contains(TaskLists.UngroupedName) && destinations.Items.Count >= 2,
@@ -184,7 +185,7 @@ internal static class TaskWorkspaceSmoke
                 Click(Require<Button>(editor, "editor-save"));
                 await Idle();
                 var pendingList = TaskLists.Pending(state.Settings.TaskLists);
-                // 2.42 (approved 19 Dec 2026): no list means Un-grouped; Today's Pending shows the task as a reference.
+                // 2.43 (approved 19 Dec 2026): no list means Un-grouped; Today's Pending shows the task as a reference.
                 var explicitTask = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R1 Explicit destination " + design.Letter);
                 Check(!editor.IsVisible && pendingList != null && explicitTask is { ListId: null, Group: null, InPending: true }
                         && TaskLists.Members(state.Data.Items, TaskLists.UngroupedId, state.Settings.TaskLists).Any(i => i.Id == explicitTask.Id)
@@ -206,6 +207,7 @@ internal static class TaskWorkspaceSmoke
             await SettingsInTabs(main, check, capture);
             await SettingsSearchAndText(main, check, capture);
             await VoiceAddAndSearch(main, check, list);
+            await CheckBeforeAdding(main, check, capture, list);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -300,6 +302,227 @@ internal static class TaskWorkspaceSmoke
         check(Find<Button>(main, "voice-command") == null, p + "designs B, C and D have no voice controls yet");
         main.ChooseDesign(Designs.Fluent);
         await Idle();
+    }
+
+    /// <summary>
+    /// Issue #83 (design A, approved 19 Dec 2026, option B): spelling and grammar are checked before a task is added.
+    /// Quick add asks in a popup — every time, also after it was closed — with Correct / Keep mine for each finding
+    /// and Add to my dictionary for a word that is not in the dictionary. The New task popup asks inside itself on
+    /// Save, a spoken task is corrected at once, and Settings has a Typing tab with the personal dictionary.
+    /// </summary>
+    private static async Task CheckBeforeAdding(MainWindow main, Action<bool, string> check, Action<Window, string> capture, TaskList list)
+    {
+        const string p = "TC A: ";
+        var state = AppState.Current;
+        var before = state.Settings;
+        ItemsView.CommandView = ItemsView.AllView;
+        main.ChooseDesign(Designs.Fluent);
+        main.Go(main.TasksTab);
+        await Idle();
+        var view = (ItemsView)main.Page.Content;
+        view.ShowTaskLists();
+        await Idle();
+        var quick = Require<TextBox>(view, "quick-task-title");
+        TextCheckWindow? Popup() => Application.Current.Windows.OfType<TextCheckWindow>().SingleOrDefault(w => w.IsVisible);
+        static string Said(TextBlock? block) => block == null ? "" : block.Inlines.Count > 0 ? string.Concat(block.Inlines.OfType<Run>().Select(r => r.Text)) : block.Text;
+        Item? TaskNamed(string title) => state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == title);
+        async Task Press(DependencyObject root, string id) { Click(Require<Button>(root, id)); await Idle(); }
+        async Task Add(string words) { quick.Text = words; await Idle(); Click(Require<Button>(view, "quick-task-add")); await Idle(); }
+        string Message() => Find<TextBlock>(main, "message-text") is { IsVisible: true } text ? text.Text : "";
+
+        try
+        {
+            const string typed = "by milk and a egg tray from dmart tomorow", fixedUp = "Buy milk and an egg tray from dmart tomorrow";
+            quick.Text = typed;
+            await Idle();
+            check(SpellMarks.Of(quick) is { Count: 4 }, p + "while typing, the four words the check will ask about are underlined");
+            Click(Require<Button>(view, "quick-task-add"));
+            await Idle();
+            var popup = Popup();
+            check(popup != null && TaskNamed(typed) == null && TaskNamed(fixedUp) == null && quick.Text == typed,
+                p + "Add opens the check as a popup, and nothing is added until a button is pressed");
+            if (popup == null) return;
+            capture(popup, "check-before-adding-popup");
+            check(Descendants(Require<Border>(popup, "text-check-summary")).OfType<TextBlock>().Any(t => t.Text == "1 spelling · 2 grammar · 1 not in dictionary"),
+                p + "the popup says what it found: 1 spelling, 2 grammar, 1 not in dictionary");
+            check(Said(Find<TextBlock>(popup, "text-check-typed-0")) == typed && Said(Find<TextBlock>(popup, "text-check-result-0")) == fixedUp,
+                p + "it shows what was typed and what will be added");
+            check(Require<Button>(popup, "text-check-correct").Content as string == "Correct and add" && Find<Button>(popup, "text-check-as-typed") is { IsVisible: true }
+                    && Find<Button>(popup, "text-check-keep-editing") is { IsVisible: true },
+                p + "its buttons are Correct and add, Add as typed and Keep editing");
+            await Press(popup, "text-check-keep-0-1");
+            check(Said(Find<TextBlock>(popup, "text-check-result-0")) == "Buy milk and a egg tray from dmart tomorrow", p + "Keep mine leaves that one word as typed");
+            await Press(popup, "text-check-use-0-1");
+            check(Said(Find<TextBlock>(popup, "text-check-result-0")) == fixedUp, p + "Correct puts the correction back");
+
+            await Press(popup, "text-check-keep-editing");
+            check(Popup() == null && quick.Text == typed && TaskNamed(fixedUp) == null, p + "Keep editing closes the popup and keeps the words in the box");
+            Click(Require<Button>(view, "quick-task-add"));
+            await Idle();
+            popup = Popup();
+            check(popup != null, p + "Add after the popup was closed opens the check as a popup again");
+            if (popup == null) return;
+            bool escaped = popup.Check.HandleKey(Key.Escape, ModifierKeys.None);
+            await Idle();
+            check(escaped && Popup() == null && quick.Text == typed && TaskNamed(fixedUp) == null, p + "Esc closes the popup like Keep editing");
+            Click(Require<Button>(view, "quick-task-add"));
+            await Idle();
+            popup = Popup();
+            check(popup != null, p + "and the next Add is a popup again");
+            if (popup == null) return;
+
+            await Press(popup, "text-check-learn-0-2");
+            check(PersonalWords.Has(state.Settings.PersonalDictionary, "dmart") && Find<TextBlock>(popup, "text-check-word-state-0-2")?.Text == "Saved to your personal dictionary"
+                    && Find<Button>(popup, "text-check-word-undo-0-2") is { IsVisible: true },
+                p + "Add to my dictionary saves the word at once, with Undo beside it");
+            await Press(popup, "text-check-correct");
+            var added = TaskNamed(fixedUp);
+            check(Popup() == null && added != null && quick.Text.Length == 0 && Message().Contains("3 words corrected"),
+                p + "Correct and add adds the corrected task and says how many words were corrected");
+            check(Find<Button>(main, "message-undo") is { IsVisible: true } undo && AutomationProperties.GetName(undo) == "Undo correction"
+                    && Find<Button>(main, "message-second") is { IsVisible: true } second && AutomationProperties.GetName(second) == "Undo add",
+                p + "the message offers Undo correction and Undo add");
+            await Press(main, "message-undo");
+            check(added != null && state.Item(added.Id)?.Title == typed && Message().Contains("Correction undone"), p + "Undo correction shows the typed words on the task again");
+            await Press(main, "message-undo");
+            check(added != null && state.Item(added.Id) is not { DeletedAt: null }, p + "Undo add removes the task");
+
+            // A task was added and removed: the next Add with a mistake is a popup again. "dmart" is now a known word.
+            await Add("Visit dmart tomorow");
+            popup = Popup();
+            check(popup != null && Descendants(Require<Border>(popup!, "text-check-summary")).OfType<TextBlock>().Any(t => t.Text == "1 spelling"),
+                p + "after a task was added the check is still a popup, and a word in the dictionary is not asked about");
+            if (popup == null) return;
+            await Press(popup, "text-check-as-typed");
+            check(Popup() == null && TaskNamed("Visit dmart tomorow") != null && Message().Contains("as typed"), p + "Add as typed adds the words unchanged");
+
+            await Add("Order paneer");
+            popup = Popup();
+            check(popup != null && Find<Button>(popup!, "text-check-as-typed") == null && Require<Button>(popup!, "text-check-correct").Content as string == "Add task",
+                p + "a word that is only not in the dictionary asks, and the button is Add task");
+            if (popup == null) return;
+            await Press(popup, "text-check-ignore-0-0");
+            check(Find<TextBlock>(popup, "text-check-word-state-0-0")?.Text == "Ignored this time" && !PersonalWords.Has(state.Settings.PersonalDictionary, "paneer"),
+                p + "Ignore once leaves the dictionary alone");
+            await Press(popup, "text-check-correct");
+            check(Popup() == null && TaskNamed("Order paneer") != null, p + "the task is added with the word as typed");
+
+            // Correct and add at once, and Off.
+            state.UpdateSettingsQuiet(s => s with { AddCheck = CheckModes.Auto });
+            await Add("Call teh bank");
+            check(Popup() == null && TaskNamed("Call the bank") != null && Message().Contains("1 word corrected"), p + "Correct and add at once corrects with no popup");
+            state.UpdateSettingsQuiet(s => s with { AddCheck = CheckModes.Off });
+            await Add("Call teh shop");
+            check(Popup() == null && TaskNamed("Call teh shop") != null, p + "Off adds the task exactly as typed");
+            state.UpdateSettingsQuiet(s => s with { AddCheck = CheckModes.Ask, TypingMarks = TypingMarkModes.Off });
+            quick.Text = "tomorow";
+            await Idle();
+            check(SpellMarks.Of(quick) is { Count: 0 }, p + "While typing: Off shows no underlines");
+            state.UpdateSettingsQuiet(s => s with { TypingMarks = TypingMarkModes.Mark });
+            quick.Text = "";
+
+            // The New task popup asks inside itself when Save is pressed.
+            ItemEditor.New(Tab.TASKS, listId: list.Id);
+            await Idle();
+            var editor = Application.Current.Windows.OfType<ItemEditor>().Single();
+            Require<TextBox>(editor, "task-editor-title").Text = "pay teh rent";
+            await Press(editor, "editor-save");
+            check(editor.IsVisible && editor.CheckShowing && Find<StackPanel>(editor, "text-check-panel") is { IsVisible: true } && !Require<Button>(editor, "editor-save").IsVisible
+                    && TaskNamed("Pay the rent") == null && TaskNamed("pay teh rent") == null,
+                p + "Save in the New task popup shows the check inside the popup, and nothing is saved yet");
+            capture(editor, "check-before-saving-editor");
+            check(Require<Button>(editor, "text-check-correct").Content as string == "Correct and save", p + "its button is Correct and save");
+            await Press(editor, "text-check-keep-editing");
+            check(editor.IsVisible && !editor.CheckShowing && Require<Button>(editor, "editor-save").IsVisible && Require<TextBox>(editor, "task-editor-title").Text == "pay teh rent",
+                p + "Keep editing goes back to the popup's own Save and Cancel");
+            await Press(editor, "editor-save");
+            check(editor.CheckShowing, p + "Save asks again");
+            await Press(editor, "text-check-correct");
+            check(!Application.Current.Windows.OfType<ItemEditor>().Any(w => w.IsVisible) && TaskNamed("Pay the rent") is { } rent && rent.ListId == list.Id
+                    && Message().Contains("2 words corrected"),
+                p + "Correct and save saves the corrected task and closes the popup");
+
+            // A spoken task is corrected at once; the voice bar offers the words as heard.
+            main.Go(main.TasksTab);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            view.ShowTaskLists();
+            await Idle();
+            var voiceBar = Require<Border>(view, "voice-bar");
+            bool BarSays(string words) => Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text.Contains(words));
+            view.VoiceHeardForTest("add call teh office", VoiceMode.Command);
+            await Idle();
+            check(BarSays("“Call the office”") && BarSays("1 word corrected") && Find<Button>(view, "voice-as-heard") is { IsVisible: true },
+                p + "a spoken task is corrected at once and the voice bar offers Use as heard");
+            await Press(view, "voice-as-heard");
+            check(BarSays("“Call teh office”") && Find<Button>(view, "voice-corrected") is { IsVisible: true }, p + "Use as heard puts the heard words back");
+            // The destination shown stays the destination: opening another list and switching the words does not move it.
+            view.OpenTaskList(list.Id);
+            await Idle();
+            await Press(view, "voice-corrected");
+            // 2.43: with no list named and none open, a spoken task goes to Un-grouped (it was Today's Pending).
+            check(BarSays("“Call the office”") && BarSays(TaskLists.UngroupedName), p + "Use corrected keeps the destination the bar showed");
+            await Press(view, "voice-confirm-add");
+            check(TaskNamed("Call the office") is { } spoken && spoken.ListId != list.Id, p + "and the task goes there, not to the list opened meanwhile");
+            if (TaskNamed("Call the office") is { } spokenTask) state.DeleteForever(spokenTask);
+            view.ShowTaskLists();
+            await Idle();
+
+            // Settings → Typing.
+            main.Go(main.SettingsTab);
+            await Idle();
+            await OpenSettingsTab(main, SettingsTabs.Typing);
+            bool Shown(string id) => Find<FrameworkElement>(main, id) is { IsVisible: true };
+            check(Shown("settings-typing-marks") && Shown("settings-add-check") && Shown("settings-check-for") && Shown("settings-unknown-words") && Shown("settings-dictionary")
+                    && Require<RadioButton>(main, "settings-add-check-ask").IsChecked == true && Require<RadioButton>(main, "settings-typing-marks-mark").IsChecked == true,
+                p + "Settings has a Typing tab: While typing, When a task is added and the Personal dictionary");
+            capture(main, "settings-typing");
+            Require<RadioButton>(main, "settings-add-check-auto").IsChecked = true;
+            var grammar = Require<CheckBox>(main, "settings-check-grammar");
+            grammar.IsChecked = false; grammar.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require<RadioButton>(main, "settings-unknown-leave").IsChecked = true;
+            check(state.Settings.AddCheck == CheckModes.Auto && !state.Settings.CheckGrammar && !state.Settings.AskUnknownWords, p + "its choices are saved on this PC");
+            state.UpdateSettingsQuiet(s => s with { AddCheck = CheckModes.Ask, CheckGrammar = true, AskUnknownWords = true });
+            check(Shown("settings-dictionary-remove-dmart"), p + "the word saved from the check is in the personal dictionary");
+            var word = Require<TextBox>(main, "settings-dictionary-word");
+            word.Text = "two words";
+            await Press(main, "settings-dictionary-add");
+            check(Shown("settings-dictionary-note") && state.Settings.PersonalDictionary.Count == 1, p + "more than one word is not added, and the page says why");
+            word.Text = "paneer";
+            await Press(main, "settings-dictionary-add");
+            check(PersonalWords.Has(state.Settings.PersonalDictionary, "paneer") && Shown("settings-dictionary-remove-paneer") && word.Text.Length == 0,
+                p + "Add word puts a word into the personal dictionary");
+            await Press(main, "settings-dictionary-remove-dmart");
+            check(!PersonalWords.Has(state.Settings.PersonalDictionary, "dmart") && !Shown("settings-dictionary-remove-dmart"), p + "a word can be removed again");
+
+            // Designs B, C and D: no check and no Typing tab yet.
+            main.ChooseDesign(Designs.All.First(d => !Designs.ButtonsLeft(d.Code)).Code);
+            main.Go(main.SettingsTab);
+            await Idle();
+            check(Find<RadioButton>(main, "settings-tab-typing") == null, p + "designs B, C and D have no Typing tab yet");
+            main.Go(main.TasksTab);
+            await Idle();
+            var other = (ItemsView)main.Page.Content;
+            Require<TextBox>(other, "quick-task-title").Text = "by curd tomorow";
+            await Idle();
+            Click(Require<Button>(other, "quick-task-add"));
+            await Idle();
+            check(Popup() == null && TaskNamed("by curd tomorow") != null, p + "and their quick add adds the words as typed");
+        }
+        finally
+        {
+            foreach (var window in Application.Current.Windows.OfType<TextCheckWindow>().ToArray()) window.Close();
+            foreach (var open in Application.Current.Windows.OfType<ItemEditor>().ToArray()) { open.UnsavedDecisionForTest = () => MessageBoxResult.No; open.Close(); }
+            state.UpdateSettingsQuiet(s => s with
+            {
+                AddCheck = before.AddCheck, TypingMarks = before.TypingMarks, CheckSpelling = before.CheckSpelling, CheckGrammar = before.CheckGrammar,
+                CheckQuickAdd = before.CheckQuickAdd, CheckEditor = before.CheckEditor, CheckVoice = before.CheckVoice, AskUnknownWords = before.AskUnknownWords,
+                PersonalDictionary = before.PersonalDictionary, SettingsTab = before.SettingsTab,
+            });
+            main.ChooseDesign(Designs.Fluent);
+            main.Go(main.TasksTab);
+            await Idle();
+        }
     }
 
     /// <summary>F14 icon picker and F1 single-click names on Calls, Shops and Products.</summary>
@@ -1207,7 +1430,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"));
             Check(Find<Button>(view, $"edit-task-{loose.Id}") != null && state.Item(loose.Id) is { ListId: null, Group: null },
-                "a task without a list from before 2.42 is still shown in Today's Pending and is not rewritten");
+                "a task without a list from before 2.43 is still shown in Today's Pending and is not rewritten");
             var looseDate = Require<TextBlock>(view, $"task-meta-{loose.Id}");
             Check(looseDate.Text.StartsWith("Today · ") && !looseDate.Text.Contains(':') && !SameBrush(looseDate.Foreground, Ui.Res("DangerBrush")),
                 "a Today's Pending card reads today's date without a time, even when its stored due date has passed");
@@ -1234,7 +1457,7 @@ internal static class TaskWorkspaceSmoke
                 "the Added date is green");
             Check(row.Opacity == 1 && row.IsHitTestVisible, "Always shown exposes the row's icons without pointing at it");
             Check(Find<Button>(view, $"task-menu-{task.Id}") == null, "a Fluent task row has no ⋯ button");
-            // 2.42: Copy to Today's Pending and Move to another list sit before Delete.
+            // 2.43: Copy to Today's Pending and Move to another list sit before Delete.
             Icons(ItemsView.ItemMenu(task), ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
                 ("task-action-link", "sky"), ("task-action-topending", "green"), ("task-action-move", "blue"), ("task-action-delete", "red"));
             RowIcons(row, ($"task-done-{task.Id}", "green"), ($"task-snooze-{task.Id}", "indigo"), ($"task-today-{task.Id}", "orange"),
@@ -1292,7 +1515,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(!state.Item(task.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(task)), "countdown Undo keeps the task Active");
 
-            // ── 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
+            // ── 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
             Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsVisible: true, IsEnabled: true, IsChecked: true },
                 "beside quick add, Also add to Today's Pending starts ticked and can be changed inside a list");
             // The box is forced on only while Today's Pending is open; the user's own choice comes back afterwards.
@@ -1368,7 +1591,7 @@ internal static class TaskWorkspaceSmoke
                 && Find<Button>(view, $"open-task-list-{pendingId}") != null && Find<TextBlock>(view, "task-list-ungrouped-tag") != null,
                 "the Lists page keeps Today's Pending and Un-grouped under Always here");
 
-            // ── 2.43 (round 8 part 2, approved 19 Dec 2026): lists inside lists ──
+            // ── 2.44 (round 8 part 2, approved 19 Dec 2026): lists inside lists ──
             Click(Require<Button>(view, $"list-sub-{list.Id}"));
             await Idle();
             var insideEditor = Application.Current.Windows.OfType<TaskListEditor>().Last();
@@ -1638,9 +1861,11 @@ internal static class TaskWorkspaceSmoke
                 main.ChooseDesign(design.Code);
                 main.Go(main.SettingsTab);
                 await Idle();
-                check(Labels().SequenceEqual(SettingsTabs.For(design.Code).Select(t => t.Label)) && Labels().Length == (own ? 5 : 7)
-                        && Labels().Take(5).SequenceEqual(new[] { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" }),
-                    p + (own ? "Settings has five tabs: General, Appearance, Tasks & lists, Alerts, Account & sync"
+                // Design A has Typing before Account & sync since the check before adding (approved 19 Dec 2026).
+                check(Labels().SequenceEqual(SettingsTabs.For(design.Code).Select(t => t.Label)) && Labels().Length == (own ? 6 : 7)
+                        && Labels().Where(l => l != "Typing").Take(5).SequenceEqual(new[] { "General", "Appearance", "Tasks & lists", "Alerts", "Account & sync" })
+                        && Labels().Contains("Typing") == own,
+                    p + (own ? "Settings has six tabs: General, Appearance, Tasks & lists, Alerts, Typing, Account & sync"
                              : "Settings has the five tabs and then Bin and About & updates"));
                 var tabs = Require<WrapPanel>(main, "settings-tabs");
                 check(tabs.IsVisible && !Ancestors(tabs).TakeWhile(x => !ReferenceEquals(x, Page())).OfType<ScrollViewer>().Any()

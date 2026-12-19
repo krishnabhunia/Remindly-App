@@ -51,7 +51,7 @@ public class TodaysPendingTests
     [Fact]
     public void With_no_list_chosen_a_quick_added_task_goes_to_Ungrouped()
     {
-        // 2.42 (approved 19 Dec 2026, replaces the rule of 12 Dec): no list means Un-grouped (0); Today's Pending
+        // 2.43 (approved 19 Dec 2026, replaces the rule of 12 Dec): no list means Un-grouped (0); Today's Pending
         // (7 here) shows the task as a reference and is never the list it lives in.
         var live = new[] { 42L, 7L };
         Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.Lists, null, live, 7));

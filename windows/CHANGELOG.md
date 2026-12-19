@@ -33,7 +33,7 @@ Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). W
 - The phone's Alerts switch for Tasks silences this alarm too.
 - Both devices need 2.45.0. An older Remindly does not ring and leaves the setting alone.
 
-## 2.43.0 — Lists inside lists (19-Dec-2026)
+## 2.44.0 — Lists inside lists (19-Dec-2026)
 
 Round 8, part 2 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
 The Today's Pending alarm comes in part 3.
@@ -60,10 +60,10 @@ The Today's Pending alarm comes in part 3.
 ### Good to know
 - On the phone there is no Bin for lists: deleting a list there keeps its tasks in Un-grouped (as before) and
   moves the lists inside it up one level.
-- Both devices need 2.43.0. An older Remindly shows every list at the top level, and when it edits a list that
+- Both devices need 2.44.0. An older Remindly shows every list at the top level, and when it edits a list that
   list loses its place inside another list.
 
-## 2.42.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
+## 2.43.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
 
 Round 8, part 1 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
 Lists inside lists and the Today's Pending alarm come in parts 2 and 3.
@@ -91,9 +91,51 @@ Lists inside lists and the Today's Pending alarm come in parts 2 and 3.
 - The task popup's list box starts with **Un-grouped (no list)**; Today's Pending is not a list to store a task in.
 
 ### Good to know
-- Both the phone and the PC need 2.42.0 or newer. An older Remindly does not know the reference and drops it when
+- Both the phone and the PC need 2.43.0 or newer. An older Remindly does not know the reference and drops it when
   it edits a task.
 - Voice: "Add …" with no list named now goes to Un-grouped (and to Today's Pending as the checkbox says).
+
+## 2.42.0 — Spelling and grammar check before a task is added (19-Dec-2026)
+
+Issue #83 (designs approved 19 December 2026, option B: the check is a popup). Design A (Fluent), Tasks, Windows only.
+Designs B, C and D and the Android app come later.
+
+### Added
+- **The check before adding.** Press **Add task** in quick add and the words are checked first. When there is
+  something to ask, a popup opens with what you typed and what will be added, and one row for each finding with
+  **Correct** or **Keep mine**. **Correct and add** adds the corrected task, **Add as typed** adds your words
+  unchanged, **Keep editing** (or Esc) goes back to the box with your words still in it. Nothing is added until you
+  press a button, and the check is a popup every time, also after it was closed.
+- **A word that is not in the dictionary** is asked about: **Add to my dictionary** saves it at once so it is never
+  marked again, **Ignore once** leaves it for this task.
+- **After adding**, the message says how many words were corrected, with **Undo correction** (the task shows your
+  typed words again) and **Undo add**.
+- **New task and edit popup:** the same check opens inside the popup when you press Save, for the title and the
+  notes: **Correct and save**, **Save as typed**, **Keep editing**. Editing a task asks only about words you changed.
+- **By voice:** a spoken task is corrected at once; the voice bar says how many words were corrected and offers
+  **Use as heard**.
+- **Marks while typing:** the words the check will ask about are underlined in the quick-add box and in the task
+  popup — a wavy line for spelling, a dashed line for grammar, a dotted line for a word that is not in the
+  dictionary. Nothing is changed while you type.
+- **Settings → Typing** (a new tab in design A): While typing (Mark mistakes only / Off), When a task is added (Ask
+  before adding / Correct and add at once / Off), Check for (Spelling, Grammar), Check in (Quick add, the task popup,
+  voice), what to do with a word that is not in the dictionary, and the **Personal dictionary** with Add word and
+  remove. The Settings search finds all of them.
+
+### How the check works
+- On this PC, with no internet. Spelling uses an English word list built into the app (SCOWL, American and British
+  spellings) and your personal dictionary. A correction is offered only when it is a safe one: a known slip
+  ("teh", "dont"), two letters swapped ("recieve"), a doubled letter ("tomorow", "untill"), or the only close word of
+  a long word. Any other unknown word is asked about as "not in the dictionary" and never changed.
+- Grammar is a few simple rules: a capital letter at the start, "a" or "an", the same word twice, "I", and "by"
+  typed for "buy" at the start of a task.
+- Words in capitals (EMI, KYC), words with a capital inside (MacBook), and anything with a digit, @, / or a dot
+  inside (5pm, B2-2604, links, e-mail addresses) are left alone.
+
+### Not in this version
+- The personal dictionary is kept on this PC. It will sync with the phone when the Android app has the check.
+- "Correct when a word is finished" while typing, list names, Learn and Buy items are not checked.
+
 ## 2.41.0 — Voice add and voice search (16-Dec-2026)
 
 Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only.

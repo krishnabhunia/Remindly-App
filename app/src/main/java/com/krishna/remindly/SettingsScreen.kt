@@ -997,7 +997,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                         PendingAlarmEngine.change(context) { it.copy(sound = on) }
                     }
                 }
-                // 2.42 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
+                // 2.43 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
                 SettingRowSwitch("Start with “Also add to Today's Pending” ticked",
                     "On a new task and for quick add. A task saved without a list goes to $UNGROUPED_LIST_NAME.",
                     settings.taskAddToPending) { on -> SettingsStore.update { it.copy(taskAddToPending = on) } }
@@ -1008,7 +1008,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 }
                 Text("It is always marked Done in its own list at the same moment.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle)
-                // 2.43 (round 8 part 2): lists inside lists.
+                // 2.44 (round 8 part 2): lists inside lists.
                 Text("Lists inside lists", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 ChoiceChips(listOf("Any number of levels", "At most 3 levels"),
                     if (normalizeListLevels(settings.listLevels) == LIST_LEVELS_THREE) 1 else 0, TasksPal.accent) { i ->

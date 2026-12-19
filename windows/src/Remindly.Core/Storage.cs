@@ -293,6 +293,9 @@ public static class DataStore
             PendingDoneLeaves = TaskLists.NormalizeLeave(s.PendingDoneLeaves),
             ListLevels = TaskTree.NormalizeLevels(s.ListLevels),
             PendingAlarm = PendingAlarm.Heal(s.PendingAlarm),
+            AddCheck = CheckModes.Normalize(s.AddCheck),
+            TypingMarks = TypingMarkModes.Normalize(s.TypingMarks),
+            PersonalDictionary = PersonalWords.Normalize(s.PersonalDictionary),
             Phone = s.Phone ?? new PhonePrefs(),
         };
         Ids.InitTag(s.DeviceTag);

@@ -6,7 +6,7 @@ using Remindly.Core;
 namespace Remindly.App.Views;
 
 /// <summary>
-/// 2.43 (round 8, screen 6): Move a list into another list, or back to the top level. Only the list's own record
+/// 2.44 (round 8, screen 6): Move a list into another list, or back to the top level. Only the list's own record
 /// changes, so the lists and tasks inside it move with it. A list cannot go inside itself or a list under it; those
 /// choices are shown but cannot be picked, with the reason beside them.
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class MoveListWindow : EditorWindow
         var tree = TaskTree.Of(lists);
         long target = _choices.FirstOrDefault(c => c.Button.IsChecked == true).Id;
         long here = tree.ParentOf(latest.Id)?.Id ?? 0;
-        // Compared with the place this popup opened with (2.43): a parent list that arrives while it is open must
+        // Compared with the place this popup opened with (2.44): a parent list that arrives while it is open must
         // not turn an unchanged choice into a move to the top level.
         if (!TaskLists.MoveChosen(_openedParent, target)) return true;   // nothing to move
         if (tree.MoveProblem(latest.Id, target, state.Settings.ListLevels) is { } problem) { ShowWarning(problem); return false; }

@@ -1,7 +1,7 @@
 namespace Remindly.Core;
 
 /// <summary>
-/// Lists inside lists (2.43, round 8 part 2). Every task list may name a parent list; a list without one is at the
+/// Lists inside lists (2.44, round 8 part 2). Every task list may name a parent list; a list without one is at the
 /// top level. Any number of levels. Today's Pending holds references and Un-grouped has no record, so neither can be
 /// put inside a list or hold one. The tree is read from the live lists each time: a parent that is deleted, missing or
 /// part of a loop (two devices moved lists into each other) simply leaves its list at the top level, and nothing is

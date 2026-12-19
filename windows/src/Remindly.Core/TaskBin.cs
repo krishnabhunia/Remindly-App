@@ -25,7 +25,7 @@ public static class TaskBin
             .OrderByDescending(l => l.DeletedAt).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    // ───────────── Lists inside lists (2.43): a deleted list takes everything inside it to the Bin ─────────────
+    // ───────────── Lists inside lists (2.44): a deleted list takes everything inside it to the Bin ─────────────
 
     /// <summary>
     /// The lists that went to the Bin inside this one: under it in the tree and deleted in the same moment. A list
