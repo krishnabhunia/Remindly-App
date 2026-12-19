@@ -1441,6 +1441,11 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     fun listViewOverride(value: Int) = when (value) { 0 -> "Classic tasks"; 1 -> "Lists first"; else -> "Inherit" }
     add("Tasks opening view", listViewOverride(old.tasksListsFirst), listViewOverride(new.tasksListsFirst))
     add("Task list order", old.taskListSort, new.taskListSort)
+    // 2.43: the two Today's Pending choices.
+    add("Start with Also add to Today's Pending ticked", onOff(old.taskAddToPending), onOff(new.taskAddToPending))
+    add("A task marked Done in Today's Pending",
+        if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
+        if (normalizePendingLeave(new.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning")
     listChange("Shop groups", old.shopGroups, new.shopGroups)
     // v2.11 (N48): the Buy ⚙ Lists + Sharing rows (list records themselves are data, not settings).
     add("Buy tab opens on", if (old.buyOpensOn == "CLASSIC") "Classic" else "Lists", if (new.buyOpensOn == "CLASSIC") "Classic" else "Lists")

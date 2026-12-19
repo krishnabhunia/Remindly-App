@@ -18,6 +18,7 @@ public sealed class ReminderService
     private readonly List<Window> _open = new();
     /// <summary>Sample cards from Settings: stacked with the rest but never counted against the room real reminders need.</summary>
     private readonly List<Window> _samples = new();
+    private long _day;
     private bool _startupPending;
     private long _startupRelease;
     /// <summary>The moment this program started: only reminders due by then are the start-up backlog.</summary>
@@ -66,6 +67,10 @@ public sealed class ReminderService
         {
             var state = AppState.Current;
             state.Sweep();
+            // 2.43: the first tick of a new day redraws the open page (Today's Pending depends on the day).
+            long today = Clock.StartOfDay(state.Now);
+            if (_day != 0 && today != _day) state.NotifyDayChanged();
+            _day = today;
             var muted = new List<string>();
             var due = Reminders.Due(state.Data, state.Now, state.FiredSet(), muted: muted);
             if (muted.Count > 0) { state.MarkFired(muted); Log.Info($"Alerts off on the phone for: {string.Join(", ", muted)}"); }

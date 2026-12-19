@@ -919,7 +919,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 ChoiceChips(listOf("Inherit", "On", "Off"), when (settings.tasksListsFirst) { 1 -> 1; 0 -> 2; else -> 0 }, TasksPal.accent) { i ->
                     SettingsStore.update { it.copy(tasksListsFirst = listOf(-1, 1, 0)[i]) }
                 }
-                Text(if (taskListsFirst(settings)) "Tasks opens on your lists. Add tasks inside a list."
+                Text(if (taskListsFirst(settings)) "Tasks opens on your lists. Today's Pending and $UNGROUPED_LIST_NAME are always there."
                     else "Tasks opens on the classic task view. Your lists stay saved.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle)
             }
@@ -928,12 +928,24 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 var editList by remember { mutableStateOf<TaskList?>(null) }
                 var editorOpen by remember { mutableStateOf(false) }
                 var deleteList by remember { mutableStateOf<TaskList?>(null) }
+                // 2.43 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
+                SettingRowSwitch("Start with “Also add to Today's Pending” ticked",
+                    "On a new task and for quick add. A task saved without a list goes to $UNGROUPED_LIST_NAME.",
+                    settings.taskAddToPending) { on -> SettingsStore.update { it.copy(taskAddToPending = on) } }
+                Text("A task marked Done in Today's Pending", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                ChoiceChips(listOf("Leaves the next morning", "Leaves at once"),
+                    if (normalizePendingLeave(settings.pendingDoneLeaves) == PENDING_LEAVE_NOW) 1 else 0, TasksPal.accent) { i ->
+                    SettingsStore.update { it.copy(pendingDoneLeaves = if (i == 1) PENDING_LEAVE_NOW else PENDING_LEAVE_NEXT_DAY) }
+                }
+                Text("It is always marked Done in its own list at the same moment.",
+                    style = MaterialTheme.typography.bodySmall, color = InkSubtle)
                 Text(
-                    "Rename, choose an icon or pin a list. Deleting a list keeps its tasks and reminders in Unsorted.",
+                    "Rename, choose an icon or pin a list. Deleting a list keeps its tasks and reminders in $UNGROUPED_LIST_NAME. " +
+                        "Today's Pending is the default list: it cannot be renamed or deleted.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle
                 )
                 TextButton(onClick = { editList = null; editorOpen = true }) { Text("+ New list", color = TasksPal.accent) }
-                liveTaskLists(settings.taskLists).sortedBy { it.name.lowercase() }.forEach { list ->
+                liveTaskLists(settings.taskLists).filter { !isPendingTaskList(it, settings.taskLists) }.sortedBy { it.name.lowercase() }.forEach { list ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${list.icon ?: "📋"} ${list.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         IconButton(onClick = { editList = list; editorOpen = true }) { Icon(Icons.Filled.Edit, "Edit list", tint = InkSubtle) }

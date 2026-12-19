@@ -96,12 +96,16 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
     val sharePendingCount = if (shareOk) pendingReceived(shareReceived, shareBlocked).count { it.tab == "TASKS" } else 0
     var showSharedHub by remember { mutableStateOf(false) }
     val lists = settings.taskLists
-    val live = liveTaskLists(lists)
     val taskItems = remember(allItems) { allItems.filter { it.tab == Tab.TASKS && it.deletedAt == null } }
+    // 2.43: Today's Pending (references) and Un-grouped (no list) are always here, above the lists.
+    val pendingId = remember(lists) { pendingTaskListIdIn(lists) }
     val stats = remember(taskItems, lists) {
         liveTaskLists(lists).associate { list -> list.id to taskListStats(tasksInList(taskItems, list.id, lists), list.updatedAt) }
     }
-    val ordered = sortedTaskLists(lists, settings.taskListSort) { stats[it.id]?.lastActivity ?: 0L }
+    val pendingActive = remember(taskItems, lists, settings.pendingDoneLeaves) {
+        tasksInList(taskItems, pendingId, lists, System.currentTimeMillis(), settings.pendingDoneLeaves).count { !it.done }
+    }
+    val ordered = sortedTaskLists(lists, settings.taskListSort) { stats[it.id]?.lastActivity ?: 0L }.filter { it.id != pendingId }
     val unsorted = remember(taskItems, lists) { tasksInList(taskItems, UNSORTED_LIST_ID, lists) }
     var newName by remember { mutableStateOf("") }
     var editorOpen by remember { mutableStateOf(false) }
@@ -111,7 +115,8 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var sortOpen by remember { mutableStateOf(false) }
     val visible = ordered.filter { it.name.contains(query.trim(), ignoreCase = true) }
-    val showUnsorted = unsorted.isNotEmpty() && "Unsorted".contains(query.trim(), ignoreCase = true)
+    val showUnsorted = UNGROUPED_LIST_NAME.contains(query.trim(), ignoreCase = true)
+    val showPending = PENDING_LIST_NAME.contains(query.trim(), ignoreCase = true)
 
     fun openEditor() {
         editorPrefill = newName.trim()
@@ -122,7 +127,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             GradientHeader(
                 title = "Tasks",
-                subtitle = "${live.size} list${if (live.size == 1) "" else "s"} · ${taskItems.count { !it.done }} active",
+                subtitle = "${ordered.size} list${if (ordered.size == 1) "" else "s"} · ${taskItems.count { !it.done }} active",
                 pal = pal,
                 leading = { ModeDrawerButton() },
                 trailing = {
@@ -162,7 +167,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Your lists", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text("Lists sorted by", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 Box {
                     TextButton(onClick = { sortOpen = true }) {
                         Text(if (settings.taskListSort == "AZ") "A–Z" else "Recent", color = pal.accent)
@@ -183,18 +188,29 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (live.isEmpty() && unsorted.isEmpty() && query.isBlank()) item(key = "first-list") {
+                if (showPending || showUnsorted) item(key = "standing-heading") {
+                    Text("Always here", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 2.dp))
+                }
+                if (showPending) item(key = "pending") {
+                    TaskStandingCard("📌", PENDING_LIST_NAME, "Default list · references to tasks in your lists", pendingActive, pal) { onOpenList(pendingId) }
+                }
+                if (showUnsorted) item(key = "unsorted") {
+                    TaskStandingCard("🗂", UNGROUPED_LIST_NAME,
+                        "${unsorted.size} task${if (unsorted.size == 1) "" else "s"} added without a list", unsorted.count { !it.done }, pal
+                    ) { onOpenList(UNSORTED_LIST_ID) }
+                }
+                if (ordered.isEmpty() && query.isBlank()) item(key = "first-list") {
                     TaskListsEmpty(pal, ::openEditor)
+                }
+                if (visible.isNotEmpty()) item(key = "lists-heading") {
+                    Text("Lists", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
                 }
                 items(visible, key = { it.id }) { list ->
                     val st = stats[list.id] ?: taskListStats(emptyList(), list.updatedAt)
                     TaskListCard(list, st, pal, onOpen = { onOpenList(list.id) }, onMenu = { menuFor = list },
                         modifier = Modifier.animateItemPlacement())
                 }
-                if (showUnsorted) item(key = "unsorted") {
-                    TaskUnsortedCard(unsorted.count { !it.done }, unsorted.size, pal) { onOpenList(UNSORTED_LIST_ID) }
-                }
-                if (query.isNotBlank() && visible.isEmpty() && !showUnsorted) item(key = "no-matches") {
+                if (query.isNotBlank() && visible.isEmpty() && !showUnsorted && !showPending) item(key = "no-matches") {
                     Text("No matching lists", color = InkSubtle, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), textAlign = TextAlign.Center)
                 }
@@ -288,20 +304,25 @@ private fun TaskListCard(
     }
 }
 
+/** 2.43: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
+object PendingView {
+    val open = mutableStateOf(false)
+}
+
+/** 2.43: the card of a standing list — Today's Pending or Un-grouped. It has no menu: neither can be renamed or deleted. */
 @Composable
-private fun TaskUnsortedCard(active: Int, total: Int, pal: TabPalette, onOpen: () -> Unit) {
+private fun TaskStandingCard(icon: String, name: String, caption: String, active: Int, pal: TabPalette, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, InkFaint, RoundedCornerShape(14.dp))
             .clickable(onClick = onOpen).padding(12.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard), contentAlignment = Alignment.Center) {
-            Text("📥", style = MaterialTheme.typography.titleLarge)
+            Text(icon, style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("Unsorted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
-            Text("$total task${if (total == 1) "" else "s"} without a list · tap to sort",
-                style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = InkSubtle)
         }
         Text("$active", color = pal.onChip, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.chipBg).padding(horizontal = 9.dp, vertical = 3.dp))
@@ -374,7 +395,7 @@ fun TaskListEditorSheet(
     val duplicate = taskListNamed(settings.taskLists, trimmed)?.takeIf { it.id != list?.id }
     val error = when {
         trimmed.isEmpty() -> "Give your list a name."
-        trimmed.equals("Unsorted", ignoreCase = true) -> "Choose another name. Unsorted holds tasks without a list."
+        reservedTaskListName(trimmed) -> "Choose another name. $UNGROUPED_LIST_NAME holds tasks without a list."
         duplicate != null -> "A list with this name already exists."
         else -> saveError
     }
@@ -554,13 +575,13 @@ private fun TaskDeleteListSheet(list: TaskList, taskCount: Int, onDismiss: () ->
         actions = {
             EditorActionRow(accent = OverdueRed, onCancel = onDismiss, saveLabel = "Delete list", onSave = {
                 if (TaskListStore.delete(context, list)) {
-                    Feedback.toast(context, "List deleted · Tasks kept in Unsorted")
+                    Feedback.toast(context, "List deleted · Tasks kept in $UNGROUPED_LIST_NAME")
                     onDeleted()
                 }
             })
         }
     ) {
-        Text("Delete “${list.name}”? Its $taskCount task${if (taskCount == 1) "" else "s"} will stay in Unsorted, with their reminders and completion status.",
+        Text("Delete “${list.name}”? Its $taskCount task${if (taskCount == 1) "" else "s"} will stay in $UNGROUPED_LIST_NAME, with their reminders and completion status.",
             style = MaterialTheme.typography.bodyMedium, color = InkSubtle)
     }
 }

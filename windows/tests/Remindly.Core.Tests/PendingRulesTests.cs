@@ -5,8 +5,9 @@ using Xunit;
 namespace Remindly.Core.Tests;
 
 /// <summary>
-/// 2.38 (approved 15 Dec 2026): there is no Unsorted list — a task without a list is shown in Today's Pending — and
-/// inside Today's Pending every card reads today's date, without a time. Both are rules for showing: nothing is rewritten.
+/// 2.38 (approved 15 Dec 2026): inside Today's Pending every card reads today's date, without a time.
+/// 2.43 (approved 19 Dec 2026) replaces 2.38's "no Unsorted list": a task without a list lives in Un-grouped, and
+/// Today's Pending shows it as a reference. Both are rules for showing: a task from before 2.43 is not rewritten.
 /// </summary>
 public class PendingRulesTests
 {
@@ -16,27 +17,29 @@ public class PendingRulesTests
     { Id = id, Tab = Tab.TASKS, Title = "Task " + id, ListId = listId, Group = group, DueAt = due, DueHasTime = due != null, Done = done, CreatedAt = id };
 
     [Fact]
-    public void A_task_without_a_list_is_shown_in_Todays_Pending_and_is_not_rewritten()
+    public void A_task_without_a_list_lives_in_Ungrouped_is_referenced_from_Todays_Pending_and_is_not_rewritten()
     {
         var lists = new[] { Pending, Work };
         var loose = Task(1);
         var items = new[] { loose, Task(2, Work.Id, "Work"), Task(3, Pending.Id, TaskLists.PendingName) };
-        Assert.Equal(Pending.Id, TaskLists.HomeIdOf(loose, lists));
+        Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(loose, lists));
         Assert.Null(TaskLists.ListIdOf(loose, lists));                 // the task's own list is still "none"
+        // Tasks from before 2.43: the one without a list and the one 2.30 to 2.41 stored in Today's Pending.
         Assert.Equal(new long[] { 1, 3 }, TaskLists.Members(items, Pending.Id, lists).Select(i => i.Id));
         Assert.Equal(new long[] { 2 }, TaskLists.Members(items, Work.Id, lists).Select(i => i.Id));
-        Assert.Empty(TaskLists.Members(items, TaskLists.UnsortedId, lists));   // nothing is left for an Unsorted list
+        Assert.Equal(new long[] { 1, 3 }, TaskLists.Members(items, TaskLists.UngroupedId, lists).Select(i => i.Id));
         Assert.Null(loose.ListId);
         Assert.Null(loose.Group);
+        Assert.Null(loose.InPending);
     }
 
     [Fact]
-    public void A_task_of_a_deleted_or_unknown_list_is_shown_in_Todays_Pending_too()
+    public void A_task_of_a_deleted_or_unknown_list_lives_in_Ungrouped_too()
     {
         var gone = Work with { DeletedAt = 9, UpdatedAt = 9 };
         var lists = new[] { Pending, gone };
-        Assert.Equal(Pending.Id, TaskLists.HomeIdOf(Task(1, Work.Id, "Work"), lists));
-        Assert.Equal(Pending.Id, TaskLists.HomeIdOf(Task(2, 12345, null), lists));
+        Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(Task(1, Work.Id, "Work"), lists));
+        Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(Task(2, 12345, null), lists));
     }
 
     [Fact]
@@ -48,17 +51,18 @@ public class PendingRulesTests
     }
 
     [Fact]
-    public void Todays_Pending_must_exist_only_while_a_live_task_has_no_list()
+    public void Todays_Pending_is_the_default_list_and_must_always_exist()
     {
         var withoutPending = new[] { Work };
         Assert.True(TaskLists.NeedsPending(new[] { Task(1) }, withoutPending));
-        Assert.False(TaskLists.NeedsPending(new[] { Task(1, Work.Id, "Work") }, withoutPending));
-        Assert.False(TaskLists.NeedsPending(new[] { Task(1) with { DeletedAt = 3 } }, withoutPending));   // in the Bin
-        Assert.False(TaskLists.NeedsPending(new[] { Task(1) }, new[] { Pending, Work }));                    // already there
-        // Until it exists the task has no home yet; creating the list gives it one.
-        Assert.Null(TaskLists.HomeIdOf(Task(1), withoutPending));
+        Assert.True(TaskLists.NeedsPending(new[] { Task(1, Work.Id, "Work") }, withoutPending));   // 2.43: also with no loose task
+        Assert.True(TaskLists.NeedsPending(Array.Empty<Item>(), withoutPending));
+        Assert.False(TaskLists.NeedsPending(new[] { Task(1) }, new[] { Pending, Work }));            // already there
+        // A task without a list has a home before and after: Un-grouped. Creating the list only adds the place that shows it.
+        Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(Task(1), withoutPending));
         var created = TaskLists.EnsurePending(new AppSettings { TaskLists = withoutPending.ToList() }, 50);
-        Assert.Equal(TaskLists.PendingId, TaskLists.HomeIdOf(Task(1), created.TaskLists));
+        Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(Task(1), created.TaskLists));
+        Assert.Single(TaskLists.Members(new[] { Task(1) }, TaskLists.PendingId, created.TaskLists));
     }
 
     [Fact]

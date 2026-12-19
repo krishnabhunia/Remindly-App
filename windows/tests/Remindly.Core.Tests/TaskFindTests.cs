@@ -47,16 +47,16 @@ public class TaskFindTests
     }
 
     [Fact]
-    public void Show_narrows_the_results_and_Unsorted_needs_tasks()
+    public void Show_narrows_the_results_and_Ungrouped_needs_tasks()
     {
         var tasks = new[] { Task(1, "Sort the bills") };
         Assert.Empty(TaskFind.Search("bill", TaskFind.ScopeLists, Lists, tasks, false).Tasks);
         Assert.Empty(TaskFind.Search("bill", TaskFind.ScopeTasks, Lists, tasks, false).Lists);
         Assert.Single(TaskFind.Search("bill", TaskFind.ScopeTasks, Lists, tasks, false).Tasks);
 
-        Assert.True(TaskFind.Search("unsort", TaskFind.ScopeAll, Lists, tasks, unsortedHasTasks: true).Unsorted);
-        Assert.False(TaskFind.Search("unsort", TaskFind.ScopeAll, Lists, tasks, unsortedHasTasks: false).Unsorted);
-        Assert.False(TaskFind.Search("unsort", TaskFind.ScopeTasks, Lists, tasks, unsortedHasTasks: true).Unsorted);
+        Assert.True(TaskFind.Search("un-group", TaskFind.ScopeAll, Lists, tasks, unsortedHasTasks: true).Unsorted);
+        Assert.False(TaskFind.Search("un-group", TaskFind.ScopeAll, Lists, tasks, unsortedHasTasks: false).Unsorted);
+        Assert.False(TaskFind.Search("un-group", TaskFind.ScopeTasks, Lists, tasks, unsortedHasTasks: true).Unsorted);
 
         var none = TaskFind.Search("zzz", TaskFind.ScopeAll, Lists, tasks, true);
         Assert.True(none.Nothing);

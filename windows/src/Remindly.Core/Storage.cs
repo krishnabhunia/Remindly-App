@@ -290,6 +290,7 @@ public static class DataStore
             TextStyles = TextStyleRules.Normalize(s.TextStyles),
             DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),
             DefaultTaskSort = TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "",
+            PendingDoneLeaves = TaskLists.NormalizeLeave(s.PendingDoneLeaves),
             AddCheck = CheckModes.Normalize(s.AddCheck),
             TypingMarks = TypingMarkModes.Normalize(s.TypingMarks),
             PersonalDictionary = PersonalWords.Normalize(s.PersonalDictionary),

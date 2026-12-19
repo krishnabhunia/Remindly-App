@@ -139,7 +139,7 @@ public partial class MainWindow : Window
         {
             var s = AppState.Current;
             if (!s.Phone.Badges) return null;
-            return PendingList is { } list ? TaskLists.Members(s.Data.Items, list.Id, s.Settings.TaskLists).Count(i => !i.Done) : 0;
+            return PendingList is { } list ? ItemsView.ListMembers(list.Id).Count(i => !i.Done) : 0;
         }
     }
 

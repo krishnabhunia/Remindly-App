@@ -42,6 +42,11 @@ public sealed class ItemEditor : EditorWindow
     private ComboBox? _taskList, _taskStatus, _list, _unit, _shop, _product, _lapseUnit, _platform;
     private TextBox? _qty, _price, _lapse, _url, _topic, _hours;
     private CheckBox? _staple;
+    // 2.43: "Also add to Today's Pending" — the task is shown there as a reference.
+    private CheckBox? _alsoPending;
+    private readonly bool _startReferenced;
+    /// <summary>The list the popup opened with (0 = Un-grouped). Lists that arrive while it is open do not change it.</summary>
+    private long _openedHome;
     private Slider? _progress;
 
     public static void New(Tab tab, long? listId = null, string title = "", long? dueAt = null)
@@ -50,12 +55,16 @@ public sealed class ItemEditor : EditorWindow
         var item = state.NewItem(tab, title);
         if (dueAt is long due) item = item with { DueAt = due, DueHasTime = true };
         else item = state.WithNewDue(item, editor: true);
+        // 2.43: opened inside Today's Pending, the task is saved in Un-grouped and the checkbox starts ticked.
+        bool fromPending = tab == Tab.TASKS && listId is > 0 && TaskLists.Pending(state.Settings.TaskLists)?.Id == listId;
+        if (fromPending) listId = TaskLists.UngroupedId;
         if (tab == Tab.TASKS && listId is > 0)
         {
             var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == listId);
             if (list == null) { Ui.Info("This task list is no longer available. Choose another list."); return; }
             item = item with { ListId = list.Id, Group = list.Name };
         }
+        if (tab == Tab.TASKS) item = item with { InPending = fromPending || state.Settings.AddToPendingDefault };
         if (tab == Tab.SHOP)
         {
             var list = listId is long l && l >= 0 ? state.List(l) : (listId == null && state.Settings.ShopDefaultListId is long d ? state.List(d) : null);
@@ -72,8 +81,10 @@ public sealed class ItemEditor : EditorWindow
     {
         _orig = item; _isNew = isNew; _chooseDestination = chooseDestination;
         var state = AppState.Current;
+        _startReferenced = item.Tab == Tab.TASKS && TaskLists.InPending(item, state.Settings.TaskLists);
         EnableUnsavedGuard();
-        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " + (_chooseDestination ? TaskLists.PendingName : item.Group ?? TaskLists.PendingName)));
+        if (item.Tab == Tab.TASKS) Form.Children.Add(Ui.Sub("Tasks / " +
+            TaskLists.NameOf(_chooseDestination ? null : TaskLists.HomeIdOf(item, state.Settings.TaskLists), state.Settings.TaskLists)));
         WorkspaceUi.Identify(_title, "task-editor-title", item.Tab == Tab.TASKS ? "Task name" : "Item name");
         _title.Text = item.Title; Field("Title", _title); _title.TextChanged += (_, _) => CheckDuplicate();
         if (item.Tab == Tab.TASKS && TextCheckRules.Offered(Theme.Design))
@@ -142,22 +153,26 @@ public sealed class ItemEditor : EditorWindow
     private void BuildTaskList(Item item, AppState state)
     {
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
-        // No list given: Today's Pending is preselected (approved 12 Dec 2026). It is created when the task is saved.
-        var pending = TaskLists.Pending(state.Settings.TaskLists);
-        // 2.38: there is no Unsorted choice. A task without a list is shown in Today's Pending, so that is its choice here.
-        if (pending == null)
-            _taskList.Items.Add(new TaskChoice(TaskLists.PendingId, TaskLists.PendingName + " (created when you save the task)"));
-        foreach (var list in TaskLists.Live(state.Settings.TaskLists).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
+        // 2.43: no list means Un-grouped, the first choice. Today's Pending is not a list a task is stored in: it
+        // shows references, which is what the checkbox under this row is for.
+        _taskList.Items.Add(new TaskChoice(TaskLists.UngroupedId, TaskLists.UngroupedName + " (no list)"));
+        var all = state.Settings.TaskLists;
+        foreach (var list in TaskLists.Live(all).Where(l => !TaskLists.IsPending(l, all)).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
             _taskList.Items.Add(new TaskChoice(list.Id, (list.Icon == null ? "" : list.Icon + " ") + list.Name +
                 (TaskListCycle.IsRecursive(list) ? "  ↻ repeats with the list" : "")));
-        long? selected = item.ListId ?? TaskLists.ListIdOf(item, state.Settings.TaskLists) ?? pending?.Id ?? TaskLists.PendingId;
-        if (selected != null && !_taskList.Items.Cast<TaskChoice>().Any(c => c.Id == selected))
-            _taskList.Items.Add(new TaskChoice(selected, "List metadata not available — keep existing membership"));
-        _taskList.SelectedItem = _chooseDestination
-            ? _taskList.Items.Cast<TaskChoice>().First(c => c.Id == (pending?.Id ?? TaskLists.PendingId))
-            : _taskList.Items.Cast<TaskChoice>().First(c => c.Id == selected);
+        _openedHome = TaskLists.HomeIdOf(item, all) ?? TaskLists.UngroupedId;
+        long selected = _chooseDestination ? TaskLists.UngroupedId : _openedHome;
+        _taskList.SelectedItem = _taskList.Items.Cast<TaskChoice>().First(c => c.Id == selected);
         _taskStatus = WorkspaceUi.Identify(Combo(new[] { "Active", "Done" }, item.Done ? "Done" : "Active"), "task-editor-status", "Task status");
         Form.Children.Add(TwoColumns(Labeled("Task list", _taskList), Labeled("Status", _taskStatus)));
+        _alsoPending = WorkspaceUi.Identify(new CheckBox
+        {
+            Content = "Also add to " + TaskLists.PendingName, IsChecked = _startReferenced, Margin = new Thickness(0, 10, 0, 0),
+        }, "task-editor-also-pending", "Also add to Today's Pending");
+        Form.Children.Add(_alsoPending);
+        Form.Children.Add(WorkspaceUi.Identify(Ui.Sub("Shown there as a reference to this task, not a second copy. Mark it done, edit it or delete it in " +
+            "either place and both change. With no list chosen the task is saved in " + TaskLists.UngroupedName + "."),
+            "task-editor-also-pending-hint", "About Today's Pending"));
     }
 
     private void BuildBuy(Item item, AppState state)
@@ -352,22 +367,16 @@ public sealed class ItemEditor : EditorWindow
         {
             if (_taskList?.SelectedItem is not TaskChoice choice || choice.Placeholder)
             { ShowWarning("Choose a destination list."); _taskList?.Focus(); return false; }
-            if (choice.Id == TaskLists.PendingId && TaskLists.Pending(state.Settings.TaskLists) == null)
-                state.UpdateSettings(s => TaskLists.EnsurePending(s, state.Now));
-            // A task that has no list and stays in Today's Pending is left as it is: it is shown there by rule (2.38),
-            // so the edit does not rewrite its list.
-            bool staysLoose = !_isNew && TaskLists.ListIdOf(_orig, state.Settings.TaskLists) == null && _orig.ListId == null &&
-                choice.Id == TaskLists.Pending(state.Settings.TaskLists)?.Id;
-            var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == choice.Id);
-            if (choice.Id != null && list == null)
-            {
-                bool deleted = state.Settings.TaskLists.Any(l => l.Id == choice.Id && l.DeletedAt != null);
-                if (deleted || _isNew || choice.Id != _orig.ListId)
-                { ShowWarning("That list is no longer available. Select another task list."); return false; }
-                draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
-            }
-            else if (staysLoose) draft = draft with { ListId = _orig.ListId, Group = _orig.Group };
-            else draft = draft with { ListId = list?.Id, Group = list?.Name };
+            var lists = state.Settings.TaskLists;
+            bool referenced = _alsoPending?.IsChecked == true;
+            if (referenced) ItemsView.PendingListId();
+            var list = choice.Id is > 0 ? TaskLists.Live(lists).FirstOrDefault(l => l.Id == choice.Id) : null;
+            if (choice.Id is > 0 && list == null)
+            { ShowWarning("That list is no longer available. Select another task list."); return false; }
+            // A task from before 2.43 that is left where it is, with the tick as it was, is not rewritten: it is
+            // shown by rule. Another list moves it; a change of the tick alone writes only the reference.
+            draft = _isNew ? TaskLists.Place(draft, list, referenced, lists, state.Now)
+                : TaskLists.Edited(draft, _openedHome, list, referenced, _startReferenced, lists, state.Now);
             // In a Recursive list the list is the repeat (2.32): the task's own Repeat is switched off, after asking.
             if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
             {
@@ -419,14 +428,18 @@ public sealed class ItemEditor : EditorWindow
                 App.Current.Main.Snack("Correction undone. The task shows what you typed.");
             };
         }
-        if (!_isNew && draft.ListId != _orig.ListId)
+        bool movedTask = _orig.Tab == Tab.TASKS && !_isNew &&
+            TaskLists.HomeIdOf(draft, state.Settings.TaskLists) != TaskLists.HomeIdOf(_orig, state.Settings.TaskLists);
+        if (movedTask || (!_isNew && _orig.Tab != Tab.TASKS && draft.ListId != _orig.ListId))
         {
-            var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.PendingName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
+            var name = _orig.Tab == Tab.TASKS ? draft.Group ?? TaskLists.UngroupedName : draft.ListId is long id ? state.List(id)?.Name ?? "Unsorted" : "Unsorted";
             if (undoCorrection == null) App.Current.Main.Snack($"Moved to {name}", () => state.Upsert(_orig));
             else App.Current.Main.Snack($"Moved to {name}. {TextCheck.CorrectedNote(_corrected)}", () => state.Upsert(_orig), null, undoCorrection, "Undo correction");
         }
         else if (undoCorrection != null)
             App.Current.Main.Snack((_isNew ? $"Added \"{title}\". " : "Saved. ") + TextCheck.CorrectedNote(_corrected), undoCorrection, "Undo correction");
+        else if (_isNew && _orig.Tab == Tab.TASKS)
+            App.Current.Main.Snack(TaskWorkspaceRules.AddedMessage(draft.Group ?? TaskLists.UngroupedName, draft.InPending == true));
         else App.Current.Main.Snack(_isNew ? $"Added \"{title}\"" : "Saved");
         return true;
     }

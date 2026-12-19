@@ -814,7 +814,8 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
     val personalUnlocked by Engine.personalUnlocked.collectAsState()
     var openListId by rememberSaveable(tab.name) { mutableStateOf(if (shopListsMode && settings.buyReopenLast) ui.openListId else null) }
     val openList: Long? = openListId?.takeIf { id ->
-        id == UNSORTED_LIST_ID || if (tasksListsMode) liveTaskLists(settings.taskLists).any { it.id == id }
+        // 2.43: Today's Pending opens by its id also before its record exists (it is made when a task is first put there).
+        id == UNSORTED_LIST_ID || if (tasksListsMode) (id == pendingTaskListIdIn(settings.taskLists) || liveTaskLists(settings.taskLists).any { it.id == id })
         else (id == BUY_NOW_LIST_ID && buyNowShop != null) ||
             liveLists(settings.shopLists).any { it.id == id && (!it.personal || personalUnlocked || !PinStore.isSet()) }
     }

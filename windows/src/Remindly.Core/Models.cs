@@ -82,8 +82,15 @@ public sealed record Item
     public long? CalEventId { get; init; }
     /// <summary>Legacy list-name mirror for the item's own tab.</summary>
     public string? Group { get; init; }
-    /// <summary>TaskList for TASKS, ShopList for SHOP; null means Unsorted.</summary>
+    /// <summary>TaskList for TASKS (null = Un-grouped), ShopList for SHOP (null = Unsorted).</summary>
     public long? ListId { get; init; }
+    /// <summary>
+    /// 2.43: the task is also shown in Today's Pending, as a reference; it still lives in its own list. Unset on a
+    /// task from before 2.43: then a task without a list of its own counts as referenced (<see cref="TaskLists.InPending"/>).
+    /// </summary>
+    public bool? InPending { get; init; }
+    /// <summary>When the task was put into Today's Pending; before today = "Carried over". Unset: the day it was added.</summary>
+    public long? PendingAt { get; init; }
     public bool Done { get; init; }
     public long? DoneAt { get; init; }
     public long? ReturnAt { get; init; }
@@ -342,6 +349,11 @@ public sealed record AppSettings
     /// <summary>The task order the Tasks page starts with; empty = as on the phone.</summary>
     public string DefaultTaskSort { get; init; } = "";
 
+    // 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references. This PC's own choices.
+    /// <summary>"Also add to Today's Pending" starts ticked on a new task (New task popup and quick add).</summary>
+    public bool AddToPendingDefault { get; init; } = true;
+    /// <summary>When a task marked Done leaves Today's Pending: <see cref="TaskLists.LeaveNextDay"/> or <see cref="TaskLists.LeaveNow"/>.</summary>
+    public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
     // Spelling and grammar check before a task is added (design A, approved 19 Dec 2026). This PC's own choices
     // and words: kept on import and never published to the phone (the Android app has no check yet).
     /// <summary>When a task is added: <see cref="CheckModes"/> Ask (a popup), Auto (correct at once) or Off.</summary>

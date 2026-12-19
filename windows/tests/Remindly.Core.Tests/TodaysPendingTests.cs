@@ -49,12 +49,16 @@ public class TodaysPendingTests
     }
 
     [Fact]
-    public void With_no_list_chosen_a_quick_added_task_goes_to_pending()
+    public void With_no_list_chosen_a_quick_added_task_goes_to_Ungrouped()
     {
-        var live = new[] { 42L };
-        Assert.Equal(7, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.Lists, null, live, 7));
-        Assert.Equal(7, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.Lists, 42, live, 7));
-        Assert.Equal(7, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.AllTasks, null, live, 7));
+        // 2.43 (approved 19 Dec 2026, replaces the rule of 12 Dec): no list means Un-grouped (0); Today's Pending
+        // (7 here) shows the task as a reference and is never the list it lives in.
+        var live = new[] { 42L, 7L };
+        Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.Lists, null, live, 7));
+        Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.Lists, 42, live, 7));
+        Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.AllTasks, null, live, 7));
+        Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", TaskLocation.AllTasks, 7, live, 7));
+        Assert.Equal(0, TaskWorkspaceRules.QuickAddTarget("New", new TaskLocation(7), 42, live, 7));   // added inside Today's Pending
     }
 
     [Fact]

@@ -17,6 +17,29 @@ object TaskListStore {
         if (it == Long.MAX_VALUE) it else it + 1L
     }
 
+    /**
+     * 2.43: Today's Pending gets its record the first time a task is put there (same id on the phone and the PC).
+     * Until then the Tasks page shows it without a record, so opening the app writes nothing to the settings.
+     */
+    fun ensurePending(context: Context) {
+        runCatching {
+            if (pendingTaskList(all()) == null) SettingsStore.update { ensurePendingTaskList(it, System.currentTimeMillis()) }
+        }.onFailure { Logger.e(context, "TASK_LISTS", it, "creating Today's Pending failed") }
+    }
+
+    /**
+     * 2.43: Copy to / Remove from Today's Pending. Only the reference changes; the task stays in its own list
+     * (or in Un-grouped), and it is the same task in both places.
+     */
+    fun setPending(context: Context, item: Item, on: Boolean): Boolean = runCatching {
+        val current = ItemStore.get(item.id) ?: return@runCatching false
+        if (current.tab != Tab.TASKS || current.deletedAt != null) return@runCatching false
+        if (taskInPending(current, all()) == on) return@runCatching true
+        if (on) ensurePending(context)
+        Engine.addOrUpdate(context, if (on) addTaskToPending(current, all(), System.currentTimeMillis()) else removeTaskFromPending(current, all()))
+        true
+    }.onFailure { Logger.e(context, "TASK_LISTS", it, "changing the Today's Pending reference failed") }.getOrDefault(false)
+
     fun reconcile(context: Context) {
         runCatching {
             val settings = SettingsStore.s.value
@@ -47,7 +70,8 @@ object TaskListStore {
             val changedItems = LinkedHashMap<Long, Item>()
             val boundaryOf = HashMap<Long, Long>()
             val changedLists = mutableListOf<TaskList>()
-            liveTaskLists(lists).filter { isRecursiveList(it) }.forEach { list ->
+            // Today's Pending shows references: a cycle it was given before 2.43 never resets tasks of other lists.
+            liveTaskLists(lists).filter { isRecursiveList(it) && !isPendingTaskList(it, lists) }.forEach { list ->
                 val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
                 reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
                 if (reset.list != list) changedLists += reset.list
@@ -67,7 +91,7 @@ object TaskListStore {
                 }
                 if (changedItems.isNotEmpty()) refreshWidgets(context)
             }
-            live().filter { isRecursiveList(it) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
+            live().filter { isRecursiveList(it) && !isPendingTaskList(it, all()) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
                 ?.let { AlarmScheduler.scheduleAt(context, it + 1_000, AlarmScheduler.TYPE_LIST_RESET, 781L) }
         }.onFailure { Logger.e(context, "TASK_LISTS", it, "recursive list reset failed") }
     }
@@ -117,6 +141,8 @@ object TaskListStore {
         shape: (TaskList) -> TaskList = { it }
     ): Boolean = runCatching {
         val current = get(list.id) ?: return@runCatching false
+        // Today's Pending keeps its name and shows references: its "tasks" live in other lists and must not be re-stamped.
+        if (isPendingTaskList(current, all())) return@runCatching false
         if (!validTaskListName(name) || taskListNamed(all().filter { it.id != list.id }, name) != null) return@runCatching false
         val tasks = itemsOf(list.id)
         val edited = shape(current.copy(name = name.trim(), icon = icon?.trim()?.takeIf { it.isNotBlank() },
@@ -146,13 +172,15 @@ object TaskListStore {
         if (item.tab != Tab.TASKS) return@runCatching false
         val target = list?.let { get(it.id) ?: return@runCatching false }
         if (target == null && ItemStore.get(item.id) == null) return@runCatching false
-        Engine.addOrUpdate(context, item.copy(listId = target?.id, group = target?.name))
+        // 2.43: the reference in Today's Pending moves with the task; Today's Pending itself is never the target.
+        Engine.addOrUpdate(context, moveTaskTo(item, target, all()))
         true
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "move task between lists failed") }.getOrDefault(false)
 
-    /** The list is tombstoned; its tasks keep all reminder/completion fields in Unsorted. */
+    /** The list is tombstoned; its tasks keep all reminder/completion fields in Un-grouped. Today's Pending cannot be deleted. */
     fun delete(context: Context, list: TaskList): Boolean = runCatching {
         val current = get(list.id) ?: return@runCatching false
+        if (isPendingTaskList(current, all())) return@runCatching false
         val tasks = itemsOf(current.id)
         val now = nextStamp(current)
         writeLists { lists -> lists.map { if (it.id == current.id) it.copy(deletedAt = now, updatedAt = now) else it } }

@@ -225,6 +225,11 @@ data class Item(
     // TaskList for Tasks, ShopList for Buy (null = Unsorted); IDs are scoped by the item's tab. `group` keeps mirroring
     // the list's NAME so older app versions and the Classic view still see the same grouping.
     val listId: Long? = null,
+    // 2.43: the task is also shown in Today's Pending, as a reference; it still lives in its own list (or in
+    // Un-grouped). null on a task from before 2.43: then a task without a list of its own counts as referenced
+    // (taskInPending). pendingAt = when it was put there; before today = "Carried over".
+    val inPending: Boolean? = null,
+    val pendingAt: Long? = null,
     // state
     val done: Boolean = false,
     val doneAt: Long? = null,
@@ -469,6 +474,7 @@ fun resetSettingsFor(s: AppSettings, filterKey: String?): AppSettings {
         )
         "TASKS" -> s.copy(
             tasksListsFirst = d.tasksListsFirst, taskListSort = d.taskListSort,
+            taskAddToPending = d.taskAddToPending, pendingDoneLeaves = d.pendingDoneLeaves,
             tasksGroupCheck = d.tasksGroupCheck,           // v2.7 (N43)
             tasksAddFull = d.tasksAddFull, tasksNewDueMode = d.tasksNewDueMode,
             tasksNewDueDays = d.tasksNewDueDays, tasksNewDueMinutes = d.tasksNewDueMinutes,
@@ -968,6 +974,10 @@ data class AppSettings(
     val globalTaskListsFirst: Boolean = true,
     val tasksListsFirst: Int = -1,              // -1 inherit, 0 classic tasks, 1 lists first
     val taskListSort: String = "RECENT",        // RECENT | AZ
+    // 2.43 (round 8): Today's Pending holds references. "Also add to Today's Pending" starts ticked on a new task;
+    // a task marked Done leaves Today's Pending the next morning (NEXT_DAY) or at once (NOW).
+    val taskAddToPending: Boolean = true,
+    val pendingDoneLeaves: String = PENDING_LEAVE_NEXT_DAY,
     // v2.11 (N48): Buy tab LISTS FIRST. The list records ride the settings doc (already synced and
     // backed up); Sync merges them per id, latest-wins. These settings affect Buy only.
     val shopLists: List<ShopList> = emptyList(),

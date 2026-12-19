@@ -45,6 +45,12 @@ public sealed class AppState
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// The day changed while Remindly stayed open: the open page is drawn again, because Today's Pending depends on
+    /// the day (a task done yesterday leaves it, a pending one is "Carried over"). Nothing is saved.
+    /// </summary>
+    public void NotifyDayChanged() => Changed?.Invoke();
+
     public Snapshot TakeSnapshot() => new(Data.Items.ToList(), (Data.Calls ?? new()).ToList(), Data.Settings);
 
     public void Restore(Snapshot s)
@@ -550,7 +556,9 @@ public sealed class AppState
     public bool ResetRecursiveLists()
     {
         bool any = false;
-        foreach (var list in TaskLists.Live(Data.Settings.TaskLists).Where(l => TaskListCycle.IsRecursive(l)).ToList())
+        // Today's Pending shows references: a cycle it was given before 2.43 never resets tasks of other lists.
+        foreach (var list in TaskLists.Live(Data.Settings.TaskLists)
+                     .Where(l => TaskListCycle.IsRecursive(l) && !TaskLists.IsPending(l, Data.Settings.TaskLists)).ToList())
         {
             var reset = TaskListCycle.Due(list, TaskLists.Members(Data.Items, list.Id, Data.Settings.TaskLists), Now);
             if (reset == null) continue;
