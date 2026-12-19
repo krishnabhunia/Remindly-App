@@ -222,7 +222,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     /// </summary>
     private UIElement WithListsInside(UIElement body, List<TaskList> inside)
     {
-        if (inside.Count == 0) return body;
+        if (inside.Count == 0 || Deck == CardLayouts.Panes) return body;
         var lists = TaskLists.Live(AppState.Current.Settings.TaskLists);
         var tree = TaskTree.Of(lists);
         var pending = TaskLists.Pending(lists);
@@ -237,7 +237,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         var tasks = WorkspaceUi.Identify(Ui.Header("Tasks in " + (CurrentList?.Name ?? "this list")), "lists-inside-tasks-heading", "Tasks");
         tasks.Margin = new Thickness(tasks.Margin.Left, 6, tasks.Margin.Right, 6);
         cards.Children.Add(tasks);
-        var top = Ui.Scroll(cards);
+        var top = Ui.Scroll(DeckGrouped(cards));
         top.MaxHeight = 250;
         top.Margin = new Thickness(0, 0, 0, 4);
         var grid = new Grid();
@@ -285,9 +285,9 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             var header = Ui.Header($"{group.Label} · {group.Items.Count}");
             if (group.Key == "overdue") header.Foreground = Ui.Res("DangerBrush");
             list.Children.Add(header);
-            foreach (var item in group.Items) list.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item, always: InPendingList), asToday: InPendingList));
+            foreach (var item in group.Items) list.Children.Add(TaskCardFor(item, now, TaskBadge(item, always: InPendingList), InPendingList));
         }
-        return Ui.Scroll(list);
+        return Ui.Scroll(DeckGrouped(list));
     }
 
     private UIElement BoardBody(List<Item> shown, long now)

@@ -742,6 +742,8 @@ public sealed partial class ItemsView
 
     private void ReplaceBody(UIElement content)
     {
+        // 2.46 (round 9, layout C): the list tree stays on the left of every Tasks page; a search has its own page.
+        if (Deck == CardLayouts.Panes && !Searching) content = WithListPane(content);
         var memory = _restoreView ?? ReadMemory();
         _restoreView = null;
         var focus = _focusListOnReturn; _focusListOnReturn = null;
@@ -769,6 +771,8 @@ public sealed partial class ItemsView
         _count.Text = $"{lists.Count} lists · {state.LiveItems(Tab.TASKS).Count(i => !i.Done)} active tasks";
         var cards = new StackPanel(); _listButtons.Clear();
         var pending = TaskLists.Pending(lists);
+        // 2.46 (round 9): Two panes and Board draw the Tasks page themselves; Compact rows and Tiles draw each card.
+        if (DeckOverview(lists, pending) is { } deck) { ReplaceBody(deck); return true; }
         // 2.44 (round 8, screen 4): the lists are a tree. The top level is shown; an arrow opens the lists inside a
         // list. Sort orders the lists of each level. A filter or a name search shows every match on one level, each
         // with the lists it is inside.
@@ -824,7 +828,7 @@ public sealed partial class ItemsView
             else cards.Children.Add(Ui.EmptyState(query.Length > 0 ? "No matching lists" : "No task lists yet",
                 query.Length > 0 ? "Clear the search to see all lists." : "Choose + New list to get started."));
         }
-        ReplaceBody(Ui.Scroll(cards));
+        ReplaceBody(Ui.Scroll(DeckGrouped(cards)));
         return true;
     }
 
@@ -909,9 +913,9 @@ public sealed partial class ItemsView
             var heading = WorkspaceUi.Identify(Ui.Header($"Tasks · {found.Tasks.Count}"), "search-tasks-heading", "Tasks");
             if (cards.Children.Count > 0) heading.Margin = new Thickness(heading.Margin.Left, 14, heading.Margin.Right, heading.Margin.Bottom);
             cards.Children.Add(heading);
-            foreach (var item in found.Tasks) cards.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item, always: true)));
+            foreach (var item in found.Tasks) cards.Children.Add(TaskCardFor(item, now, TaskBadge(item, always: true)));
         }
-        ReplaceBody(Ui.Scroll(cards));
+        ReplaceBody(Ui.Scroll(DeckGrouped(cards)));
     }
 
     // ───────────── Sort and Filter (round 6 icon chips, design A) ─────────────
@@ -1049,6 +1053,8 @@ public sealed partial class ItemsView
     /// <summary>One list as a card: name, counts, progress. Used by the overview and by the search results.</summary>
     private FrameworkElement ListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending, CardPlace? place = null)
     {
+        // 2.46 (round 9): Compact rows and Tiles have their own card; the code below is the Classic card.
+        if (DeckListStyle != CardLayouts.Classic) return DeckListCard(DeckListStyle, id, name, icon, record, lists, pending, place);
         var members = ListMembers(id);
         int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
         // Designs B, C and D: ⋯ opens the list's menu. Design A (2.38, Round 6 option A): no ⋯ — the same actions are
@@ -1190,8 +1196,14 @@ public sealed partial class ItemsView
         // Designs B, C and D: the right-hand progress column steps aside in a narrow window. In design A it is under the name.
         if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
         else if (icons != null) WorkspaceUi.WatchActionVisibility(card, icons);
+        return Levelled(card, place, id, name);
+    }
+
+    /// <summary>2.44: the arrow that shows or hides the lists inside a list, and one step to the right for each level.</summary>
+    /// <param name="top">How far down the arrow sits, so it lines up with the middle of the card's first line.</param>
+    private FrameworkElement Levelled(Border card, CardPlace? place, long id, string name, double top = 14)
+    {
         if (place == null || (!place.Gutter && place.Depth == 0 && place.Open == null)) return card;
-        // 2.44: the arrow that shows or hides the lists inside, and one step to the right for each level.
         FrameworkElement lead;
         if (place.Open is bool isOpen)
         {
@@ -1205,7 +1217,7 @@ public sealed partial class ItemsView
         else lead = new Border();
         lead.Width = 28; lead.Height = 32;
         lead.VerticalAlignment = VerticalAlignment.Top;
-        lead.Margin = new Thickness(0, 14, 2, 0);
+        lead.Margin = new Thickness(0, top, 2, 0);
         var level = Ui.Columns("Auto,*", lead, card);
         level.Margin = new Thickness(Math.Min(place.Depth, 8) * 24, 0, 0, 0);
         return level;

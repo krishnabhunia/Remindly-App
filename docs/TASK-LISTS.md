@@ -265,3 +265,25 @@ Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage
 `Views/PendingAlarmWindow.cs`, `TaskListNavigation.cs` (strip), `SettingsView.cs` (PendingAlarmSection); Android `PendingAlarm.kt` (rules and
 `PendingAlarmEngine`), `AlarmScheduler.kt` (TYPE_PENDING_ALARM), `Receivers.kt`, `Sync.kt`, `ListScreens.kt` (strip), `SettingsScreen.kt`.
 Tests: `PendingAlarmTests.cs`, `PendingAlarmTest.kt`.
+
+## Four layouts for list and task cards (Windows 2.46.0, design A, round 9, approved 20 December 2026)
+
+Designs: https://claude.ai/artifact/1hFozyXveXcHx2ksMeLh7n (the 2.45 cards, then options A to D). Windows only.
+
+| SrNo. | Rule | Detail |
+|---|---|---|
+| 1 | The choice | `AppSettings.CardLayout`, one of `CardLayouts`: `ROWS` (A, default), `TILES` (B), `PANES` (C), `BOARD` (D), `CLASSIC`. An unknown value is read as `ROWS` |
+| 2 | Where it is kept | On this PC only: not in the synced settings document, and a backup import keeps the PC's own choice (like Action icons) |
+| 3 | Where it applies | The Tasks page of design A. `CardLayouts.Effective` gives Classic for designs B, C and D, and Learn always draws the Classic card |
+| 4 | A · Compact rows | List: icon, name (min width shared), action icons, tags, counts, bar, active count; the bar hides below 900 px and the counts below 720 px. Task: tick box, name, Undo and action icons, date tag, tags, list badge, note (one line, the rest in the tooltip), Added at the right |
+| 5 | B · Tiles | List tile 330 px: icon, name, counts, ring (`CardLayouts.Percent`), tags, the next `TilePreview` = 2 active tasks, icons along the bottom. A list inside a list is a tile with "in {path}"; its parent's tile shows or hides it. Task card 360 px. Runs of tiles between headings wrap side by side |
+| 6 | C · Two panes | A 270 px tree beside every Tasks page (not beside search results): Always here, then All lists in the order of Sort, every level, one step in per level; the open list is marked. The Tasks page itself says "Choose a list". "Lists inside {name}" is not drawn, because the tree shows them |
+| 7 | D · Board | The Tasks page is columns of 300 px: Today's Pending, Un-grouped, then every list in the order of Sort (a list inside a list has "in {path}"). A column shows `BoardPreview` = 5 active tasks, earliest date first, then `CardLayouts.MoreLabel`, then + Add task. Open › shows the list; inside a list the tasks are compact rows |
+| 8 | Sort and Filter | The list-type filter and the list sort of the Tasks page apply to the tree of C and the columns of D as they do to cards |
+| 9 | The date tag | `CardLayouts.DueTone`: overdue (red), today (amber), later (blue), none; a Done task is plain; inside Today's Pending every card reads today (2.38). Coloured text off draws all plain |
+| 10 | Kept from before | Name = edit, card = open, action icons with the Always / on-hover setting and Buttons side, Added in green, Today's Pending references and Carried over, the Done countdown with UNDO beside the name, automation ids of the shared parts |
+| 11 | Other card styles | Search results and "Lists inside" use the row for A, C and D, and the tile for B |
+
+Automation ids added: `task-list-card-{id}`, `task-list-active-{id}`, `task-list-next-{id}`, `task-due-{id}`, `list-pane`,
+`panes-choose`, `panes-new-list`, `two-panes`, `board-deck`, `board-column-{id}`, `board-more-{id}`, `board-add-{id}`,
+`board-empty-{id}`, `settings-card-layout`, `settings-card-layout-{code}`, `settings-card-layout-about`.

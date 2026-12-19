@@ -905,6 +905,31 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 9 | Android | Two IDs saved, Home active → ⋮ on Home → Remove from this phone → choose Work → Remove. | Signed out of Home, backup listed in Backup & Restore → set-aside data, Home gone, phone switches to Work (chooser only if Google asks). |
 | 10 | Android | Only one ID saved, active → Remove. | Phone stays on "This phone, no account"; backup kept. |
 
+## R9. FOUR LAYOUTS FOR LIST AND TASK CARDS (2.46.0) — PC only, design A
+
+| SrNo. | Do this | Expect |
+|---|---|---|
+| 1 | PC: update to 2.46.0 and open Tasks | Every list is one slim row (A · Compact rows); the icons of all rows start in one column |
+| 2 | PC: Settings → Appearance → List and task cards | Five choices: A · Compact rows (default), B · Tiles, C · Two panes, D · Board, Classic; a line under them describes the chosen one |
+| 3 | PC: search Settings for "board" or "tiles" | "List and task cards" is found and opens Appearance with it marked |
+| 4 | A: click a list's name, then anywhere else on its row | The name opens the editor; the row opens the list |
+| 5 | A: inside a list | One row per task: tick box, name, icons, date tag (red overdue, amber today, blue later), "Added …" in green at the right |
+| 6 | A: tick a task | "Moving to Done … UNDO" shows on the same row, beside the name |
+| 7 | A: make the window narrow | The progress bar steps aside first, then the counts; names, icons and the active count stay |
+| 8 | B · Tiles | Lists are tiles side by side with a ring, the next two pending tasks and icons along the bottom; a list with lists inside has "Show the lists inside" |
+| 9 | B: inside a list | Tasks are cards side by side |
+| 10 | C · Two panes | The list tree is on the left; the right side says "Choose a list" |
+| 11 | C: click lists in the tree one after another | Each opens on the right at once; the open list is marked; lists inside a list are one step in |
+| 12 | C: type in the search box, then clear it | Results fill the page; the tree is back after clearing |
+| 13 | D · Board | Columns: Today's Pending, Un-grouped, then your lists; each with up to five tasks, "+ n more · n done" and + Add task |
+| 14 | D: + Add task in a column, Save | The task is added to that list and shows in its column |
+| 15 | D: Open › on a column | The whole list opens, tasks as compact rows |
+| 16 | Classic | The cards look as they did in 2.45.0 |
+| 17 | Settings → Appearance → Action icons → When you point at a row; Buttons side → Right | Both work in every layout |
+| 18 | Choose design B, C or D of the app | Their Tasks pages are unchanged; back in design A the chosen layout is still there |
+| 19 | Close and reopen Remindly | The chosen layout is remembered |
+| 20 | Look | Text is not cut off, cards do not overlap, and list colours tint the icon and the active count |
+
 ## R8c. TODAY'S PENDING ALARM (2.45.0) — phone and PC both on 2.45.0, same Google ID
 
 | SrNo. | Do this | Expect |

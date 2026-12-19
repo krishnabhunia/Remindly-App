@@ -4,6 +4,45 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.46.0 — Four layouts for list and task cards (20-Dec-2026)
+
+Round 9 (designs approved 20 December 2026, "implement everything with options in settings"). Windows, design A.
+
+### Added
+- **Settings › Appearance › List and task cards** chooses how the Tasks page draws its lists and tasks:
+  **A · Compact rows** (the new default), **B · Tiles**, **C · Two panes**, **D · Board**, or **Classic** (the cards
+  as they were up to 2.45). The page changes at once. The choice is kept on this PC and found by the Settings search
+  ("cards", "tiles", "board", "kanban" …).
+- **A · Compact rows.** A list is one slim row: its icon, its name, the action icons, its tags, then the counts, the
+  progress bar and the number of active tasks. A task is one slim row: tick box, name, action icons, the date and
+  tags, and the day it was added at the right. The names share one width, so the icons of every row start in one
+  column.
+- **B · Tiles.** Lists are tiles side by side, each with a progress ring, the next two pending tasks and the action
+  icons along the bottom. Inside a list the tasks are cards side by side.
+- **C · Two panes.** The list tree stays on the left, with the lists inside a list one step in and the number of
+  active tasks on every line. A click opens a list on the right without leaving the page, and the open list is
+  marked. Tasks are two-line cards.
+- **D · Board.** Every list is a column: Today's Pending and Un-grouped first, then your lists. A column shows its
+  first five active tasks as small cards, what is not shown ("+ 16 more · 4 done"), and **+ Add task**. **Open ›**
+  shows the whole list.
+- **The date of a task is a coloured tag** in the new layouts: red when overdue, amber for today, blue for later.
+  Coloured text off keeps it plain.
+
+### Unchanged
+- Every rule from before holds in every layout: click a name to edit it, click anywhere else on a list to open it,
+  action icons instead of text menus (Always shown or When you point at a row, Buttons side Left or Right), "Added"
+  in green, Always here above All lists, the alarm and Recursive tags, lists inside lists, Today's Pending
+  references, quick add, search, Sort and Filter, and Moving to Done with UNDO beside the name.
+- Designs B, C and D of the app keep their own pages, whatever is chosen here. Learn, Calls and Buy are not
+  changed. Android is not changed.
+
+### Good to know
+- In **Two panes** the Tasks page starts with "Choose a list"; the lists inside an open list are in the tree, so
+  they are not repeated above its tasks.
+- In **Board** a list inside another list is a column of its own that says where it is, and a task that is also in
+  Today's Pending shows in both columns (it is one task). Inside an open list the tasks are compact rows.
+- A search shows its results as rows in Two panes and Board, and as tiles in Tiles.
+
 ## 2.45.0 — Today's Pending alarm (19-Dec-2026)
 
 Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.

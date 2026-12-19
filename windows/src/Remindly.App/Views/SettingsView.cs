@@ -49,7 +49,7 @@ public sealed class SettingsView : Grid, IPage
     private static readonly Dictionary<string, string> Anchors = new()
     {
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
-        ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
+        ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons", ["cards"] = "settings-card-layout",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
         ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done", ["listlevels"] = "settings-list-levels", ["pendingalarm"] = "settings-pending-alarm",
         ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
@@ -530,6 +530,28 @@ public sealed class SettingsView : Grid, IPage
             }
             look.Children.Add(icons);
             look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
+
+            // 2.46 (round 9): how the list cards and task cards of the Tasks page are drawn.
+            look.Children.Add(WorkspaceUi.Identify(Ui.Header("List and task cards"), "settings-card-layout", "List and task cards"));
+            var layouts = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            string chosen = CardLayouts.Normalize(s.CardLayout);
+            foreach (var layout in CardLayouts.All)
+            {
+                var code = layout.Code;
+                var chip = Ui.Chip(CardLayouts.Label(layout), "cardlayout", chosen == code, () =>
+                {
+                    if (CardLayouts.Normalize(state.Settings.CardLayout) == code) return;
+                    state.UpdateSettingsQuiet(x => x with { CardLayout = code });
+                    Relook();
+                });
+                chip.ToolTip = layout.Blurb;
+                chip.Margin = new Thickness(0, 0, 6, 6);
+                layouts.Children.Add(WorkspaceUi.Identify(chip, "settings-card-layout-" + code.ToLowerInvariant(), CardLayouts.Label(layout)));
+            }
+            look.Children.Add(layouts);
+            var about = Ui.Sub(CardLayouts.Info(chosen).Blurb + " The Tasks page changes at once; your lists and tasks stay the same. This setting changes only this PC.");
+            about.TextWrapping = TextWrapping.Wrap;
+            look.Children.Add(WorkspaceUi.Identify(about, "settings-card-layout-about", "About the chosen layout"));
         }
         if (tabbed)
             look.Children.Add(WorkspaceUi.Identify(Ui.Setting("Coloured text", s.ColouredText, on =>
