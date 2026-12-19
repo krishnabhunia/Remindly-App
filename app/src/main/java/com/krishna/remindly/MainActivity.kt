@@ -845,7 +845,10 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
     val pendingOpen by PendingOpen.requested.collectAsState()
     LaunchedEffect(pendingOpen, tasksListsMode) {
         if (pendingOpen && tab == Tab.TASKS) {
-            if (tasksListsMode) { openListId = pendingTaskListIdIn(settings.taskLists); isDone = false; view = ListView.ACTIVE }
+            // Active, not Done, in both ways of opening: the tasks the alarm named are pending. Only the choice of the
+            // list depends on "lists first"; Classic has no list to open.
+            isDone = false; view = ListView.ACTIVE
+            if (tasksListsMode) openListId = pendingTaskListIdIn(settings.taskLists)
             PendingOpen.requested.value = false
         }
     }
