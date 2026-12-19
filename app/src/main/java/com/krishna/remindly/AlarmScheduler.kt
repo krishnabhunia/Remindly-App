@@ -29,6 +29,7 @@ object AlarmScheduler {
     const val TYPE_SHOP_ARRIVE = 20   // v2.05 (N37): snoozed shop-arrival re-fire (id = shop id)
     const val TYPE_SHOP_DAY = 21      // v2.11 (N48): a Buy list's shopping-day reminder (id = list id)
     const val TYPE_LIST_RESET = 22    // 2.32: the next reset of a Recursive task list (one alarm, id 781)
+    const val TYPE_PENDING_ALARM = 23 // 2.45: the next ring of the Today's Pending alarm (one alarm, id 782)
     const val ACTION_CALL_DONE = "com.krishna.remindly.CALL_DONE"
     const val ACTION_CALL_CLOSE = "com.krishna.remindly.CALL_CLOSE"
     const val ACTION_TEST_DISMISS = "com.krishna.remindly.TEST_DISMISS"
@@ -183,5 +184,6 @@ object AlarmScheduler {
             }
         }
         ShopListStore.rescheduleShoppingDays(context)   // v2.11 (N48)
+        PendingAlarmEngine.schedule(context)            // 2.45: the Today's Pending alarm
     }
 }

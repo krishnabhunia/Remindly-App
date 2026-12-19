@@ -905,6 +905,30 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 9 | Android | Two IDs saved, Home active → ⋮ on Home → Remove from this phone → choose Work → Remove. | Signed out of Home, backup listed in Backup & Restore → set-aside data, Home gone, phone switches to Work (chooser only if Google asks). |
 | 10 | Android | Only one ID saved, active → Remove. | Phone stays on "This phone, no account"; backup kept. |
 
+## R8c. TODAY'S PENDING ALARM (2.45.0) — phone and PC both on 2.45.0, same Google ID
+
+| SrNo. | Do this | Expect |
+|---|---|---|
+| 1 | PC: open Today's Pending with at least one pending task | A strip "Alarm every 30 min" with "Next ring: … today · rings between 08:00 and 22:00 while tasks are pending" |
+| 2 | PC: Show the alarm | A card in the bottom-right corner: "Today's Pending · n tasks still pending", each task with Done, and Dismiss · Open Today's Pending · Stop for today |
+| 3 | PC: Done on one task in the card | The task is Done in Today's Pending and in its own list; the card shows one task fewer |
+| 4 | PC: wait for the next ring time (set Ring every 15 min to see it soon) | The card opens by itself at that time, with the Windows sound; it does not open twice for one time |
+| 5 | PC: leave the card open until the next ring time | The same card is refreshed; no second card |
+| 6 | PC: Stop for today | The card closes; the strip says "Alarm paused for today"; nothing rings until tomorrow 08:00. Within seconds the phone says the same |
+| 7 | PC: Resume on the strip | "Alarm every …" again; the next ring time rings |
+| 8 | PC: Change → Settings › Alerts | The alarm card: on/off, fourteen gaps, the hours, the next-day rule, Ring for, popup, sound, and "Next ring: …" |
+| 9 | PC: change the gap to 1 h | "Next ring" changes; within seconds the phone's Settings shows 1 h |
+| 10 | Phone: Tasks settings → Task lists → Today's Pending alarm → change the gap | Within seconds the PC's Settings › Alerts shows the same gap |
+| 11 | Phone: wait for a ring time with a pending task | A notification "Today's Pending · n tasks still pending" listing the tasks, with Open and Stop for today |
+| 12 | Phone: tap the notification | Remindly opens on Today's Pending (when another tab is open, it opens the next time Tasks is shown) |
+| 13 | Phone: Stop for today on the notification | The notification goes; the PC's strip says "Alarm paused for today" after the next sync |
+| 14 | Set the hours to end before now | Nothing rings; "Next ring: … tomorrow, because the next ring would fall after …" |
+| 15 | Mark every pending task Done | No ring at the next time |
+| 16 | Leave a task pending overnight | Next morning it says "Carried over" and the alarm rings at 08:00 |
+| 17 | Turn the alarm off | The strip says "Alarm is off"; nothing rings on either device |
+| 18 | Phone: Alerts for Tasks off | Neither device rings |
+| 19 | PC asleep over several ring times, then wake it inside the hours | One card, for the latest time only |
+
 ## R8b. LISTS INSIDE LISTS (2.44.0) — phone and PC both on 2.44.0, same Google ID
 
 | SrNo. | Do this | Expect |

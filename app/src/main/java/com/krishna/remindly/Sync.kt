@@ -502,9 +502,18 @@ object SyncRepo {
         // List data merges independently of the preference document's timestamp. An older
         // preferences snapshot can still carry a newer list edit or deletion.
         val taskLists = mergeTaskLists(local.taskLists, remote.taskLists)
+        // 2.45: the Today's Pending alarm is one record for the phone and the PC, with its own time of change.
+        // Like the lists it is merged whatever the document's stamp says: the newer copy wins.
+        val localAlarmAt = local.pendingAlarm?.updatedAt ?: 0L
+        val remoteAlarmAt = remote.pendingAlarm?.updatedAt ?: 0L
+        val takeRemoteAlarm = remote.pendingAlarm != null && remoteAlarmAt > localAlarmAt
+        val keepLocalAlarm = local.pendingAlarm != null && localAlarmAt > remoteAlarmAt
         if (!awaited && remoteIn.settingsUpdatedAt <= local.settingsUpdatedAt) {
-            if (taskLists != local.taskLists) {
-                SettingsStore.update { current -> mirrorTaskListsIntoSettings(current.copy(taskLists = taskLists)) }
+            if (taskLists != local.taskLists || takeRemoteAlarm) {
+                SettingsStore.update { current ->
+                    mirrorTaskListsIntoSettings(current.copy(taskLists = taskLists,
+                        pendingAlarm = if (takeRemoteAlarm) healPendingAlarm(remote.pendingAlarm) else current.pendingAlarm))
+                }
                 TaskListStore.reconcile(context)
             }
             return
@@ -513,6 +522,7 @@ object SyncRepo {
         val merged = remote.copy(
             shopLists = mergeShopLists(local.shopLists, remote.shopLists),   // v2.11 (N48): per id, latest wins
             taskLists = taskLists,
+            pendingAlarm = if (keepLocalAlarm) local.pendingAlarm else remote.pendingAlarm?.let(::healPendingAlarm),
             cloudSync = local.cloudSync,                 // the toggle is per-device
             lastSyncAt = local.lastSyncAt,
             lastDataBackupAt = local.lastDataBackupAt,
@@ -533,7 +543,7 @@ object SyncRepo {
         // The account's settings are in: uploads are released (see pushSettings) before the merged result is stored.
         if (awaited && fromServer) runCatching { LoginGate.accountSettingsArrived(context) }
         // A merged result the account does not have yet is stamped newer, so it is sent back.
-        if (taskLists != remote.taskLists || merged.shopUntracked != remote.shopUntracked) SettingsStore.applyRemote(merged.copy(
+        if (taskLists != remote.taskLists || merged.shopUntracked != remote.shopUntracked || keepLocalAlarm) SettingsStore.applyRemote(merged.copy(
             settingsUpdatedAt = maxOf(System.currentTimeMillis(), local.settingsUpdatedAt, remote.settingsUpdatedAt)
                 .let { if (it == Long.MAX_VALUE) it else it + 1L }
         ))

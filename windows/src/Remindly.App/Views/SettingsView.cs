@@ -51,7 +51,7 @@ public sealed class SettingsView : Grid, IPage
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
         ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
-        ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done", ["listlevels"] = "settings-list-levels",
+        ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done", ["listlevels"] = "settings-list-levels", ["pendingalarm"] = "settings-pending-alarm",
         ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
         ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
         ["popstart"] = "settings-startup-popups", ["google"] = "settings-account", ["cloud"] = "settings-cloud-sync",
@@ -213,6 +213,8 @@ public sealed class SettingsView : Grid, IPage
         Add(SettingsTabs.SecSharing, Card(share));
 
         // ── Alerts: Reminder popups (approved design SP1, 2.29): this PC only ──
+        // 2.45 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and this PC.
+        Add(SettingsTabs.SecPopups, Card(PendingAlarmSection(state)));
         Add(SettingsTabs.SecPopups, Card(PopupSection(state)));
 
         // ── Account & sync — approved A+B+C: account entry, sync health and guided first-time setup ──
@@ -1218,6 +1220,130 @@ public sealed class SettingsView : Grid, IPage
         options.Children.Add(Ui.Sub("More than that: the last card lists the rest (\"+N more\"). Reminders that come due while the PC is running still pop up as usual."));
         sec.Children.Add(options);
         Enable();
+        return sec;
+    }
+
+    /// <summary>
+    /// Settings → Alerts → Today's Pending alarm (round 8, screen 8): on or off, the gap between rings, the ring hours,
+    /// what happens the next day, which tasks ring, and how it shows. One setting for the phone and this PC: a change
+    /// here is sent to the phone at the next sync, and a change on the phone arrives here the same way.
+    /// </summary>
+    /// <summary>Writes "Next ring" of the open alarm section again (2.45): the reminder tick calls it when that time has passed.</summary>
+    public static void RefreshPendingAlarmNext() { try { _alarmNextRefresh?.Invoke(); } catch { } }
+    private static Action? _alarmNextRefresh;
+
+    private static StackPanel PendingAlarmSection(AppState state)
+    {
+        var sec = Section("Today's Pending alarm", "Rings at a regular gap while Today's Pending has pending tasks. Same on the phone and this PC.");
+        WorkspaceUi.Identify(sec, "settings-pending-alarm", "Today's Pending alarm");
+        var options = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var next = Ui.Sub("");
+        var fromBox = new TextBox { Width = 70 };
+        var toBox = new TextBox { Width = 70 };
+        var hoursNote = Ui.Sub("No ring outside these hours.");
+        void Change(Func<PendingAlarmSettings, PendingAlarmSettings> change)
+        {
+            state.ChangePendingAlarm(change, redraw: false);
+            Show();
+        }
+        void Show()
+        {
+            var now = state.Settings.PendingAlarm;
+            options.IsEnabled = now.On;
+            next.Text = "Next ring: " + PendingAlarm.NextText(now, state.Now);
+            if (!fromBox.IsKeyboardFocused) fromBox.Text = PendingAlarm.TimeText(now.FromMin);
+            if (!toBox.IsKeyboardFocused) toBox.Text = PendingAlarm.TimeText(now.ToMin);
+        }
+        _alarmNextRefresh = Show;
+        var alarm = state.Settings.PendingAlarm;
+        sec.Children.Add(WorkspaceUi.Identify(Ui.Setting("Ring while Today's Pending has pending tasks", alarm.On,
+            on => Change(s => s with { On = on }), "Turn this off and the list never rings."), "settings-pending-alarm-on", "Ring while Today's Pending has pending tasks"));
+
+        options.Children.Add(Ui.Text("Ring every", 13.5));
+        var gaps = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
+        string gapGroup = "pendingAlarmGap" + Guid.NewGuid().ToString("N");
+        foreach (int gap in PendingAlarm.Gaps)
+        {
+            int minutes = gap;
+            var chip = Ui.Chip(PendingAlarm.GapLabel(minutes), gapGroup, alarm.GapMin == minutes, () => Change(s => s with { GapMin = minutes }));
+            chip.Margin = new Thickness(0, 0, 6, 6);
+            gaps.Children.Add(WorkspaceUi.Identify(chip, $"settings-pending-alarm-gap-{minutes}", "Ring every " + PendingAlarm.GapLabel(minutes)));
+        }
+        options.Children.Add(WorkspaceUi.Identify(gaps, "settings-pending-alarm-gaps", "Ring every"));
+        options.Children.Add(WorkspaceUi.Identify(next, "settings-pending-alarm-next", "Next ring"));
+
+        var between = Ui.Text("Ring between", 13.5);
+        between.Margin = new Thickness(0, 10, 0, 4);
+        options.Children.Add(between);
+        void Hours()
+        {
+            var from = PendingAlarm.ParseTime(fromBox.Text);
+            var to = PendingAlarm.ParseTime(toBox.Text);
+            if (from is not int f || to is not int t || t <= f)
+            {
+                hoursNote.Text = "Enter two times as 08:00 and 22:00, the first before the second. Nothing was changed.";
+                hoursNote.Foreground = Ui.Res("DangerBrush");
+                return;
+            }
+            hoursNote.Text = "No ring outside these hours.";
+            hoursNote.ClearValue(TextBlock.ForegroundProperty);
+            var now = state.Settings.PendingAlarm;
+            if (now.FromMin != f || now.ToMin != t) Change(s => s with { FromMin = f, ToMin = t });
+        }
+        foreach (var box in new[] { fromBox, toBox })
+        {
+            box.LostKeyboardFocus += (_, _) => Hours();
+            box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Hours(); } };
+        }
+        var and = Ui.Text("and", 13.5);
+        and.Margin = new Thickness(8, 0, 8, 0); and.VerticalAlignment = VerticalAlignment.Center;
+        hoursNote.Margin = new Thickness(12, 0, 0, 0); hoursNote.VerticalAlignment = VerticalAlignment.Center;
+        var hours = new WrapPanel();
+        hours.Children.Add(WorkspaceUi.Identify(fromBox, "settings-pending-alarm-from", "Day starts"));
+        hours.Children.Add(and);
+        hours.Children.Add(WorkspaceUi.Identify(toBox, "settings-pending-alarm-to", "Day ends"));
+        hours.Children.Add(WorkspaceUi.Identify(hoursNote, "settings-pending-alarm-hours-note", "Ring hours"));
+        options.Children.Add(hours);
+
+        void Radios(string heading, string id, string current, (string Code, string Label, string? Hint)[] choices, Action<string> pick)
+        {
+            var label = Ui.Text(heading, 13.5);
+            label.Margin = new Thickness(0, 12, 0, 2);
+            options.Children.Add(label);
+            string group = id + Guid.NewGuid().ToString("N");
+            foreach (var (code, text, hint) in choices)
+            {
+                string chosen = code;
+                var radio = new RadioButton
+                {
+                    GroupName = group, IsChecked = current == code, Margin = new Thickness(0, 4, 0, 2),
+                    Content = hint == null ? Ui.Text(text) : Ui.Stack(Ui.Text(text), Ui.Sub(hint)),
+                };
+                radio.Checked += (_, _) => pick(chosen);
+                options.Children.Add(WorkspaceUi.Identify(radio, $"{id}-{code.ToLowerInvariant()}", text));
+            }
+        }
+        Radios("Tasks still pending when the day ends", "settings-pending-alarm-nextday", PendingAlarm.NormalizeNextDay(alarm.NextDay), new[]
+        {
+            (PendingAlarm.Carry, "Keep them in the list and start the alarm again the next day", (string?)"They show a Carried over tag. The first ring is at the start of the ring hours."),
+            (PendingAlarm.Quiet, "Keep them in the list, no alarm for them the next day", (string?)"Only tasks added that day ring."),
+        }, code => { if (state.Settings.PendingAlarm.NextDay != code) Change(s => s with { NextDay = code }); });
+        Radios("Ring for", "settings-pending-alarm-ringfor", PendingAlarm.NormalizeRingFor(alarm.RingFor), new[]
+        {
+            (PendingAlarm.All, "Every pending task in the list", (string?)null),
+            (PendingAlarm.Due, "Only tasks due today or earlier", (string?)"A task due on a later day starts ringing on its day. A task without a due date does not ring."),
+        }, code => { if (state.Settings.PendingAlarm.RingFor != code) Change(s => s with { RingFor = code }); });
+
+        var shows = Ui.Text("The alarm shows as", 13.5);
+        shows.Margin = new Thickness(0, 12, 0, 2);
+        options.Children.Add(shows);
+        options.Children.Add(WorkspaceUi.Identify(Ui.Setting("Popup with a Dismiss button", alarm.Popup, on => Change(s => s with { Popup = on }),
+            "On this PC it is a card with the reminder popups; off, a Windows notification. On the phone it is a notification with Open and Stop for today."),
+            "settings-pending-alarm-popup", "Popup with a Dismiss button"));
+        options.Children.Add(WorkspaceUi.Identify(Ui.Setting("Sound", alarm.Sound, on => Change(s => s with { Sound = on }),
+            "On this PC the Windows sound; on the phone the notification sound."), "settings-pending-alarm-sound", "Sound"));
+        sec.Children.Add(options);
+        Show();
         return sec;
     }
 

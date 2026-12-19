@@ -642,6 +642,27 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
 
             // v1.71 (N2): live degrades surface here, not only in Error Logs.
             DegradeBanner(tab) { onOpenSettings() }
+            // 2.45 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
+            if (inPendingView && !calendarMode) {
+                val alarm = healPendingAlarm(settings.pendingAlarm)
+                // The strip follows the clock: when its next ring has passed it names the one after.
+                val nowMs = maxOf(pendingAlarmClock(alarm), pendingDay)
+                val stopped = pendingAlarmStopped(alarm, nowMs)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(pal.chipBg).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 4.dp)
+                ) {
+                    Text("🔔 " + pendingAlarmHead(alarm, nowMs), color = pal.onChip, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(pendingAlarmSub(alarm, nowMs), color = InkSubtle, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onOpenSettings) { Text("Change", color = pal.accent) }
+                        if (alarm.on) TextButton(onClick = {
+                            PendingAlarmEngine.change(context) { a -> if (stopped) resumePendingAlarm(a, System.currentTimeMillis()) else stopPendingAlarm(a, System.currentTimeMillis()) }
+                            Feedback.toast(context, if (stopped) "The alarm is on again for today." else pendingAlarmStoppedMessage(alarm))
+                        }) { Text(if (stopped) "Resume" else "Pause for today", color = pal.accent) }
+                    }
+                }
+            }
             // 2.44 (round 8, screen 5): the lists inside the open list, above its own tasks. Tap one to open it.
             if (listsInside.isNotEmpty() && !calendarMode) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
                 Text("Lists inside ${homeTaskList?.name.orEmpty()}", style = MaterialTheme.typography.labelLarge, color = InkSubtle)
@@ -3556,4 +3577,26 @@ private fun GroupMenuSheet(tab: Tab, name: String, items: List<Item>, pal: TabPa
             }
         }
     }
+}
+
+/**
+ * 2.45: the clock for a "Next ring" text. It is read again just after that ring time has passed, so an open page
+ * names the next ring also when nothing else on it changes.
+ *
+ * The clock starts from "now" each time the alarm setting changes: a state kept from before the change would work
+ * the new text out from an old time and could name a ring that has passed. A wait stands still while the phone
+ * sleeps, so the clock is also read again each time the app comes back to the front.
+ */
+@Composable
+fun pendingAlarmClock(alarm: PendingAlarm): Long {
+    val resumes = rememberResumeTick()
+    val now = remember(alarm) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(alarm, resumes) {
+        while (true) {
+            val read = System.currentTimeMillis()
+            now.value = read
+            delay(pendingAlarmClockWait(alarm, read))
+        }
+    }
+    return now.value
 }

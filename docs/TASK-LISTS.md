@@ -241,3 +241,27 @@ on a list's page, and Back from a list goes to the list it is inside.
 Code: `TaskTree.cs`, `TaskBin.cs` (DeleteTree, RestoreTree, DeletedInside, Rows), `Views/MoveListWindow.cs`, `TaskListNavigation.cs`,
 `ItemsView.cs` (WithListsInside), `AppState.cs` (Bin); Android `TaskListTree.kt`, `TaskListStore.kt` (create, moveList, delete),
 `TaskListsUi.kt`, `ListScreens.kt`, `MainActivity.kt`. Tests: `TaskTreeTests.cs`, `TaskListTreeTest.kt`.
+
+## Today's Pending alarm (2.45.0, round 8 part 3, approved 19 December 2026)
+
+Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 2, 8 and 10). Windows and Android.
+
+| SrNo. | Rule | Detail |
+|---|---|---|
+| 1 | The record | `pendingAlarm` in the settings document: `on`, `gapMin`, `fromMin`, `toMin`, `nextDay` (CARRY / QUIET), `ringFor` (ALL / DUE), `popup`, `sound`, `stoppedDay` ("2026-12-19"), `updatedAt`. Defaults: on, 30 minutes, 08:00 to 22:00, CARRY, ALL, popup and sound on |
+| 2 | Gaps | 15, 30, 45 minutes; 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20 hours. Any other stored value is read as the nearest of these |
+| 3 | Ring times | Fixed times of the day: the start of the ring hours, then every gap, up to the end of the hours (08:00, 08:30 … 22:00). A gap longer than the hours rings once a day. Fixed times make both devices ring at the same moments without talking to each other |
+| 4 | When it rings | At a ring time, when the alarm is on, not stopped for today, inside the hours, and at least one task counts. Each device remembers the last time it rang (never synced). After a pause only the latest time rings, once |
+| 5 | Which tasks count | The Active tasks Today's Pending shows now. DUE keeps tasks due today or earlier (a task without a due date does not ring). QUIET leaves out tasks carried over from an earlier day |
+| 6 | Next day | Tasks still pending stay in the list with "Carried over"; with CARRY the alarm rings for them again from the start of the hours |
+| 7 | Stop for today | Writes today's date in `stoppedDay`; the alarm starts again the next day by itself. Pause for today on the strip is the same thing; Resume clears it |
+| 8 | One setting, two devices | Every change is stamped (`updatedAt`); the newer copy wins on both sides, whatever the settings document's own stamp says. Windows writes only this key and the lists into the document; the phone's own settings stay untouched |
+| 9 | Showing it | Windows: a card stacked with the reminder popups (Dismiss · Open Today's Pending · Stop for today, Done per task); with popup off, a Windows notification. A ring while the card is open refreshes that card. Android: one notification (Open · Stop for today) that lists up to six tasks |
+| 10 | Silenced by | The phone's Alerts switch for Tasks, on both devices. On Windows nothing rings during the wait after a Windows start |
+| 11 | Discard on Android | Discarding a Settings page puts the alarm back as a change made now, so the copy the PC already received does not come back |
+| 12 | Older versions | A Remindly older than 2.45 does not ring and keeps the key as it is (Windows) or drops it when it uploads its settings (an older Android); the next change on a 2.45 device writes it again |
+
+Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage.cs` (merge), `Services/ReminderService.cs` (TickPendingAlarm),
+`Views/PendingAlarmWindow.cs`, `TaskListNavigation.cs` (strip), `SettingsView.cs` (PendingAlarmSection); Android `PendingAlarm.kt` (rules and
+`PendingAlarmEngine`), `AlarmScheduler.kt` (TYPE_PENDING_ALARM), `Receivers.kt`, `Sync.kt`, `ListScreens.kt` (strip), `SettingsScreen.kt`.
+Tests: `PendingAlarmTests.cs`, `PendingAlarmTest.kt`.

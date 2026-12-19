@@ -112,6 +112,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -928,6 +929,74 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 var editList by remember { mutableStateOf<TaskList?>(null) }
                 var editorOpen by remember { mutableStateOf(false) }
                 var deleteList by remember { mutableStateOf<TaskList?>(null) }
+                // 2.45 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and the PC.
+                val alarm = healPendingAlarm(settings.pendingAlarm)
+                Text("Today's Pending alarm", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Rings at a regular gap while Today's Pending has pending tasks. Same on the phone and the PC.",
+                    style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                SettingRowSwitch("Ring while Today's Pending has pending tasks", "Turn this off and the list never rings.", alarm.on) { on ->
+                    PendingAlarmEngine.change(context) { it.copy(on = on) }
+                }
+                if (alarm.on) {
+                    Text("Ring every", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(PENDING_ALARM_GAPS.map { pendingAlarmGapLabel(it) }, PENDING_ALARM_GAPS.indexOf(alarm.gapMin), TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(gapMin = PENDING_ALARM_GAPS[i]) }
+                    }
+                    Text("Next ring: " + pendingAlarmNextText(alarm, pendingAlarmClock(alarm)), style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                    Text("Ring between", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    // What is typed stays in the two fields until the person leaves a field or presses Done; only then
+                    // are the hours saved. Saving while typing turned "09:3" (on the way to "09:30") into 09:03.
+                    var fromText by remember { mutableStateOf(pendingAlarmTimeText(alarm.fromMin)) }
+                    var toText by remember { mutableStateOf(pendingAlarmTimeText(alarm.toMin)) }
+                    var fromFocused by remember { mutableStateOf(false) }
+                    var toFocused by remember { mutableStateOf(false) }
+                    // A change from elsewhere (the PC, a discard) shows when the fields are not being typed in.
+                    LaunchedEffect(alarm.fromMin, alarm.toMin, fromFocused, toFocused) {
+                        if (!fromFocused && !toFocused) {
+                            fromText = pendingAlarmTimeText(alarm.fromMin)
+                            toText = pendingAlarmTimeText(alarm.toMin)
+                        }
+                    }
+                    val fromMin = parsePendingAlarmTime(fromText)
+                    val toMin = parsePendingAlarmTime(toText)
+                    val hoursOk = fromMin != null && toMin != null && toMin > fromMin
+                    val hoursFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                    fun saveHours() {
+                        pendingAlarmHoursToSave(fromText, toText, alarm)?.let { (f, t) ->
+                            PendingAlarmEngine.change(context) { it.copy(fromMin = f, toMin = t) }
+                        }
+                    }
+                    val hoursKeys = androidx.compose.foundation.text.KeyboardActions(onDone = { saveHours(); hoursFocus.clearFocus() })
+                    val hoursKeyboard = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = fromText, onValueChange = { text -> fromText = text.take(5) },
+                            label = { Text("From") }, singleLine = true, isError = !hoursOk, keyboardOptions = hoursKeyboard, keyboardActions = hoursKeys,
+                            modifier = Modifier.width(110.dp).onFocusChanged { f -> if (fromFocused && !f.isFocused) saveHours(); fromFocused = f.isFocused })
+                        Text("and")
+                        OutlinedTextField(value = toText, onValueChange = { text -> toText = text.take(5) },
+                            label = { Text("To") }, singleLine = true, isError = !hoursOk, keyboardOptions = hoursKeyboard, keyboardActions = hoursKeys,
+                            modifier = Modifier.width(110.dp).onFocusChanged { f -> if (toFocused && !f.isFocused) saveHours(); toFocused = f.isFocused })
+                    }
+                    Text(if (hoursOk) "No ring outside these hours." else "Enter two times as 08:00 and 22:00, the first before the second.",
+                        style = MaterialTheme.typography.bodySmall, color = if (hoursOk) InkSubtle else OverdueRed)
+                    Text("Tasks still pending when the day ends", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(listOf("Alarm starts again the next day", "No alarm for them the next day"),
+                        if (alarm.nextDay == PENDING_ALARM_QUIET) 1 else 0, TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(nextDay = if (i == 1) PENDING_ALARM_QUIET else PENDING_ALARM_CARRY) }
+                    }
+                    Text("They stay in the list with a Carried over tag either way.", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                    Text("Ring for", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(listOf("Every pending task", "Only tasks due today or earlier"),
+                        if (alarm.ringFor == PENDING_ALARM_DUE) 1 else 0, TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(ringFor = if (i == 1) PENDING_ALARM_DUE else PENDING_ALARM_ALL) }
+                    }
+                    SettingRowSwitch("Popup", "On the phone: a heads-up notification with Open and Stop for today. On the PC: a card with Dismiss.", alarm.popup) { on ->
+                        PendingAlarmEngine.change(context) { it.copy(popup = on) }
+                    }
+                    SettingRowSwitch("Sound", "The notification sound on the phone, the Windows sound on the PC.", alarm.sound) { on ->
+                        PendingAlarmEngine.change(context) { it.copy(sound = on) }
+                    }
+                }
                 // 2.43 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
                 SettingRowSwitch("Start with “Also add to Today's Pending” ticked",
                     "On a new task and for quick add. A task saved without a list goes to $UNGROUPED_LIST_NAME.",

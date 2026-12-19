@@ -25,10 +25,20 @@ public static class CloudListSettings
         var groups = json["tasksGroups"]?.Deserialize<List<string>>(Json.Options) ?? new();
         // The phone's own preferences ride the same document; Windows follows them read-only.
         var phone = PhonePrefs.FromJson(json, "sync", Math.Max(document.UpdatedAt, json["settingsUpdatedAt"] is JsonValue v && v.TryGetValue<long>(out var at) ? at : 0));
-        var incoming = new AppSettings { TaskLists = tasks, TasksGroups = groups, ShopLists = shops, Phone = phone };
+        // 2.45: the Today's Pending alarm is one setting for the phone and the PC. It is stored whole under
+        // "pendingAlarm" with its own time of change, and the newer copy wins in both directions.
+        PendingAlarmSettings? alarm = null;
+        try { alarm = json["pendingAlarm"]?.Deserialize<PendingAlarmSettings>(Json.Options); }
+        catch (JsonException) { alarm = null; }   // a malformed copy is ignored, never a reason to stop the sync
+        var incoming = new AppSettings
+        {
+            TaskLists = tasks, TasksGroups = groups, ShopLists = shops, Phone = phone,
+            PendingAlarm = alarm == null ? new PendingAlarmSettings() : PendingAlarm.Heal(alarm),
+        };
         bool newerTasks = TaskLists.HasNewer(local.TaskLists, tasks);
         bool newerShops = local.ShopLists.Any(l => !shops.Any(c => c.Id == l.Id && c.UpdatedAt >= l.UpdatedAt));
-        if (!newerTasks && !newerShops) return new(incoming, null);
+        bool newerAlarm = local.PendingAlarm is { UpdatedAt: > 0 } mine && mine.UpdatedAt > (alarm?.UpdatedAt ?? 0);
+        if (!newerTasks && !newerShops && !newerAlarm) return new(incoming, null);
 
         if (newerTasks)
         {
@@ -39,6 +49,8 @@ public static class CloudListSettings
         }
         if (newerShops)
             json["shopLists"] = JsonSerializer.SerializeToNode(ShopLists.Merge(shops, local.ShopLists), Json.Options);
+        if (newerAlarm)
+            json["pendingAlarm"] = JsonSerializer.SerializeToNode(PendingAlarm.Heal(local.PendingAlarm), Json.Options);
 
         long stamp = Math.Max(document.UpdatedAt, json["settingsUpdatedAt"]?.GetValue<long>() ?? 0);
         if (stamp == long.MaxValue) throw new InvalidOperationException("Cloud settings timestamp is invalid; no settings were overwritten.");

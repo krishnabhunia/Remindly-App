@@ -358,6 +358,13 @@ public sealed record AppSettings
     public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
     /// <summary>Lists inside lists (2.44): "ANY" number of levels, or at most "THREE".</summary>
     public string ListLevels { get; init; } = TaskTree.LevelsAny;
+    /// <summary>
+    /// The Today's Pending alarm (2.45): one setting for the phone and the PC. It syncs with the settings document
+    /// under the same name, and the newer copy wins.
+    /// </summary>
+    public PendingAlarmSettings PendingAlarm { get; init; } = new();
+    /// <summary>The last ring time this PC rang for. Kept on this PC only.</summary>
+    public long PendingAlarmLastRung { get; init; }
     // Spelling and grammar check before a task is added (design A, approved 19 Dec 2026). This PC's own choices
     // and words: kept on import and never published to the phone (the Android app has no check yet).
     /// <summary>When a task is added: <see cref="CheckModes"/> Ask (a popup), Auto (correct at once) or Off.</summary>
