@@ -168,6 +168,25 @@ class TaskListTreeTest {
         assertNull(mergeTaskLists(listOf(kitchen), listOf(top.copy(updatedAt = 11))).single().parentId)
     }
 
+    @Test fun aListInsideADuplicateThatIsRemovedMovesIntoTheListThatStays() {
+        // Two devices made "Home" while offline; Kitchen was put inside the one that loses.
+        val first = TaskList(1, "Home", createdAt = 1, updatedAt = 10)
+        val second = TaskList(9, "Home", createdAt = 5, updatedAt = 10)
+        val inside = l(2, "Kitchen", 9)
+        val deeper = l(3, "Fridge", 2)
+        val seed = seedTaskLists(listOf(task(1, second)), listOf(first, second, inside, deeper), emptyList(), emptyMap(), now)
+        val lists = seed.lists
+        assertEquals(now, lists.first { it.id == 9L }.deletedAt)                    // the later duplicate is removed
+        assertEquals(1L, lists.first { it.id == 2L }.parentId)                      // Kitchen is inside the Home that stays
+        assertEquals(now, lists.first { it.id == 2L }.updatedAt)                    // stamped newer, so the correction syncs
+        assertEquals(2L, lists.first { it.id == 3L }.parentId)                      // deeper lists are untouched
+        assertEquals("Home › Kitchen › Fridge", TaskListTree.of(lists).pathText(3))
+        assertEquals(1L, seed.items.single().listId)                                // its task moved too, as before
+        // Running it again changes nothing.
+        val again = seedTaskLists(emptyList(), lists, emptyList(), emptyMap(), now + 50)
+        assertEquals(lists, again.lists)
+    }
+
     @Test fun theLeaveSettingsCheckSeesTheLevelsChoice() {
         val old = AppSettings()
         assertTrue(settingsDiff(old, old.copy()).isEmpty())

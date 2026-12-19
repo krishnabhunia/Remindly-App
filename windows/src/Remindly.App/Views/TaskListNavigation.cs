@@ -13,13 +13,16 @@ public sealed partial class ItemsView
     private TaskNavigationState _navigation = new();
 
     // Step 6 (IKeepsPlace): when the look changes, the rebuilt page continues from this page's place.
-    private sealed record Kept(TaskNavigationState Navigation, TaskPageMemory Memory, string Scope);
+    private sealed record Kept(TaskNavigationState Navigation, TaskPageMemory Memory, string Scope, bool AlsoPending);
+
+    /// <summary>The user's own choice for "Also add to Today's Pending": the one held aside while that list is open.</summary>
+    private bool AlsoPendingChoice => _alsoPendingForced ? _alsoPendingOwn : _alsoPending.IsChecked == true;
 
     public object Place()
     {
         var memory = ReadMemory();
         _navigation.Remember(memory);
-        return new Kept(_navigation, memory, _searchScope);
+        return new Kept(_navigation, memory, _searchScope, AlsoPendingChoice);
     }
 
     public void TakePlace(object place)
@@ -27,6 +30,9 @@ public sealed partial class ItemsView
         if (place is not Kept kept) return;
         _navigation = kept.Navigation;
         _searchScope = kept.Scope;
+        // The quick-add draft comes back with the choice made for it, not with the Settings default (2.42).
+        _alsoPendingForced = false;
+        _alsoPending.IsChecked = kept.AlsoPending;
         RestoreMemory(kept.Memory);
     }
     private readonly StackPanel _breadcrumbs = Ui.Row();

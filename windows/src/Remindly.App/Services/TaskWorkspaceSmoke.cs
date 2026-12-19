@@ -1875,6 +1875,7 @@ internal static class TaskWorkspaceSmoke
                 p + "Left: the buttons are on the left and a task's actions sit beside its name");
             // An unfinished draft and the open list must survive the rebuild of every page.
             Require<TextBox>(view, "quick-task-title").Text = "S6 unfinished draft";
+            Require<CheckBox>(view, "quick-task-also-pending").IsChecked = !state.Settings.AddToPendingDefault;   // not the Settings default
             var pageBefore = view;
             await OpenSettings(main, SettingsTabs.Appearance);
             Require<RadioButton>(main, "settings-buttons-side-right").IsChecked = true;
@@ -1892,6 +1893,9 @@ internal static class TaskWorkspaceSmoke
             check(state.Settings.TextScale == 100 && !ReferenceEquals(view, pageBefore) && view.CurrentLocation.ListId == list.Id
                 && Require<TextBox>(view, "quick-task-title").Text == "S6 unfinished draft",
                 p + "the rebuilt Tasks page is still inside the same list, with the unfinished draft");
+            check(Require<CheckBox>(view, "quick-task-also-pending").IsChecked == !state.Settings.AddToPendingDefault,
+                p + "the rebuilt page keeps the draft's Also add to Today's Pending choice");
+            Require<CheckBox>(view, "quick-task-also-pending").IsChecked = state.Settings.AddToPendingDefault;
             Require<TextBox>(view, "quick-task-title").Text = "";
             Click(Require<Button>(view, "task-back"));
             await Idle();

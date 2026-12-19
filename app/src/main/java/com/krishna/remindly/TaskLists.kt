@@ -256,7 +256,18 @@ fun seedTaskLists(
         val winner = same.sortedWith(compareBy<TaskList>({ it.createdAt }, { it.id })).first()
         same.filter { it.id != winner.id }.forEach { remap[it.id] = winner }
     }
-    val healed = out.map { if (it.id in remap) it.copy(deletedAt = now, updatedAt = maxOf(now, it.updatedAt)) else it }
+    val healed = out.map { list ->
+        val parent = list.parentId
+        when {
+            list.id in remap -> list.copy(deletedAt = now, updatedAt = maxOf(now, list.updatedAt))
+            // 2.43: a list inside the duplicate that is removed moves into the list that stays, with a newer
+            // stamp so the correction syncs. Without this it would show at the top level.
+            list.deletedAt == null && parent != null && parent in remap -> list.copy(
+                parentId = remap.getValue(parent).id.takeIf { it != list.id },
+                updatedAt = maxOf(now, if (list.updatedAt == Long.MAX_VALUE) list.updatedAt else list.updatedAt + 1L))
+            else -> list
+        }
+    }
     val changed = items.mapNotNull { item ->
         if (item.tab != Tab.TASKS || item.deletedAt != null) return@mapNotNull null
         val list = item.listId?.let { remap[it] }
