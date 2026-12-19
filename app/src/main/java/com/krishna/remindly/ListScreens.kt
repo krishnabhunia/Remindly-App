@@ -190,11 +190,14 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     if (tab == Tab.TASKS) SideEffect { PendingView.open.value = inPendingView }
     // Today's Pending changes by itself when the day changes (a task done yesterday leaves it, a pending one is
     // "Carried over"). While the page stays open across midnight this value changes then, so the page is drawn again.
-    val pendingDay by produceState(initialValue = 0L, inPendingView) {
+    // A wait stands still while the phone sleeps, so the day is also read again each time the app comes back to the
+    // front: a page left open overnight shows the new day as soon as it is looked at.
+    val pendingResumes = rememberResumeTick()
+    val pendingDay by produceState(initialValue = 0L, inPendingView, pendingResumes) {
         while (inPendingView) {
             val now = System.currentTimeMillis()
+            value = now
             delay((nextLocalDayStart(now) - now).coerceAtLeast(0L) + 1_000L)
-            value = System.currentTimeMillis()
         }
     }
     // Items added OUTSIDE a real list (Classic, Unsorted is excluded on purpose, Buy Now) land in the default list.
