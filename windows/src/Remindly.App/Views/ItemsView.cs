@@ -58,14 +58,59 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         ValidateQuickAdd();
         if (!_addButton.IsEnabled) return;
         var destination = TaskListForNew ?? (CurrentLocation.IsOverview ? null : (_destination.SelectedItem as DestinationChoice)?.Id);
-        if (AddQuick(_tab, _quick.Text, destination)) _quick.Clear();
+        string typed = _quick.Text.Trim();
+        var settings = AppState.Current.Settings;
+        // Design A, Tasks: spelling and grammar are checked before the task is added (approved 19 Dec 2026).
+        var found = _tab == Tab.TASKS ? TextCheckRules.ForAdd(typed, settings, Theme.Design, settings.CheckQuickAdd) : null;
+        if (found == null) { if (AddQuick(_tab, typed, destination)) _quick.Clear(); return; }
+        if (CheckModes.Normalize(settings.AddCheck) == CheckModes.Auto)
+        {
+            if (AddChecked(_tab, typed, found.Apply(), found.Fixes.Count(), destination)) _quick.Clear();
+            return;
+        }
+        // Ask: always in a popup. Keep editing leaves the words in the box, and the next Add opens the popup again.
+        TextCheckWindow.Open(found, outcome =>
+        {
+            if (outcome.Choice == CheckChoice.KeepEditing) { _quick.Focus(); _quick.CaretIndex = _quick.Text.Length; return; }
+            if (AddChecked(_tab, typed, outcome.Texts[0], outcome.Corrected, destination)) _quick.Clear();
+        });
+    }
+
+    /// <summary>
+    /// Adds a task whose words went through the check before adding. The message then offers Undo correction (the
+    /// task shows the typed words again) and Undo add (the task is removed).
+    /// </summary>
+    internal static bool AddChecked(Tab tab, string typed, string text, int corrected, long? taskListId)
+    {
+        if (AddQuickItem(tab, text, taskListId) is not { } item) return false;
+        var state = AppState.Current;
+        var main = App.Current.Main;
+        string where = $"Added to {item.Group ?? TaskLists.PendingName}";
+        void UndoAdd()
+        {
+            if (state.Item(item.Id) is not { DeletedAt: null } added) return;
+            state.DeleteForever(added);
+            main.Snack("Add undone. The task was not kept.");
+        }
+        if (corrected > 0 && text != typed)
+            main.Snack($"{where}. {TextCheck.CorrectedNote(corrected)}", () =>
+            {
+                if (state.Item(item.Id) is not { DeletedAt: null } added) return;
+                state.Upsert(added with { Title = typed });
+                main.Snack($"{where}. Correction undone: the task shows what you typed.", UndoAdd, "Undo add");
+            }, "Undo correction", UndoAdd, "Undo add");
+        else main.Snack($"{where} as typed.", UndoAdd, "Undo add");
+        return true;
     }
 
     /// <summary>Command-bar callers use the same current-list destination rules as the page.</summary>
-    public static bool AddQuick(Tab tab, string text, long? taskListId = null)
+    public static bool AddQuick(Tab tab, string text, long? taskListId = null) => AddQuickItem(tab, text, taskListId) != null;
+
+    /// <summary>Adds the task and returns it, or null when nothing was added.</summary>
+    private static Item? AddQuickItem(Tab tab, string text, long? taskListId)
     {
         text = text.Trim();
-        if (text.Length == 0) return false;
+        if (text.Length == 0) return null;
         var state = AppState.Current;
         if (tab == Tab.TASKS && taskListId == null)
         {
@@ -77,17 +122,17 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
                 taskListId = PendingListId();
             }
         }
-        if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return false;
+        if (ItemRules.DupActiveMatch(state.Data.Items, tab, text) && !Ui.Confirm($"\"{text}\" is already on your {TabNames.Title(tab)} list. Add it again?")) return null;
         var item = state.WithNewDue(state.NewItem(tab, text));
         if (tab == Tab.TASKS && taskListId is > 0)
         {
             var list = TaskLists.Live(state.Settings.TaskLists).FirstOrDefault(l => l.Id == taskListId);
-            if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return false; }
+            if (list == null) { App.Current.Main.Snack("The selected task list is no longer available."); return null; }
             item = item with { ListId = list.Id, Group = list.Name };
         }
         state.Upsert(item);
         App.Current.Main.Snack(tab == Tab.TASKS ? $"Added to {item.Group ?? TaskLists.PendingName}" : $"Added to {TabNames.Title(tab)}");
-        return true;
+        return item;
     }
 
     public void Refresh()

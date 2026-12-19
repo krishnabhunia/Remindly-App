@@ -4,6 +4,47 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.42.0 — Spelling and grammar check before a task is added (19-Dec-2026)
+
+Issue #83 (designs approved 19 December 2026, option B: the check is a popup). Design A (Fluent), Tasks, Windows only.
+Designs B, C and D and the Android app come later.
+
+### Added
+- **The check before adding.** Press **Add task** in quick add and the words are checked first. When there is
+  something to ask, a popup opens with what you typed and what will be added, and one row for each finding with
+  **Correct** or **Keep mine**. **Correct and add** adds the corrected task, **Add as typed** adds your words
+  unchanged, **Keep editing** (or Esc) goes back to the box with your words still in it. Nothing is added until you
+  press a button, and the check is a popup every time, also after it was closed.
+- **A word that is not in the dictionary** is asked about: **Add to my dictionary** saves it at once so it is never
+  marked again, **Ignore once** leaves it for this task.
+- **After adding**, the message says how many words were corrected, with **Undo correction** (the task shows your
+  typed words again) and **Undo add**.
+- **New task and edit popup:** the same check opens inside the popup when you press Save, for the title and the
+  notes: **Correct and save**, **Save as typed**, **Keep editing**. Editing a task asks only about words you changed.
+- **By voice:** a spoken task is corrected at once; the voice bar says how many words were corrected and offers
+  **Use as heard**.
+- **Marks while typing:** the words the check will ask about are underlined in the quick-add box and in the task
+  popup — a wavy line for spelling, a dashed line for grammar, a dotted line for a word that is not in the
+  dictionary. Nothing is changed while you type.
+- **Settings → Typing** (a new tab in design A): While typing (Mark mistakes only / Off), When a task is added (Ask
+  before adding / Correct and add at once / Off), Check for (Spelling, Grammar), Check in (Quick add, the task popup,
+  voice), what to do with a word that is not in the dictionary, and the **Personal dictionary** with Add word and
+  remove. The Settings search finds all of them.
+
+### How the check works
+- On this PC, with no internet. Spelling uses an English word list built into the app (SCOWL, American and British
+  spellings) and your personal dictionary. A correction is offered only when it is a safe one: a known slip
+  ("teh", "dont"), two letters swapped ("recieve"), a doubled letter ("tomorow", "untill"), or the only close word of
+  a long word. Any other unknown word is asked about as "not in the dictionary" and never changed.
+- Grammar is a few simple rules: a capital letter at the start, "a" or "an", the same word twice, "I", and "by"
+  typed for "buy" at the start of a task.
+- Words in capitals (EMI, KYC), words with a capital inside (MacBook), and anything with a digit, @, / or a dot
+  inside (5pm, B2-2604, links, e-mail addresses) are left alone.
+
+### Not in this version
+- The personal dictionary is kept on this PC. It will sync with the phone when the Android app has the check.
+- "Correct when a word is finished" while typing, list names, Learn and Buy items are not checked.
+
 ## 2.41.0 — Voice add and voice search (16-Dec-2026)
 
 Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only.

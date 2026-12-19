@@ -68,18 +68,29 @@ public sealed partial class ItemsView
         Act(VoiceCommands.Parse(heard.Text, mode, AppState.Current.Settings.TaskLists), mode);
     }
 
-    private void Act(VoiceCommand command, VoiceMode mode)
+    /// <param name="place">The destination already shown for this command; Use as heard and Use corrected keep it.</param>
+    private void Act(VoiceCommand command, VoiceMode mode, bool asHeard = false, (long? ListId, string Name)? place = null)
     {
         string heard = command.Heard.Length == 0 ? "" : $"Heard: “{command.Heard}”";
-        string defaultList = CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.PendingName;
+        string defaultList = place is { } shown ? shown.Name : CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.PendingName;
         string will = VoiceCommands.Preview(command, defaultList);
         switch (command.Kind)
         {
             case VoiceKind.Add:
                 // The destination is fixed now, as shown: opening another list before Add task does not move the task.
-                long? openList = TaskListForNew;
-                var add = VoiceAction("Add task", "voice-confirm-add", () => ConfirmVoiceAdd(command, openList), primary: true);
-                ShowVoice(heard, will, add, VoiceAction("Cancel", "voice-cancel", HideVoice));
+                long? openList = place is { } fixedPlace ? fixedPlace.ListId : TaskListForNew;
+                var kept = (openList, defaultList);
+                // The check before adding (approved 19 Dec 2026): a spoken task is corrected at once, with no
+                // popup; Use as heard puts the recognised words back before the task is added.
+                var found = asHeard ? null : TextCheckRules.ForVoice(command.Text, AppState.Current.Settings, Theme.Design);
+                var say = found == null ? command : command with { Text = found.Apply() };
+                if (found != null) will = VoiceCommands.Preview(say, defaultList) + " " + TextCheck.CorrectedNote(found.Fixes.Count());
+                var add = VoiceAction("Add task", "voice-confirm-add", () => ConfirmVoiceAdd(say, openList), primary: true);
+                var actions = new List<Button> { add };
+                if (found != null) actions.Add(VoiceAction("Use as heard", "voice-as-heard", () => Act(command, mode, asHeard: true, place: kept)));
+                else if (asHeard) actions.Add(VoiceAction("Use corrected", "voice-corrected", () => Act(command, mode, place: kept)));
+                actions.Add(VoiceAction("Cancel", "voice-cancel", HideVoice));
+                ShowVoice(heard, will, actions.ToArray());
                 add.Focus();
                 break;
             case VoiceKind.Search:
