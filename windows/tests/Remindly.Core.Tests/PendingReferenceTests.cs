@@ -277,6 +277,10 @@ public class PendingReferenceTests
         var arrived = Lists.Append(new TaskList { Id = 999, Name = "Garden", CreatedAt = 1, UpdatedAt = 1 }).ToArray();
         Assert.Same(waiting, TaskLists.Edited(waiting, 0, null, false, false, arrived, Now));
         Assert.Equal(999, TaskLists.Edited(waiting, 0, null, true, false, arrived, Now).ListId);
+        // The Move popup uses the same rule: an unchanged choice is never a move, whatever the task resolves to now.
+        Assert.False(TaskLists.MoveChosen(openedHome: 0, chosen: 0));
+        Assert.Equal(999, TaskLists.HomeIdOf(waiting, arrived));
+        Assert.True(TaskLists.MoveChosen(openedHome: 0, chosen: Office.Id));
     }
 
     [Fact]

@@ -12,6 +12,8 @@ namespace Remindly.App.Views;
 public sealed class MoveTaskWindow : EditorWindow
 {
     private readonly Item _task;
+    /// <summary>The list the popup opened with (0 = Un-grouped).</summary>
+    private readonly long _openedHome;
     private readonly List<(long Id, RadioButton Button)> _choices = new();
 
     public static void Open(Item item)
@@ -27,7 +29,7 @@ public sealed class MoveTaskWindow : EditorWindow
         _task = task;
         var state = AppState.Current;
         var lists = state.Settings.TaskLists;
-        long here = TaskLists.HomeIdOf(task, lists) ?? TaskLists.UngroupedId;
+        long here = _openedHome = TaskLists.HomeIdOf(task, lists) ?? TaskLists.UngroupedId;
         bool referenced = TaskLists.InPending(task, lists);
         Form.Children.Add(Ui.Sub(referenced
             ? $"A task lives in one list. It is also in {TaskLists.PendingName}: it stays there and shows its new list."
@@ -58,7 +60,9 @@ public sealed class MoveTaskWindow : EditorWindow
         { ShowWarning("This task changed or was removed meanwhile. Close this window and try again."); return false; }
         var lists = state.Settings.TaskLists;
         long target = _choices.FirstOrDefault(c => c.Button.IsChecked == true).Id;
-        if (target == (TaskLists.HomeIdOf(latest, lists) ?? TaskLists.UngroupedId)) return true;   // nothing to move
+        // Compared with the list this popup opened with: a list that arrives while it is open must not turn an
+        // unchanged choice into a move to Un-grouped.
+        if (!TaskLists.MoveChosen(_openedHome, target)) return true;   // nothing to move
         TaskList? list = null;
         if (target > 0)
         {

@@ -124,6 +124,13 @@ public static class TaskLists
     }
 
     /// <summary>
+    /// True when a popup's list choice is a move: the person chose another list than the one the popup opened with
+    /// (0 = Un-grouped). The list a task resolves to can change while a popup is open (its list arrives by sync), so
+    /// the choice is compared with what the popup showed at opening, never with the list worked out again at saving.
+    /// </summary>
+    public static bool MoveChosen(long openedHome, long chosen) => chosen != openedHome;
+
+    /// <summary>
     /// An edited task with the list and the tick chosen in its popup. The task is moved only when the person chose
     /// another list than the one the popup opened with (<paramref name="openedHome"/>, 0 = Un-grouped): a change of
     /// the tick alone leaves its place as it is. So a task whose list has not arrived on this PC yet (it shows under
@@ -132,7 +139,7 @@ public static class TaskLists
     public static Item Edited(Item draft, long openedHome, TaskList? chosen, bool referenced, bool wasReferenced,
         IEnumerable<TaskList>? lists, long now)
     {
-        bool sameHome = openedHome == (chosen?.Id ?? UngroupedId);
+        bool sameHome = !MoveChosen(openedHome, chosen?.Id ?? UngroupedId);
         var placed = sameHome ? draft : MoveTo(draft, chosen, lists);
         if (referenced == wasReferenced) return placed;
         return referenced ? AddToPending(placed, lists, now) : RemoveFromPending(placed, lists);
