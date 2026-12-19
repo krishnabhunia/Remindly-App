@@ -184,7 +184,7 @@ public sealed class AppState
 
     /// <summary>
     /// Deleted task lists still in the Bin, newest first: one row each. A list that went to the Bin inside another
-    /// list (2.43) is part of that list's row, like its tasks.
+    /// list (2.44) is part of that list's row, like its tasks.
     /// </summary>
     public List<TaskList> BinLists => TaskBin.Rows(Data.Settings.TaskLists, Data.Settings.BinHiddenTaskListIds, Now);
 
@@ -211,7 +211,7 @@ public sealed class AppState
     public int BinCount => BinLists.Count + BinItems.Count + BinCalls.Count;
 
     /// <summary>
-    /// The list, the lists inside it (2.43) and all their tasks go to the Bin together. Null when the list is no
+    /// The list, the lists inside it (2.44) and all their tasks go to the Bin together. Null when the list is no
     /// longer there to delete. <c>Inside</c> is the number of lists that went with it.
     /// </summary>
     public (TaskList List, List<Item> Tasks, int Inside)? DeleteTaskList(long id)
@@ -253,7 +253,7 @@ public sealed class AppState
         var back = wasItems.Select(i => i with { DeletedAt = null }).ToList();
         foreach (var list in wasLists.ToList())
         {
-            // 2.43: the lists that went to the Bin inside this one come back with it, each with its tasks.
+            // 2.44: the lists that went to the Bin inside this one come back with it, each with its tasks.
             var listsInside = BinListsInside(list);
             var inside = BinTasksInside(list);
             var restored = TaskBin.RestoreTree(list, Data.Items, Data.Settings.TaskLists, Now);

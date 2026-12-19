@@ -978,7 +978,7 @@ data class AppSettings(
     // a task marked Done leaves Today's Pending the next morning (NEXT_DAY) or at once (NOW).
     val taskAddToPending: Boolean = true,
     val pendingDoneLeaves: String = PENDING_LEAVE_NEXT_DAY,
-    // 2.43 (round 8 part 2): lists inside lists — any number of levels ("ANY") or at most three ("THREE").
+    // 2.44 (round 8 part 2): lists inside lists — any number of levels ("ANY") or at most three ("THREE").
     val listLevels: String = LIST_LEVELS_ANY,
     // v2.11 (N48): Buy tab LISTS FIRST. The list records ride the settings doc (already synced and
     // backed up); Sync merges them per id, latest-wins. These settings affect Buy only.

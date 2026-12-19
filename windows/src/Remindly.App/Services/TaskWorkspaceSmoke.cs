@@ -1368,7 +1368,7 @@ internal static class TaskWorkspaceSmoke
                 && Find<Button>(view, $"open-task-list-{pendingId}") != null && Find<TextBlock>(view, "task-list-ungrouped-tag") != null,
                 "the Lists page keeps Today's Pending and Un-grouped under Always here");
 
-            // ── 2.43 (round 8 part 2, approved 19 Dec 2026): lists inside lists ──
+            // ── 2.44 (round 8 part 2, approved 19 Dec 2026): lists inside lists ──
             Click(Require<Button>(view, $"list-sub-{list.Id}"));
             await Idle();
             var insideEditor = Application.Current.Windows.OfType<TaskListEditor>().Last();

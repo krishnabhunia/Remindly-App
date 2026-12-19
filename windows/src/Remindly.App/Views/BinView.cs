@@ -71,7 +71,7 @@ public sealed class BinPanel : StackPanel
             foreach (var list in lists)
             {
                 var l = list;
-                // 2.43: the lists that went to the Bin inside this one, and all their tasks, are part of this row.
+                // 2.44: the lists that went to the Bin inside this one, and all their tasks, are part of this row.
                 int inside = state.BinTasksInside(l).Count, listsInside = state.BinListsInside(l).Count;
                 string words = TaskBin.InsideWords(listsInside, inside);
                 rows.Add(() => Row("list", l.Id, Glyphs.Tasks, l.Name, TaskBin.ListKind(listsInside, inside), "Task list", l.DeletedAt!.Value, now,

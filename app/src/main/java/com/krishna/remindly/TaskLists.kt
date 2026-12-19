@@ -22,7 +22,7 @@ data class TaskList(
     val cycleFrom: Long? = null,        // when the list became Recursive or its cycle last changed
     val lastResetAt: Long? = null,      // the cycle boundary whose reset was last applied
     val color: String? = null,          // "#RRGGBB" for the list name
-    // 2.43 — lists inside lists: the list this one is inside; null = the top level. Read through TaskListTree.
+    // 2.44 — lists inside lists: the list this one is inside; null = the top level. Read through TaskListTree.
     val parentId: Long? = null
 )
 
@@ -277,7 +277,7 @@ fun seedTaskLists(
         val parent = list.parentId
         when {
             list.id in remap -> list.copy(deletedAt = now, updatedAt = maxOf(now, list.updatedAt))
-            // 2.43: a list inside the duplicate that is removed moves into the list that stays, with a newer
+            // 2.44: a list inside the duplicate that is removed moves into the list that stays, with a newer
             // stamp so the correction syncs. Without this it would show at the top level.
             list.deletedAt == null && parent != null && parent in remap -> list.copy(
                 parentId = remap.getValue(parent).id.takeIf { it != list.id },
@@ -313,7 +313,7 @@ private fun compareTaskListVersions(a: TaskList, b: TaskList): Int = compareValu
     { it.name }, { it.icon ?: "" }, { it.pinned }, { it.createdAt },
     // 2.32: same extra tie-breakers, in the same order, as Windows' TaskLists.Compare.
     { it.lastResetAt ?: 0L }, { it.type ?: "" }, { it.cycleFrom ?: 0L }, { it.color ?: "" },
-    // 2.43: the list it is inside, last, as on Windows.
+    // 2.44: the list it is inside, last, as on Windows.
     { it.parentId ?: 0L })
 
 /** Legacy group screens read task names; list records remain the source of truth. */

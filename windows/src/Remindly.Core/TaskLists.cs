@@ -193,7 +193,7 @@ public static class TaskLists
         c = (a.CycleFrom ?? 0).CompareTo(b.CycleFrom ?? 0);
         if (c != 0) return c;
         c = StringComparer.Ordinal.Compare(a.Color ?? "", b.Color ?? "");
-        // 2.43: the list it is inside settles an otherwise equal pair the same way on every device.
+        // 2.44: the list it is inside settles an otherwise equal pair the same way on every device.
         return c != 0 ? c : (a.ParentId ?? 0).CompareTo(b.ParentId ?? 0);
     }
 

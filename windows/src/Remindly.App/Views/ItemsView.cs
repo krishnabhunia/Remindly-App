@@ -131,7 +131,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         if (filtered) shown = shown.Where(i => TaskFind.TaskMatches(i, _taskPriority, _taskDue)).ToList();
         _title.Text = TaskScopeTitle(view == AllView ? TabNames.Title(_tab) : QuickViews.First(v => v.Code == view).Label);
         _title.ToolTip = _title.Text;
-        // 2.43: a list that holds lists says so first, and shows them above its own tasks.
+        // 2.44: a list that holds lists says so first, and shows them above its own tasks.
         var listsInside = ListsInside();
         _count.Text = (listsInside.Count > 0 ? $"{(listsInside.Count == 1 ? "1 list" : listsInside.Count + " lists")} inside · " : "") +
             $"{scoped.Count(i => !i.Done)} active · {ItemRules.PendingTodayCount(scoped, _tab, now)} due today or overdue · {scoped.Count(i => i.Done)} done" +
@@ -164,7 +164,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         }, listsInside));
     }
 
-    /// <summary>The lists directly inside the open list (2.43), by name; none for Today's Pending, Un-grouped and All tasks.</summary>
+    /// <summary>The lists directly inside the open list (2.44), by name; none for Today's Pending, Un-grouped and All tasks.</summary>
     private List<TaskList> ListsInside() =>
         _tab == Tab.TASKS && CurrentLocation.IsInsideList && !HasCommandFilter && CurrentLocation.ListId is > 0 and var id
             ? TaskTree.Of(AppState.Current.Settings.TaskLists).Children(id) : new List<TaskList>();

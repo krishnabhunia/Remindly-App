@@ -115,7 +115,7 @@ public sealed partial class ItemsView
         ", " + Clock.FormatTime(item.CreatedAt);
 
     private Button _overviewTaskButton = null!;
-    // 2.43 (round 8, screen 4): lists inside lists. The branches that are open on the Tasks page, for this session.
+    // 2.44 (round 8, screen 4): lists inside lists. The branches that are open on the Tasks page, for this session.
     private static readonly HashSet<long> _openBranches = new();
     /// <summary>Where a list's card stands on the page: its level, its arrow, and what the card says about the tree.</summary>
     private sealed record CardPlace(int Depth = 0, bool? Open = null, bool Gutter = false, string? Path = null, string? Inside = null);
@@ -536,7 +536,7 @@ public sealed partial class ItemsView
             {
                 _breadcrumbs.Children.Add(Ui.Sub("  ›  "));
                 _breadcrumbs.Children.Add(WorkspaceUi.Link("crumb-lists", "Back to Lists", "Lists", ShowTaskLists, 12));
-                // 2.43: every list this one is inside, from the top level down; each opens its list.
+                // 2.44: every list this one is inside, from the top level down; each opens its list.
                 if (location.ListId is > 0)
                     foreach (var up in TaskTree.Of(AppState.Current.Settings.TaskLists).Path(location.ListId.Value).SkipLast(1))
                     {
@@ -561,7 +561,7 @@ public sealed partial class ItemsView
 
     private void PopulateDestinations()
     {
-        // 2.43: in tree order, each list with the lists it is inside ("Home › Kitchen").
+        // 2.44: in tree order, each list with the lists it is inside ("Home › Kitchen").
         var tree = TaskTree.Of(AppState.Current.Settings.TaskLists);
         var lists = tree.Flat().Select(r => r.List).ToList();
         var signature = System.Text.Json.JsonSerializer.Serialize(lists.Select(l => new { l.Id, l.Name, l.ParentId }));
@@ -700,7 +700,7 @@ public sealed partial class ItemsView
         _count.Text = $"{lists.Count} lists · {state.LiveItems(Tab.TASKS).Count(i => !i.Done)} active tasks";
         var cards = new StackPanel(); _listButtons.Clear();
         var pending = TaskLists.Pending(lists);
-        // 2.43 (round 8, screen 4): the lists are a tree. The top level is shown; an arrow opens the lists inside a
+        // 2.44 (round 8, screen 4): the lists are a tree. The top level is shown; an arrow opens the lists inside a
         // list. Sort orders the lists of each level. A filter or a name search shows every match on one level, each
         // with the lists it is inside.
         var tree = TaskTree.Of(lists);
@@ -1033,7 +1033,7 @@ public sealed partial class ItemsView
             tag.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-ungrouped-tag", "Tasks added without a list"));
         }
-        // 2.43: what the list holds ("2 lists inside · 7 tasks in all") and, on a one-level page, where it is.
+        // 2.44: what the list holds ("2 lists inside · 7 tasks in all") and, on a one-level page, where it is.
         if (!string.IsNullOrEmpty(place?.Inside))
         {
             var tag = Ui.Sub("📁 " + place.Inside);
@@ -1118,7 +1118,7 @@ public sealed partial class ItemsView
         if (!_left) card.SizeChanged += (_, _) => progress.Visibility = card.ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
         else if (icons != null) WorkspaceUi.WatchActionVisibility(card, icons);
         if (place == null || (!place.Gutter && place.Depth == 0 && place.Open == null)) return card;
-        // 2.43: the arrow that shows or hides the lists inside, and one step to the right for each level.
+        // 2.44: the arrow that shows or hides the lists inside, and one step to the right for each level.
         FrameworkElement lead;
         if (place.Open is bool isOpen)
         {
@@ -1152,7 +1152,7 @@ public sealed partial class ItemsView
             if (record == null || TaskLists.IsPending(record, AppState.Current.Settings.TaskLists)) return icons;
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-pin", record.Pinned ? "Unpin list" : "Pin list", Glyphs.Pin, "amber",
                 () => TaskListEditor.TogglePin(record)));
-            // 2.43 (round 8, screen 4): a list can hold lists.
+            // 2.44 (round 8, screen 4): a list can hold lists.
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-sub", "New list inside this list", Glyphs.Add, "green",
                 () => TaskListEditor.Create(record.Id)));
             icons.Items.Add(WorkspaceUi.MenuIconAction("list-move", "Move this list into another list…", Glyphs.MoveToList, "blue",
@@ -1200,7 +1200,7 @@ public sealed partial class ItemsView
         var button = WorkspaceUi.Link($"task-list-badge-{item.Id}", "Open list " + name,
             (TaskListCycle.IsRecursive(record) ? "↻ " : "📋 ") + name, () => OpenTaskList(id), 11);
         button.Foreground = ListBrush(record) ?? Ui.Res("AccentBrush");
-        // 2.43: a list inside another list says where it is.
+        // 2.44: a list inside another list says where it is.
         if (record != null && TaskTree.Of(AppState.Current.Settings.TaskLists).InsideText(record.Id) is { Length: > 0 } inside)
             button.ToolTip = $"Open {name} — inside {inside}";
         return button;
@@ -1210,7 +1210,7 @@ public sealed partial class ItemsView
 public sealed class TaskListEditor : EditorWindow
 {
     private readonly TaskList? _original;
-    // 2.43: the list a new list is made inside (0 = the top level). An existing list is moved with Move list.
+    // 2.44: the list a new list is made inside (0 = the top level). An existing list is moved with Move list.
     private readonly long _parentId;
     private readonly TextBox _name = new();
     private readonly WrapPanel _icons = new();
@@ -1361,7 +1361,7 @@ public sealed class TaskListEditor : EditorWindow
     }
     public static void Create() => new TaskListEditor(null).Open();
 
-    /// <summary>New list inside another list (2.43). The reason is shown when that list cannot hold one.</summary>
+    /// <summary>New list inside another list (2.44). The reason is shown when that list cannot hold one.</summary>
     public static void Create(long parentId)
     {
         var settings = AppState.Current.Settings;
@@ -1454,7 +1454,7 @@ public sealed class TaskListEditor : EditorWindow
         if (current == null) return;
         if (TaskLists.IsPending(current, state.Settings.TaskLists))
         { Ui.Info(TaskLists.PendingName + " is the default list. It shows references to tasks in your lists and cannot be deleted."); return; }
-        // 2.43: the lists inside it and all their tasks go to the Bin with it; Restore brings all of it back.
+        // 2.44: the lists inside it and all their tasks go to the Bin with it; Restore brings all of it back.
         var inside = TaskTree.Of(state.Settings.TaskLists).Descendants(current.Id);
         int count = inside.Prepend(current).Sum(l => TaskLists.Members(state.Data.Items, l.Id, state.Settings.TaskLists).Count);
         if (!Ui.Confirm(TaskBin.DeleteQuestion(current.Name, inside.Count, count))) return;

@@ -673,7 +673,7 @@ public sealed class SettingsView : Grid, IPage
             {
                 (TaskLists.LeaveNextDay, "Leaves the next morning"), (TaskLists.LeaveNow, "Leaves at once"),
             }, TaskLists.NormalizeLeave(s.PendingDoneLeaves), v => state.UpdateSettingsQuiet(x => x with { PendingDoneLeaves = v }))));
-        // 2.43 (round 8, screen 9): lists inside lists. Kept on this PC; lists that already go deeper stay as they are.
+        // 2.44 (round 8, screen 9): lists inside lists. Kept on this PC; lists that already go deeper stay as they are.
         lists.Children.Add(SettingRow("settings-list-levels", "Lists inside lists",
             "Deleting a list sends the lists and tasks inside it to the Bin for 30 days. Restore brings all of it back.",
             Choice("settings-list-levels-box", "Lists inside lists", new[]

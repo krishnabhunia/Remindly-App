@@ -1446,7 +1446,7 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     add("A task marked Done in Today's Pending",
         if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
         if (normalizePendingLeave(new.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning")
-    // 2.43: lists inside lists.
+    // 2.44: lists inside lists.
     add("Lists inside lists",
         if (normalizeListLevels(old.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels",
         if (normalizeListLevels(new.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels")

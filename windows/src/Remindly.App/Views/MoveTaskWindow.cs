@@ -35,7 +35,7 @@ public sealed class MoveTaskWindow : EditorWindow
             ? $"A task lives in one list. It is also in {TaskLists.PendingName}: it stays there and shows its new list."
             : "A task lives in one list. Choose the list it moves to."));
         string group = Guid.NewGuid().ToString("N");
-        // 2.43: the lists as a tree, one step to the right for each level. A long tree scrolls inside the popup.
+        // 2.44: the lists as a tree, one step to the right for each level. A long tree scrolls inside the popup.
         var options = new StackPanel();
         void Choice(long id, string label, int depth = 0)
         {

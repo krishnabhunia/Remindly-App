@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 2.43 (round 8 part 2, approved 19 Dec 2026): lists inside lists. A list may name a parent list; any number of
+ * 2.44 (round 8 part 2, approved 19 Dec 2026): lists inside lists. A list may name a parent list; any number of
  * levels. A list cannot go inside itself or a list under it, and a Recursive list resets its own tasks only. The
  * same rules, with the same results, as Windows' TaskTreeTests. The phone has no Bin for lists: deleting a list
  * moves the lists inside it up one level.
@@ -161,7 +161,7 @@ class TaskListTreeTest {
         val json = gson.toJson(kitchen)
         assertTrue(json.contains("\"parentId\":1"))
         assertEquals(1L, gson.fromJson(json, TaskList::class.java).parentId)
-        assertNull(gson.fromJson("{\"id\":9,\"name\":\"Old\"}", TaskList::class.java).parentId)   // a list from before 2.43
+        assertNull(gson.fromJson("{\"id\":9,\"name\":\"Old\"}", TaskList::class.java).parentId)   // a list from before 2.44
         val top = kitchen.copy(parentId = null)
         assertEquals(1L, mergeTaskLists(listOf(top), listOf(kitchen)).single().parentId)
         assertEquals(1L, mergeTaskLists(listOf(kitchen), listOf(top)).single().parentId)

@@ -215,7 +215,7 @@ Code: `TaskLists.cs` (InPending, ShownInPending, CarriedOver, AddToPending, Remo
 `ItemEditor.cs`; Android `TaskLists.kt` (the same rules), `TaskListStore.kt`, `TaskListsUi.kt`, `ListScreens.kt`, `Components.kt`.
 Tests: `PendingReferenceTests.cs`, `PendingRulesTests.cs`, `PendingReferenceTest.kt`, `TaskListsTest.kt`.
 
-## Lists inside lists (2.43.0, round 8 part 2, approved 19 December 2026)
+## Lists inside lists (2.44.0, round 8 part 2, approved 19 December 2026)
 
 Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 4, 5, 6, 9 and 10). Windows and Android. The alarm is part 3.
 
@@ -230,7 +230,7 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 4, 5, 6, 9 a
 | 7 | Delete on Windows | The list, every list inside it and all their tasks go to the Bin with one moment of deletion: one row in the Bin. Restore brings the whole branch back; a restored list whose parent is still in the Bin shows at the top level. A list inside that was deleted earlier on its own keeps its own row |
 | 8 | Delete on Android | The phone has no Bin for lists. The list is removed, its tasks stay in Un-grouped (as before), and the lists directly inside it move up one level with everything in them |
 | 9 | Levels setting | "Lists inside lists": Any number of levels (default) or At most 3. Checked when a list is made inside another or moved; lists that already go deeper stay as they are. On Windows it is kept on that PC; on Android it is part of the phone's settings, which sync between the phones of one account |
-| 10 | Older versions | A Remindly older than 2.43 shows every list at the top level. Windows keeps the unknown field when it edits a list; an older Android drops it, so that list returns to the top level |
+| 10 | Older versions | A Remindly older than 2.44 shows every list at the top level. Windows keeps the unknown field when it edits a list; an older Android drops it, so that list returns to the top level |
 
 Screens. Windows: the Tasks page draws the top level, an arrow opens a list's branch (kept for the session), Sort orders each level, and a
 filter or a name search shows the matches on one level with "in Home › Kitchen". Inside a list: the path in the breadcrumb and

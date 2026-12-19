@@ -939,7 +939,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 }
                 Text("It is always marked Done in its own list at the same moment.",
                     style = MaterialTheme.typography.bodySmall, color = InkSubtle)
-                // 2.43 (round 8 part 2): lists inside lists.
+                // 2.44 (round 8 part 2): lists inside lists.
                 Text("Lists inside lists", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 ChoiceChips(listOf("Any number of levels", "At most 3 levels"),
                     if (normalizeListLevels(settings.listLevels) == LIST_LEVELS_THREE) 1 else 0, TasksPal.accent) { i ->

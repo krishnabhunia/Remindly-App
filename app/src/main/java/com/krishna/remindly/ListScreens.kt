@@ -173,7 +173,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
              // BUY_NOW_LIST_ID (the cross-list arrival view). null = the Classic flat Buy page.
              openList: Long? = null,
              onBackToLists: (() -> Unit)? = null,
-             // 2.43 (round 8 part 2): opens a list that is inside the open task list.
+             // 2.44 (round 8 part 2): opens a list that is inside the open task list.
              onOpenTaskList: ((Long) -> Unit)? = null) {
     val pal = palFor(tab)
     val context = LocalContext.current
@@ -188,7 +188,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     // every open list can take a new task: homeTaskList is the list it is stored in (null = Un-grouped).
     val inPendingView = inTaskList && openList == pendingTaskListIdIn(settings.taskLists)
     val homeTaskList: TaskList? = taskList?.takeIf { !inPendingView }
-    // 2.43: the lists this list is inside ("Home › Kitchen") and the lists directly inside it.
+    // 2.44: the lists this list is inside ("Home › Kitchen") and the lists directly inside it.
     val taskTree = remember(settings.taskLists) { TaskListTree.of(settings.taskLists) }
     val insidePath = homeTaskList?.let { taskTree.insideText(it.id) }.orEmpty()
     val listsInside = homeTaskList?.let { taskTree.children(it.id) }.orEmpty()
@@ -639,7 +639,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
 
             // v1.71 (N2): live degrades surface here, not only in Error Logs.
             DegradeBanner(tab) { onOpenSettings() }
-            // 2.43 (round 8, screen 5): the lists inside the open list, above its own tasks. Tap one to open it.
+            // 2.44 (round 8, screen 5): the lists inside the open list, above its own tasks. Tap one to open it.
             if (listsInside.isNotEmpty() && !calendarMode) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
                 Text("Lists inside ${homeTaskList?.name.orEmpty()}", style = MaterialTheme.typography.labelLarge, color = InkSubtle)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
@@ -2858,7 +2858,7 @@ private fun TaskEditorListDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = lists.firstOrNull { it.id == selectedId }
-    // 2.43: in tree order; a list inside another list shows where it is ("Home › Kitchen").
+    // 2.44: in tree order; a list inside another list shows where it is ("Home › Kitchen").
     val tree = remember(lists) { TaskListTree.of(lists) }
     val inTreeOrder = remember(tree, lists) {
         val known = lists.map { it.id }.toSet()

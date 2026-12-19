@@ -130,7 +130,7 @@ object TaskListStore {
         parentId: Long? = null
     ): TaskList? = runCatching {
         if (!validTaskListName(name) || taskListNamed(all(), name) != null) return@runCatching null
-        // 2.43: a new list may be made inside another list.
+        // 2.44: a new list may be made inside another list.
         val inside = parentId?.takeIf { it > 0L }
         if (inside != null && TaskListTree.of(all()).newInsideProblem(inside, SettingsStore.s.value.listLevels) != null) return@runCatching null
         val now = System.currentTimeMillis()
@@ -182,7 +182,7 @@ object TaskListStore {
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "move task between lists failed") }.getOrDefault(false)
 
     /**
-     * 2.43: the list goes into another list, or to the top level ([targetId] 0). Only its own record changes, so the
+     * 2.44: the list goes into another list, or to the top level ([targetId] 0). Only its own record changes, so the
      * lists and tasks inside it move with it. Returns the reason when it cannot go there, or null when it moved.
      */
     fun moveList(context: Context, list: TaskList, targetId: Long): String? = runCatching {
@@ -197,7 +197,7 @@ object TaskListStore {
 
     /**
      * The list is tombstoned; its tasks keep all reminder/completion fields in Un-grouped. Today's Pending cannot be
-     * deleted. 2.43: the lists directly inside it move up one level and keep everything in them.
+     * deleted. 2.44: the lists directly inside it move up one level and keep everything in them.
      */
     fun delete(context: Context, list: TaskList): Boolean = runCatching {
         val current = get(list.id) ?: return@runCatching false

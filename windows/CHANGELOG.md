@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.43.0 — Lists inside lists (19-Dec-2026)
+## 2.44.0 — Lists inside lists (19-Dec-2026)
 
 Round 8, part 2 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
 The Today's Pending alarm comes in part 3.
@@ -31,7 +31,7 @@ The Today's Pending alarm comes in part 3.
 ### Good to know
 - On the phone there is no Bin for lists: deleting a list there keeps its tasks in Un-grouped (as before) and
   moves the lists inside it up one level.
-- Both devices need 2.43.0. An older Remindly shows every list at the top level, and when it edits a list that
+- Both devices need 2.44.0. An older Remindly shows every list at the top level, and when it edits a list that
   list loses its place inside another list.
 
 ## 2.42.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
