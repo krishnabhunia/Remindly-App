@@ -447,8 +447,20 @@ fun shareOrderFor(items: List<Item>, mode: String, products: List<Product>): Lis
 
 /** Discarding a settings page restores its snapshot — but the LIST RECORDS are data (items point
  *  at them), so the current ones are kept and the mirror is rebuilt from them. */
-fun keepListData(snapshot: AppSettings, current: AppSettings): AppSettings =
+fun keepListData(snapshot: AppSettings, current: AppSettings, now: Long = System.currentTimeMillis()): AppSettings =
     mirrorTaskListsIntoSettings(mirrorListsIntoSettings(snapshot.copy(
         shopLists = current.shopLists, taskLists = current.taskLists,
-        shopUntracked = current.shopUntracked      // v2.22: spend is data too; no settings page edits it
+        shopUntracked = current.shopUntracked,     // v2.22: spend is data too; no settings page edits it
+        pendingAlarm = discardedPendingAlarm(snapshot.pendingAlarm, current.pendingAlarm, now)
     )))
+
+/**
+ * 2.44: the Today's Pending alarm is shared with the PC, and the newer copy wins. Discarding a settings page puts
+ * the alarm back as it was, but as a change made now — otherwise the copy the PC already received would come
+ * straight back at the next sync. An alarm the page did not change is left exactly as it is.
+ */
+fun discardedPendingAlarm(snapshot: PendingAlarm?, current: PendingAlarm?, now: Long): PendingAlarm? {
+    val was = healPendingAlarm(snapshot).copy(updatedAt = 0L)
+    val isNow = healPendingAlarm(current).copy(updatedAt = 0L)
+    return if (was == isNow) current else changedPendingAlarm(was, current, now)
+}

@@ -66,6 +66,8 @@ public static class SettingsSearch
             "What Copy and Share write: bought items, quantity, tags, status, numbers",
             "whatsapp copy share export text numbered status heading bought urgent"),
 
+        new("pendingalarm", SettingsTabs.Alerts, "Today's Pending alarm", "Ring while Today's Pending has pending tasks",
+            "The gap between rings, the ring hours and the next-day rule", "alarm ring pending today interval gap every minutes hours repeat remind nag stop pause sound popup"),
         new("popup", SettingsTabs.Alerts, "Reminder popups", "Popup layout",
             "How a reminder popup is laid out, with a sample", "popup window reminder dismiss close card notification alarm sample"),
         new("popstart", SettingsTabs.Alerts, "Reminder popups", "Show reminder popups when Windows starts",

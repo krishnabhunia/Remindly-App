@@ -55,6 +55,7 @@ object TaskListStore {
             }
         }.onFailure { Logger.e(context, "TASK_LISTS", it, "task list reconcile failed") }
         applyDueResets(context)
+        PendingAlarmEngine.schedule(context)   // 2.44: on app open and after each settings sync
     }
 
     /**

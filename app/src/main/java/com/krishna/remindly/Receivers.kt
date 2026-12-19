@@ -413,6 +413,7 @@ class AlarmReceiver : BroadcastReceiver() {
         Stores.init(context)
         when (intent.action) {
             AlarmScheduler.ACTION_FIRE -> handleFire(context, intent)
+            PendingAlarmEngine.ACTION_STOP -> PendingAlarmEngine.stopForToday(context)   // 2.44: "Stop for today" on the notification
             TodayWidget.ACTION_ROW -> {
                 val rid = intent.getLongExtra(TodayWidget.EXTRA_ROW_ID, -1L)
                 val done = intent.getBooleanExtra(TodayWidget.EXTRA_ROW_DONE, false)
@@ -557,6 +558,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             AlarmScheduler.TYPE_SHOP_DAY -> ShopListStore.fireShoppingDay(context, id)   // v2.11 (N48)
             AlarmScheduler.TYPE_LIST_RESET -> TaskListStore.applyDueResets(context)      // 2.32: Recursive lists
+            AlarmScheduler.TYPE_PENDING_ALARM -> PendingAlarmEngine.fire(context)        // 2.44: Today's Pending alarm
             AlarmScheduler.TYPE_CALL_DEMOTED -> {
                 val rD = CallStore.get(id) ?: return
                 if (rD.done || rD.deletedAt != null) return

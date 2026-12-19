@@ -207,7 +207,10 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
                     Text("Always here", color = InkSubtle, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 2.dp))
                 }
                 if (showPending) item(key = "pending") {
-                    TaskStandingCard("📌", PENDING_LIST_NAME, "Default list · references to tasks in your lists", pendingActive, pal) { onOpenList(pendingId) }
+                    // 2.44: the card says what the alarm does ("Alarm every 30 min", "Alarm is off").
+                    TaskStandingCard("📌", PENDING_LIST_NAME,
+                        "Default list · references to tasks in your lists\n🔔 " + pendingAlarmHead(healPendingAlarm(settings.pendingAlarm), System.currentTimeMillis()),
+                        pendingActive, pal) { onOpenList(pendingId) }
                 }
                 if (showUnsorted) item(key = "unsorted") {
                     TaskStandingCard("🗂", UNGROUPED_LIST_NAME,

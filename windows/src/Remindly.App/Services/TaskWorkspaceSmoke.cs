@@ -1456,6 +1456,69 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(Find<Button>(view, $"task-list-toggle-{list.Id}") == null && Find<Button>(view, $"open-task-list-{innerId}") == null,
                 "a list with nothing inside has no arrow");
+
+            // ── 2.44 (round 8 part 3, approved 19 Dec 2026): the Today's Pending alarm ──
+            var alarmBefore = state.Settings.PendingAlarm;
+            Check(Find<TextBlock>(view, "task-list-alarm-tag")?.Text.Contains(PendingAlarm.Head(alarmBefore, state.Now)) == true,
+                "the Today's Pending card says what the alarm does");
+            ItemsView.SetPending(state.Item(undated.Id)!, true);
+            view.OpenTaskList(pendingId);
+            await Idle();
+            Check(Require<Border>(view, "pending-alarm-strip").IsVisible
+                && Require<TextBlock>(view, "pending-alarm-head").Text == PendingAlarm.Head(state.Settings.PendingAlarm, state.Now)
+                && Require<TextBlock>(view, "pending-alarm-sub").Text == PendingAlarm.Sub(state.Settings.PendingAlarm, state.Now)
+                && Find<Button>(view, "pending-alarm-change") != null,
+                "Today's Pending shows the alarm strip: the gap, the next ring and Change");
+            state.ChangePendingAlarm(s => PendingAlarm.Resume(s, state.Now) with { On = true, GapMin = 45 });
+            await Idle();
+            Check(Require<TextBlock>(view, "pending-alarm-head").Text == "Alarm every 45 min"
+                && AutomationProperties.GetName(Require<Button>(view, "pending-alarm-pause")) == "Pause for today",
+                "a change to the alarm shows on the strip at once");
+            Click(Require<Button>(view, "pending-alarm-pause"));
+            await Idle();
+            Check(PendingAlarm.Stopped(state.Settings.PendingAlarm, state.Now) && Require<TextBlock>(view, "pending-alarm-head").Text == "Alarm paused for today"
+                && AutomationProperties.GetName(Require<Button>(view, "pending-alarm-pause")) == "Resume",
+                "Pause for today stops the alarm for today and offers Resume");
+            Click(Require<Button>(view, "pending-alarm-pause"));
+            await Idle();
+            Check(!PendingAlarm.Stopped(state.Settings.PendingAlarm, state.Now) && Require<TextBlock>(view, "pending-alarm-head").Text == "Alarm every 45 min",
+                "Resume turns the alarm on again for today");
+            Click(Require<Button>(view, "pending-alarm-show"));
+            await Idle();
+            var alarmCard = Application.Current.Windows.OfType<PendingAlarmWindow>().Last();
+            Check(Require<TextBlock>(alarmCard, "pending-alarm-title").Text.Contains("still pending")
+                && Descendants(alarmCard).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b).StartsWith("pending-alarm-done-"))
+                && Require<TextBlock>(alarmCard, "pending-alarm-note").Text.StartsWith("Next ring:")
+                && Find<Button>(alarmCard, "pending-alarm-dismiss") != null && Find<Button>(alarmCard, "pending-alarm-open") != null,
+                "the alarm card lists the pending tasks, each with Done, and has Dismiss and Open Today's Pending");
+            Click(Require<Button>(alarmCard, "pending-alarm-stop"));
+            await Idle();
+            Check(!alarmCard.IsVisible && PendingAlarm.Stopped(state.Settings.PendingAlarm, state.Now)
+                && Require<TextBlock>(view, "pending-alarm-head").Text == "Alarm paused for today",
+                "Stop for today closes the card and stops the alarm for today");
+            state.ChangePendingAlarm(s => s with { On = false, StoppedDay = null });
+            await Idle();
+            Check(Require<TextBlock>(view, "pending-alarm-head").Text == "Alarm is off" && !Require<Button>(view, "pending-alarm-pause").IsVisible,
+                "with the alarm off the strip says so and offers only Change");
+            Click(Require<Button>(view, "pending-alarm-change"));
+            await Idle();
+            Check(Find<CheckBox>(main, "settings-pending-alarm-on") is { IsChecked: false, IsVisible: true }
+                && Find<RadioButton>(main, "settings-pending-alarm-gap-45") is { IsChecked: true }
+                && Find<TextBox>(main, "settings-pending-alarm-from")?.Text == PendingAlarm.TimeText(state.Settings.PendingAlarm.FromMin),
+                "Change opens Settings on the Alerts tab with the alarm card: on or off, the fourteen gaps and the hours");
+            Check(PendingAlarm.Gaps.All(g => Find<RadioButton>(main, $"settings-pending-alarm-gap-{g}") != null), "all fourteen gaps are offered");
+            Require<CheckBox>(main, "settings-pending-alarm-on").IsChecked = true;
+            Require<RadioButton>(main, "settings-pending-alarm-gap-120").IsChecked = true;
+            await Idle();
+            Check(state.Settings.PendingAlarm is { On: true, GapMin: 120 } changedAlarm && changedAlarm.UpdatedAt > 0
+                && Require<TextBlock>(main, "settings-pending-alarm-next").Text == "Next ring: " + PendingAlarm.NextText(state.Settings.PendingAlarm, state.Now),
+                "a change in Settings is saved with its time of change and the next ring is shown");
+            // Back as it was, for the checks below.
+            state.UpdateSettings(s => s with { PendingAlarm = alarmBefore });
+            ItemsView.SetPending(state.Item(undated.Id)!, false);
+            main.Go(main.TasksTab);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
             view.OpenTaskList(list.Id);
             await Idle();
 

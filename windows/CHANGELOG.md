@@ -4,6 +4,35 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.44.0 — Today's Pending alarm (19-Dec-2026)
+
+Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
+
+### Added
+- **Today's Pending rings at a regular gap** while it has pending tasks: every 15, 30 or 45 minutes, or every
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 16 or 20 hours. It starts on, every 30 minutes, between 08:00 and 22:00, and it can
+  be turned off. The rings sit on fixed times of the day (08:00, 08:30, 09:00 …), so the phone and the PC ring at
+  the same moments.
+- **The alarm card** on this PC lists the tasks still pending, each with **Done**, and has **Dismiss**,
+  **Open Today's Pending** and **Stop for today**. It is stacked with the reminder popups. On the phone it is a
+  notification with **Open** and **Stop for today**.
+- **The alarm strip** on Today's Pending says "Alarm every 30 min" and when the next ring is, with **Change**
+  (opens Settings › Alerts), **Pause for today** / **Resume** and **Show the alarm**. The Today's Pending card on
+  the Tasks page says what the alarm does.
+- **Settings › Alerts › Today's Pending alarm**: on or off, the gap, the ring hours, what happens to tasks still
+  pending the next day (the alarm starts again, or stays quiet for them), which tasks ring (every pending task,
+  or only tasks due today or earlier), popup and sound.
+- **One setting for the phone and the PC.** A change on one device, including Stop for today, reaches the other
+  at the next sync; the newer change wins.
+
+### Good to know
+- Tasks still pending when the day ends stay in the list with **Carried over**, and the alarm starts again the
+  next day at the start of the ring hours.
+- After the PC was asleep or the phone was off, only the latest ring time rings, once. Nothing rings outside the
+  ring hours.
+- The phone's Alerts switch for Tasks silences this alarm too.
+- Both devices need 2.44.0. An older Remindly does not ring and leaves the setting alone.
+
 ## 2.43.0 — Lists inside lists (19-Dec-2026)
 
 Round 8, part 2 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.

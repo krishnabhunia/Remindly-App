@@ -4508,7 +4508,7 @@ Krishna asked for six changes and approved the designs with every recommended op
 | 3 | Work on a task shows the same in Today's Pending and in its own list | 1 | Built in 2.42.0 (one record) |
 | 4 | Copy a task to Today's Pending; move a task to another list | 1 | Built in 2.42.0 |
 | 5 | A list inside another list, many levels | 2 | Built in 2.43.0 (Windows and Android) |
-| 6 | Today's Pending alarm at a regular gap (15, 30, 45 min; 1 to 20 h), hours, next-day rule | 3 | Queued, approved |
+| 6 | Today's Pending alarm at a regular gap (15, 30, 45 min; 1 to 20 h), hours, next-day rule | 3 | Built in 2.44.0 (Windows and Android) |
 
 Decisions taken (all A): pending tasks carry over and the alarm starts again the next day · ring for every pending task · 08:00 to 22:00 ·
 one alarm setting for phone and PC · checkbox starts ticked · a Done task leaves the next morning · copy = reference · any number of list
@@ -4525,6 +4525,15 @@ Three companions for part 2 (lists inside lists, 2.43.0): (1) a move or a new li
 exist and that the place is allowed, and says why when it is not; a list is never lost by a bad parent (deleted, missing or a loop): it shows
 at the top level; (2) Android failures are logged with `Logger.e("TASK_LISTS", …)`; (3) the tree, move, levels, Bin and sync rules are
 unit-tested on both platforms (`TaskTreeTests.cs`, `TaskListTreeTest.kt`), and the screens are in `docs/DEVICE-CHECKLIST.md` section R8b.
+
+Three companions for part 3 (the alarm, 2.44.0): (1) the ring time is marked before anything is shown, so a failure can never make the alarm
+ring in a loop; a malformed copy of the setting is healed to the defaults and never stops a sync; outside the ring hours and with nothing
+pending the alarm is silent; (2) Android failures are logged with `Logger.e("PENDING_ALARM", …)`, Windows with `Log.Error`; (3) the ring
+times, the tasks that count, Stop for today, the words and the sync of the setting are unit-tested on both platforms (`PendingAlarmTests.cs`,
+`PendingAlarmTest.kt`), and the screens are in `docs/DEVICE-CHECKLIST.md` section R8c.
+
+⚑ Behaviour change in part 3: after the update Today's Pending rings every 30 minutes between 08:00 and 22:00 while it has pending tasks,
+until it is changed or turned off (Krishna asked for the alarm to be on by default).
 
 ⚑ Behaviour changes in part 2: on Windows, deleting a list now also sends the lists inside it (and their tasks) to the Bin. On Android,
 deleting a list moves the lists inside it up one level (the phone has no Bin for lists) — this differs from Windows and is flagged for

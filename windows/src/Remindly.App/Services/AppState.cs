@@ -527,6 +527,18 @@ public sealed class AppState
         Commit();
     }
 
+    /// <summary>
+    /// A change to the Today's Pending alarm (2.44). It is stamped newer than the copy it replaces, so the next
+    /// sync sends it to the phone; the open page is drawn again.
+    /// </summary>
+    /// <param name="redraw">False from the Settings page, which shows the change itself.</param>
+    public void ChangePendingAlarm(Func<PendingAlarmSettings, PendingAlarmSettings> change, bool redraw = true)
+    {
+        var before = Data.Settings.PendingAlarm;
+        Data.Settings = Data.Settings with { PendingAlarm = PendingAlarm.Changed(change(before), before, Now) };
+        if (redraw) Commit(); else Save();
+    }
+
     /// <summary>Settings that do not redraw anything (update clock, last mode…).</summary>
     public void UpdateSettingsQuiet(Func<AppSettings, AppSettings> f)
     {

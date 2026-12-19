@@ -292,6 +292,7 @@ public static class DataStore
             DefaultTaskSort = TaskFind.StartTaskSort(s.DefaultTaskSort) ?? "",
             PendingDoneLeaves = TaskLists.NormalizeLeave(s.PendingDoneLeaves),
             ListLevels = TaskTree.NormalizeLevels(s.ListLevels),
+            PendingAlarm = PendingAlarm.Heal(s.PendingAlarm),
             Phone = s.Phone ?? new PhonePrefs(),
         };
         Ids.InitTag(s.DeviceTag);
@@ -405,6 +406,8 @@ public static class DataStore
             ShareUrgentTag = inc.Settings.ShareUrgentTag,
             ShareBoughtTag = inc.Settings.ShareBoughtTag,
             ShareHeadingSuffix = inc.Settings.ShareHeadingSuffix,
+            // The Today's Pending alarm is one setting for the phone and the PC: the newer copy wins.
+            PendingAlarm = PendingAlarm.Newer(s.PendingAlarm, inc.Settings.PendingAlarm),
             // The phone's preferences: keep whichever copy is newer; a copy that never came from the phone is ignored.
             Phone = inc.Settings.Phone is { Source.Length: > 0 } phone && phone.SyncedAt >= (s.Phone?.SyncedAt ?? 0) ? phone : s.Phone ?? new(),
         };

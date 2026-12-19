@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
         // v1.81 (Q15): a tap arriving while the app is already open lands here, not in onCreate.
         NotifyOpen.request(intent.getLongExtra("openItemId", 0L))
+        // 2.44: the Today's Pending alarm's notification opens that list.
+        if (intent.getBooleanExtra(PendingAlarmEngine.EXTRA_OPEN, false)) PendingOpen.requested.value = true
     }
 
     private fun handleShare(intent: Intent?) {
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
         }.onFailure { Logger.e(this, "BUYNOW", it, "arrival deep link failed") }
         // v1.81 (Q15): a Notify tap opens the item's own quiet card, not merely its tab.
         NotifyOpen.request(intent?.getLongExtra("openItemId", 0L) ?: 0L)
+        if (intent?.getBooleanExtra(PendingAlarmEngine.EXTRA_OPEN, false) == true) PendingOpen.requested.value = true   // 2.44
         handleShare(intent)
         if (intent?.getBooleanExtra("quickadd", false) == true) {
             UiStore.update { it.copy(lastTab = 0) }
@@ -821,6 +824,14 @@ private fun ListSection(tab: Tab, onOpenShops: () -> Unit = {}, onOpenSettings: 
     }
     LaunchedEffect(openList, shopListsMode) { if (shopListsMode) UiStore.update { it.copy(openListId = openList) } }
     var view by remember { mutableStateOf(if (isDone) ListView.DONE else ListView.ACTIVE) }
+    // 2.44: a tap on the Today's Pending alarm opens that list (Tasks with lists first; Classic tasks shows all tasks).
+    val pendingOpen by PendingOpen.requested.collectAsState()
+    LaunchedEffect(pendingOpen, tasksListsMode) {
+        if (pendingOpen && tab == Tab.TASKS) {
+            if (tasksListsMode) { openListId = pendingTaskListIdIn(settings.taskLists); isDone = false; view = ListView.ACTIVE }
+            PendingOpen.requested.value = false
+        }
+    }
     LaunchedEffect(buyNowShop?.id, ui.buyNowAt) {
         if (buyNowShop != null) { view = ListView.BUY_NOW; isDone = false; if (listsMode) openListId = BUY_NOW_LIST_ID }   // arm/replace → show it
         else if (view == ListView.BUY_NOW) view = ListView.ACTIVE                // hidden or gone

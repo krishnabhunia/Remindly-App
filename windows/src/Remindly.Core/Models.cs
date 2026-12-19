@@ -358,6 +358,13 @@ public sealed record AppSettings
     public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
     /// <summary>Lists inside lists (2.43): "ANY" number of levels, or at most "THREE".</summary>
     public string ListLevels { get; init; } = TaskTree.LevelsAny;
+    /// <summary>
+    /// The Today's Pending alarm (2.44): one setting for the phone and the PC. It syncs with the settings document
+    /// under the same name, and the newer copy wins.
+    /// </summary>
+    public PendingAlarmSettings PendingAlarm { get; init; } = new();
+    /// <summary>The last ring time this PC rang for. Kept on this PC only.</summary>
+    public long PendingAlarmLastRung { get; init; }
 
     /// <summary>
     /// A read-only copy of the phone's own settings that Windows follows (approved S1–S16). It comes from the synced

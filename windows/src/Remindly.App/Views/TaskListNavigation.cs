@@ -130,6 +130,64 @@ public sealed partial class ItemsView
     // Inside a Recursive list: the cycle, the progress of this cycle, the next reset and Reset now (2.32).
     private readonly TextBlock _recursiveText = Ui.Text("", 13);
     private readonly Border _recursiveBanner = new() { Visibility = Visibility.Collapsed };
+    // 2.44 (round 8, screen 1): the alarm strip on Today's Pending — the gap, the next ring, Change, Pause for today.
+    private readonly Border _alarmStrip = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBlock _alarmHead = Ui.Text("", 13.5, FontWeights.SemiBold);
+    private readonly TextBlock _alarmSub = Ui.Sub("");
+    private Button _alarmPause = null!, _alarmShow = null!;
+
+    private void BuildAlarmStrip()
+    {
+        var change = WorkspaceUi.Identify(Ui.Btn("Change", () => App.Current.Main.OpenAlertSettings(),
+            "Settings › Alerts: the gap between rings, the hours and what happens the next day"), "pending-alarm-change", "Change the alarm");
+        _alarmPause = WorkspaceUi.Identify(Ui.Btn("Pause for today", () =>
+        {
+            var state = AppState.Current;
+            bool stopped = PendingAlarm.Stopped(state.Settings.PendingAlarm, state.Now);
+            state.ChangePendingAlarm(s => stopped ? PendingAlarm.Resume(s, state.Now) : PendingAlarm.Stop(s, state.Now));
+            App.Current.Main.Snack(stopped ? "The alarm is on again for today." : PendingAlarm.StoppedMessage(state.Settings.PendingAlarm));
+        }, "No more rings today, on this PC and on the phone. It starts again tomorrow."), "pending-alarm-pause", "Pause for today");
+        _alarmShow = WorkspaceUi.Identify(Ui.Btn("Show the alarm", () =>
+            {
+                long now = AppState.Current.Now;
+                if (App.Reminders is { } reminders) reminders.ShowPendingAlarm(now, sample: true);
+                else new PendingAlarmWindow(now, 0, sample: true).Show();
+            },
+            "Shows the alarm card now, for the tasks that are pending. Nothing is changed."), "pending-alarm-show", "Show the alarm");
+        _alarmSub.TextWrapping = TextWrapping.Wrap;
+        var words = Ui.Stack(WorkspaceUi.Identify(_alarmHead, "pending-alarm-head", "Alarm"), WorkspaceUi.Identify(_alarmSub, "pending-alarm-sub", "Next ring"));
+        words.Margin = new Thickness(8, 0, 12, 0);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = new WrapPanel();
+        var bell = Ui.Glyph(Glyphs.Bell, 16, Ui.Res("AccentInkBrush"));
+        bell.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(bell);
+        row.Children.Add(words);
+        foreach (var button in new[] { change, _alarmPause, _alarmShow })
+        { button.Margin = new Thickness(0, 0, 8, 0); button.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(button); }
+        _alarmStrip.Child = row;
+        _alarmStrip.Padding = new Thickness(10, 8, 10, 8);
+        _alarmStrip.Margin = new Thickness(0, 0, 0, 12);
+        _alarmStrip.CornerRadius = new CornerRadius(8);
+        _alarmStrip.BorderThickness = new Thickness(1);
+        _alarmStrip.BorderBrush = Ui.Res("BorderBrush");
+        _alarmStrip.Background = Ui.Res("AccentSoftBrush");
+        WorkspaceUi.Identify(_alarmStrip, "pending-alarm-strip", "Today's Pending alarm");
+    }
+
+    private void UpdateAlarmStrip(bool show)
+    {
+        _alarmStrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+        var state = AppState.Current;
+        var alarm = state.Settings.PendingAlarm;
+        _alarmHead.Text = PendingAlarm.Head(alarm, state.Now);
+        _alarmSub.Text = PendingAlarm.Sub(alarm, state.Now);
+        bool stopped = PendingAlarm.Stopped(alarm, state.Now);
+        _alarmPause.Content = stopped ? "Resume" : "Pause for today";
+        System.Windows.Automation.AutomationProperties.SetName(_alarmPause, stopped ? "Resume" : "Pause for today");
+        _alarmPause.Visibility = _alarmShow.Visibility = alarm.On ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     /// <summary>The colour chosen for a list's name, or null for the theme's ink.</summary>
     internal static Brush? ListBrush(TaskList? list)
@@ -206,6 +264,8 @@ public sealed partial class ItemsView
         _recursiveBanner.BorderBrush = Ui.Res("BorderBrush");
         _recursiveBanner.Background = Ui.Res("AccentSoftBrush");
 
+        BuildAlarmStrip();
+
         string group = Guid.NewGuid().ToString("N");
         _listsTab = WorkspaceUi.Segment("view-lists", "Lists", group + "scope", () => { if (!_restoring) ShowTaskLists(); });
         _allTab = WorkspaceUi.Segment("view-all-tasks", "All tasks", group + "scope", () => { if (!_restoring) ShowAllTasks(); });
@@ -249,6 +309,8 @@ public sealed partial class ItemsView
         Children.Add(heading);
         SetDock(_recursiveBanner, Dock.Top);
         Children.Add(_recursiveBanner);
+        SetDock(_alarmStrip, Dock.Top);
+        Children.Add(_alarmStrip);
         var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         foreach (var child in new FrameworkElement[] { _rootTabs, _statusTabs, _search, clear, _sort })
         { child.Margin = new Thickness(0, 0, 10, 5); toolbar.Children.Add(child); }
@@ -323,6 +385,7 @@ public sealed partial class ItemsView
         _composer.Child = add;
         Top(_composer);
         Top(_recursiveBanner);
+        Top(_alarmStrip);
 
         // While searching: Show — Lists and tasks / Lists only / Tasks only.
         var show = Ui.Sub("Show:");
@@ -363,7 +426,7 @@ public sealed partial class ItemsView
         // Set on every refresh, so New list / New task come back when the search is cleared or a result is opened.
         _primaryButton.Visibility = searching && location.IsOverview ? Visibility.Collapsed : Visibility.Visible;   // New list; New task stays
         if (!searching) return;
-        foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _listMoreButton, _listIcons })
+        foreach (var hidden in new FrameworkElement[] { _rootTabs, _statusTabs, _shareButton, _composer, _recursiveBanner, _alarmStrip, _listMoreButton, _listIcons })
             hidden.Visibility = Visibility.Collapsed;
         _titleButton.IsHitTestVisible = _titleButton.Focusable = _titleButton.IsTabStop = false;
         _titleButton.ToolTip = null;
@@ -484,6 +547,7 @@ public sealed partial class ItemsView
             bool recursive = tasks && location.IsInsideList && TaskListCycle.IsRecursive(CurrentList);
             _recursiveBanner.Visibility = recursive ? Visibility.Visible : Visibility.Collapsed;
             if (recursive) _recursiveText.Text = RecursiveSummary(CurrentList!, scoped.Count(i => i.Done), scoped.Count, AppState.Current.Now);
+            UpdateAlarmStrip(tasks && InPendingList);
             _shareButton.Visibility = location.ShowTaskControls ? Visibility.Visible : Visibility.Collapsed;
             _sort.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             _composer.Visibility = location.ShowTaskControls || (tasks && location.IsOverview) ? Visibility.Visible : Visibility.Collapsed;
@@ -1020,6 +1084,10 @@ public sealed partial class ItemsView
             var tag = Ui.Sub("Default list · references to tasks in your lists");
             tag.Margin = new Thickness(10, 2, 0, 0);
             nameRow.Children.Add(WorkspaceUi.Identify(tag, "task-list-default-tag", "Default list"));
+            // 2.44: the card says what the alarm does ("Alarm every 30 min", "Alarm is off").
+            var alarm = Ui.Sub("🔔 " + PendingAlarm.Head(AppState.Current.Settings.PendingAlarm, AppState.Current.Now));
+            alarm.Margin = new Thickness(10, 2, 0, 0);
+            nameRow.Children.Add(WorkspaceUi.Identify(alarm, "task-list-alarm-tag", "Alarm"));
         }
         if (record == null && id == TaskLists.UngroupedId)
         {

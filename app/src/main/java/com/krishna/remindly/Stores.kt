@@ -1446,6 +1446,20 @@ fun settingsDiff(old: AppSettings?, new: AppSettings): List<Triple<String, Strin
     add("A task marked Done in Today's Pending",
         if (normalizePendingLeave(old.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning",
         if (normalizePendingLeave(new.pendingDoneLeaves) == PENDING_LEAVE_NOW) "Leaves at once" else "Leaves the next morning")
+    // 2.44: the Today's Pending alarm.
+    run {
+        val was = healPendingAlarm(old.pendingAlarm)
+        val now = healPendingAlarm(new.pendingAlarm)
+        add("Today's Pending alarm", onOff(was.on), onOff(now.on))
+        add("Alarm rings every", pendingAlarmGapLabel(was.gapMin), pendingAlarmGapLabel(now.gapMin))
+        add("Alarm rings between", pendingAlarmHoursText(was), pendingAlarmHoursText(now))
+        add("Tasks still pending the next day", if (was.nextDay == PENDING_ALARM_QUIET) "No alarm" else "Alarm starts again",
+            if (now.nextDay == PENDING_ALARM_QUIET) "No alarm" else "Alarm starts again")
+        add("Alarm rings for", if (was.ringFor == PENDING_ALARM_DUE) "Tasks due today or earlier" else "Every pending task",
+            if (now.ringFor == PENDING_ALARM_DUE) "Tasks due today or earlier" else "Every pending task")
+        add("Alarm popup", onOff(was.popup), onOff(now.popup))
+        add("Alarm sound", onOff(was.sound), onOff(now.sound))
+    }
     // 2.43: lists inside lists.
     add("Lists inside lists",
         if (normalizeListLevels(old.listLevels) == LIST_LEVELS_THREE) "At most 3 levels" else "Any number of levels",

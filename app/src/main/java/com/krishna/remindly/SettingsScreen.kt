@@ -928,6 +928,57 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 var editList by remember { mutableStateOf<TaskList?>(null) }
                 var editorOpen by remember { mutableStateOf(false) }
                 var deleteList by remember { mutableStateOf<TaskList?>(null) }
+                // 2.44 (round 8, screen 8): the Today's Pending alarm — one setting for the phone and the PC.
+                val alarm = healPendingAlarm(settings.pendingAlarm)
+                Text("Today's Pending alarm", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Rings at a regular gap while Today's Pending has pending tasks. Same on the phone and the PC.",
+                    style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                SettingRowSwitch("Ring while Today's Pending has pending tasks", "Turn this off and the list never rings.", alarm.on) { on ->
+                    PendingAlarmEngine.change(context) { it.copy(on = on) }
+                }
+                if (alarm.on) {
+                    Text("Ring every", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(PENDING_ALARM_GAPS.map { pendingAlarmGapLabel(it) }, PENDING_ALARM_GAPS.indexOf(alarm.gapMin), TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(gapMin = PENDING_ALARM_GAPS[i]) }
+                    }
+                    Text("Next ring: " + pendingAlarmNextText(alarm, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                    Text("Ring between", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    var fromText by remember(alarm.fromMin) { mutableStateOf(pendingAlarmTimeText(alarm.fromMin)) }
+                    var toText by remember(alarm.toMin) { mutableStateOf(pendingAlarmTimeText(alarm.toMin)) }
+                    val fromMin = parsePendingAlarmTime(fromText)
+                    val toMin = parsePendingAlarmTime(toText)
+                    val hoursOk = fromMin != null && toMin != null && toMin > fromMin
+                    fun applyHours(f: Int?, t: Int?) {
+                        if (f != null && t != null && t > f && (f != alarm.fromMin || t != alarm.toMin))
+                            PendingAlarmEngine.change(context) { it.copy(fromMin = f, toMin = t) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = fromText, onValueChange = { text -> fromText = text.take(5); applyHours(parsePendingAlarmTime(text.take(5)), toMin) },
+                            label = { Text("From") }, singleLine = true, isError = !hoursOk, modifier = Modifier.width(110.dp))
+                        Text("and")
+                        OutlinedTextField(value = toText, onValueChange = { text -> toText = text.take(5); applyHours(fromMin, parsePendingAlarmTime(text.take(5))) },
+                            label = { Text("To") }, singleLine = true, isError = !hoursOk, modifier = Modifier.width(110.dp))
+                    }
+                    Text(if (hoursOk) "No ring outside these hours." else "Enter two times as 08:00 and 22:00, the first before the second.",
+                        style = MaterialTheme.typography.bodySmall, color = if (hoursOk) InkSubtle else OverdueRed)
+                    Text("Tasks still pending when the day ends", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(listOf("Alarm starts again the next day", "No alarm for them the next day"),
+                        if (alarm.nextDay == PENDING_ALARM_QUIET) 1 else 0, TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(nextDay = if (i == 1) PENDING_ALARM_QUIET else PENDING_ALARM_CARRY) }
+                    }
+                    Text("They stay in the list with a Carried over tag either way.", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+                    Text("Ring for", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(listOf("Every pending task", "Only tasks due today or earlier"),
+                        if (alarm.ringFor == PENDING_ALARM_DUE) 1 else 0, TasksPal.accent) { i ->
+                        PendingAlarmEngine.change(context) { it.copy(ringFor = if (i == 1) PENDING_ALARM_DUE else PENDING_ALARM_ALL) }
+                    }
+                    SettingRowSwitch("Popup", "On the phone: a heads-up notification with Open and Stop for today. On the PC: a card with Dismiss.", alarm.popup) { on ->
+                        PendingAlarmEngine.change(context) { it.copy(popup = on) }
+                    }
+                    SettingRowSwitch("Sound", "The notification sound on the phone, the Windows sound on the PC.", alarm.sound) { on ->
+                        PendingAlarmEngine.change(context) { it.copy(sound = on) }
+                    }
+                }
                 // 2.42 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
                 SettingRowSwitch("Start with “Also add to Today's Pending” ticked",
                     "On a new task and for quick add. A task saved without a list goes to $UNGROUPED_LIST_NAME.",

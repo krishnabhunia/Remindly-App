@@ -99,6 +99,51 @@ public sealed class ReminderService
             App.Tray?.SetTooltip(Reminders.NextFire(state.Data, state.Now));
         }
         catch (Exception ex) { Log.Error("Reminder tick failed", ex); }
+        try { TickPendingAlarm(); }
+        catch (Exception ex) { Log.Error("Today's Pending alarm tick failed", ex); }
+    }
+
+    // ───────────── Today's Pending alarm (2.44, round 8 part 3) ─────────────
+
+    private PendingAlarmWindow? _pendingAlarm;
+
+    /// <summary>
+    /// Rings when a ring time is due: a card with the pending tasks, or a Windows notification when the card is
+    /// switched off. The ring time is marked first, so a failure can never make it ring in a loop. During the wait
+    /// after a Windows start nothing rings; the latest ring time is shown when the wait ends.
+    /// </summary>
+    private void TickPendingAlarm()
+    {
+        var state = AppState.Current;
+        if (_startupPending) return;
+        var settings = state.Settings.PendingAlarm;
+        if (PendingAlarm.DueSlot(settings, state.Now, state.Settings.PendingAlarmLastRung) is not long slot) return;
+        state.UpdateSettingsQuiet(s => s with { PendingAlarmLastRung = slot });
+        // The phone's Alerts switch for Tasks silences this alarm too, as it does a task's own reminder.
+        if (!state.Phone.AlertsOn(Tab.TASKS)) { Log.Info("Today's Pending alarm: alerts for Tasks are off on the phone"); return; }
+        var tasks = PendingAlarm.Ringing(state.Data.Items, state.Settings.TaskLists, settings, state.Now, state.Settings.PendingDoneLeaves);
+        if (tasks.Count == 0) return;
+        Log.Info($"Today's Pending alarm: {tasks.Count} task(s) pending at {Clock.FormatTime(slot)}");
+        if (!settings.Popup)
+        {
+            App.Tray?.Balloon(PendingAlarm.Title(tasks.Count), "Open Remindly to see them. " + PendingAlarm.Note(settings, state.Now));
+            if (settings.Sound && !App.IsSmokeTest) try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+            return;
+        }
+        ShowPendingAlarm(slot);
+    }
+
+    /// <summary>Opens the alarm card, or refreshes the one that is still open. <paramref name="sample"/>: "Show the alarm".</summary>
+    public PendingAlarmWindow ShowPendingAlarm(long slot, bool sample = false)
+    {
+        if (_pendingAlarm is { } open && _open.Contains(open) && !sample) { open.RingAgain(slot); return open; }
+        if (_pendingAlarm is { } old) { try { old.Close(); } catch { } }
+        CloseSamples();
+        var card = new PendingAlarmWindow(slot, UsedBelow(), sample);
+        _pendingAlarm = card;
+        card.Closed += (_, _) => { if (ReferenceEquals(_pendingAlarm, card)) _pendingAlarm = null; };
+        Track(card, sample);
+        return card;
     }
 
     /// <summary>The first round after a Windows start, split the way Settings → Alerts → At Windows startup says.</summary>
