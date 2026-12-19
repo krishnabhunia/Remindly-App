@@ -1573,7 +1573,8 @@ fun AddEditSheet(
         // repeat (⚑ a live snooze dies here; a never-alerting item must not ring — logged) and
         // preserves alertType, missedAt, returnAt, expiryAt. Shop can't reach NONE (D1 clamp).
         // 2.42: the place and the reference. A task from before 2.42 that is left where it is, with the tick as it
-        // was, is not rewritten (it is shown by rule); any change writes the list and the reference down.
+        // was, is not rewritten (it is shown by rule). Another list moves it; a change of the tick alone writes only
+        // the reference, so a task whose list has not arrived yet keeps that list.
         val placed = if (tab != Tab.TASKS) built else {
             val lists = currentSettings.taskLists
             val isNewTask = existing == null || duplicate
@@ -1581,12 +1582,9 @@ fun AddEditSheet(
             when {
                 isNewTask -> placeTask(built, selectedTaskList, alsoPending, lists, System.currentTimeMillis())
                 sameHome && alsoPending == startInPending -> built.copy(listId = base.listId, group = base.group)
-                else -> moveTaskTo(built.copy(listId = base.listId, group = base.group, inPending = base.inPending, pendingAt = base.pendingAt),
-                    selectedTaskList, lists).let { moved ->
-                        if (alsoPending == startInPending) moved
-                        else if (alsoPending) addTaskToPending(moved, lists, System.currentTimeMillis())
-                        else removeTaskFromPending(moved, lists)
-                    }
+                else -> editedTaskPlace(
+                    built.copy(listId = base.listId, group = base.group, inPending = base.inPending, pendingAt = base.pendingAt),
+                    base, selectedTaskList, alsoPending, startInPending, lists, System.currentTimeMillis())
             }
         }
         if (tab == Tab.TASKS && placed.inPending == true) TaskListStore.ensurePending(context)

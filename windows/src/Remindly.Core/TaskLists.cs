@@ -124,6 +124,20 @@ public static class TaskLists
         return Referenced(moved, lists) == was ? moved : moved with { InPending = was };
     }
 
+    /// <summary>
+    /// An edited task with the list and the tick chosen in its popup. The task is moved only when another list was
+    /// chosen: a change of the tick alone leaves its place as it is, so a task whose list has not arrived on this PC
+    /// yet (it shows under Un-grouped until then) keeps that list.
+    /// </summary>
+    public static Item Edited(Item draft, Item original, TaskList? chosen, bool referenced, bool wasReferenced,
+        IEnumerable<TaskList>? lists, long now)
+    {
+        bool sameHome = (HomeIdOf(original, lists) ?? UngroupedId) == (chosen?.Id ?? UngroupedId);
+        var placed = sameHome ? draft : MoveTo(draft, chosen, lists);
+        if (referenced == wasReferenced) return placed;
+        return referenced ? AddToPending(placed, lists, now) : RemoveFromPending(placed, lists);
+    }
+
     /// <summary>A new task for a list (0 or null = Un-grouped), with or without a reference in Today's Pending.</summary>
     public static Item Place(Item item, TaskList? list, bool inPending, IEnumerable<TaskList>? lists, long now)
     {

@@ -312,15 +312,9 @@ public sealed class ItemEditor : EditorWindow
             if (choice.Id is > 0 && list == null)
             { ShowWarning("That list is no longer available. Select another task list."); return false; }
             // A task from before 2.42 that is left where it is, with the tick as it was, is not rewritten: it is
-            // shown by rule. Any change of list or of the tick writes the place and the reference down.
-            bool sameHome = !_isNew && (TaskLists.HomeIdOf(_orig, lists) ?? TaskLists.UngroupedId) == (list?.Id ?? TaskLists.UngroupedId);
-            if (_isNew) draft = TaskLists.Place(draft, list, referenced, lists, state.Now);
-            else if (!sameHome || referenced != _startReferenced)
-            {
-                draft = TaskLists.MoveTo(draft, list, lists);
-                if (referenced != _startReferenced)
-                    draft = referenced ? TaskLists.AddToPending(draft, lists, state.Now) : TaskLists.RemoveFromPending(draft, lists);
-            }
+            // shown by rule. Another list moves it; a change of the tick alone writes only the reference.
+            draft = _isNew ? TaskLists.Place(draft, list, referenced, lists, state.Now)
+                : TaskLists.Edited(draft, _orig, list, referenced, _startReferenced, lists, state.Now);
             // In a Recursive list the list is the repeat (2.32): the task's own Repeat is switched off, after asking.
             if (TaskListCycle.IsRecursive(list) && draft.RepeatMode != "OFF")
             {
