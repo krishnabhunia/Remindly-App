@@ -3582,14 +3582,21 @@ private fun GroupMenuSheet(tab: Tab, name: String, items: List<Item>, pal: TabPa
 /**
  * 2.45: the clock for a "Next ring" text. It is read again just after that ring time has passed, so an open page
  * names the next ring also when nothing else on it changes.
+ *
+ * The clock starts from "now" each time the alarm setting changes: a state kept from before the change would work
+ * the new text out from an old time and could name a ring that has passed. A wait stands still while the phone
+ * sleeps, so the clock is also read again each time the app comes back to the front.
  */
 @Composable
 fun pendingAlarmClock(alarm: PendingAlarm): Long {
-    val now by produceState(initialValue = System.currentTimeMillis(), alarm) {
+    val resumes = rememberResumeTick()
+    val now = remember(alarm) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(alarm, resumes) {
         while (true) {
-            kotlinx.coroutines.delay(pendingAlarmClockWait(alarm, System.currentTimeMillis()))
-            value = System.currentTimeMillis()
+            val read = System.currentTimeMillis()
+            now.value = read
+            delay(pendingAlarmClockWait(alarm, read))
         }
     }
-    return now
+    return now.value
 }
