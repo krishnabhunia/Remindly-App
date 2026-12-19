@@ -53,6 +53,24 @@ public class PendingReferenceTests
     }
 
     [Fact]
+    public void Todays_Pending_is_never_a_Recursive_list()
+    {
+        // Android let the list be edited before 2.42. Its tasks are references now, so a reset must not reach them.
+        var cycled = Pending with { Type = TaskListCycle.Recursive, CycleMode = "DAILY", CycleFrom = 1, UpdatedAt = 5 };
+        Assert.Null(TaskLists.Heal(cycled).Type);
+        Assert.False(TaskListCycle.IsRecursive(TaskLists.Merge(new[] { cycled }, new[] { Home }).First(l => l.Id == cycled.Id)));
+        var named = new TaskList { Id = 55, Name = " today's pending ", Type = TaskListCycle.Recursive, CreatedAt = 1, UpdatedAt = 1 };
+        Assert.Null(TaskLists.Heal(named).Type);
+        Assert.True(TaskLists.PendingRecord(named));
+        // Any other list keeps its type.
+        Assert.Equal(TaskListCycle.Recursive, TaskLists.Heal(Home with { Type = TaskListCycle.Recursive }).Type);
+        Assert.False(TaskLists.PendingRecord(Home));
+        // Both copies are healed the same way, so neither device sees the other's copy as newer.
+        Assert.False(TaskLists.HasNewer(new[] { cycled }, new[] { cycled with { Type = null } }));
+        Assert.False(TaskLists.HasNewer(new[] { cycled with { Type = null } }, new[] { cycled }));
+    }
+
+    [Fact]
     public void A_name_search_matches_Un_grouped_on_its_own_name()
     {
         Assert.Equal((true, true), TaskWorkspaceRules.StandingCards(true, null));

@@ -45,6 +45,20 @@ class PendingReferenceTest {
         assertFalse(storedTaskListName("unsorted"))
     }
 
+    @Test fun todaysPendingIsNeverARecursiveList() {
+        // The list could be edited on the phone before 2.42. Its tasks are references now, so a reset must not reach them.
+        val cycled = pending.copy(type = TASK_LIST_RECURSIVE, cycleMode = "DAILY", cycleFrom = 1, updatedAt = 5)
+        assertNull(healTaskList(cycled).type)
+        assertFalse(isRecursiveList(mergeTaskLists(listOf(cycled), listOf(home)).first { it.id == cycled.id }))
+        val named = TaskList(55, " today's pending ", type = TASK_LIST_RECURSIVE, createdAt = 1, updatedAt = 1)
+        assertNull(healTaskList(named).type)
+        assertTrue(isPendingRecord(named))
+        assertEquals(TASK_LIST_RECURSIVE, healTaskList(home.copy(type = TASK_LIST_RECURSIVE)).type)
+        assertFalse(isPendingRecord(home))
+        // Both copies heal to the same record, so a merge in either order gives one result.
+        assertEquals(mergeTaskLists(listOf(cycled), listOf(cycled.copy(type = null))), mergeTaskLists(listOf(cycled.copy(type = null)), listOf(cycled)))
+    }
+
     @Test fun aCardInTodaysPendingNamesTheListTheTaskLivesIn() {
         assertEquals("Home", pendingHomeChip(task(1, home.id, "Home", true), lists))
         assertEquals(UNGROUPED_LIST_NAME, pendingHomeChip(task(2, inPending = true), lists))

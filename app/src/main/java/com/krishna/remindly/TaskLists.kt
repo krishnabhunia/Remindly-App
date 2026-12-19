@@ -60,12 +60,18 @@ fun taskEditorListAllowed(
 fun healTaskList(list: TaskList): TaskList = list.copy(
     name = (list.name ?: "").trim(),
     icon = list.icon?.trim()?.takeIf { it.isNotBlank() },
-    type = if (isRecursiveList(list)) TASK_LIST_RECURSIVE else null,
+    // Today's Pending shows references (2.42): it is never Recursive, or its reset would reach tasks of other lists.
+    type = if (isRecursiveList(list) && !isPendingRecord(list)) TASK_LIST_RECURSIVE else null,
     color = cleanListColor(list.color),
     parentId = list.parentId?.takeIf { it > 0L && it != list.id },
     createdAt = list.createdAt.coerceAtLeast(0L),
     updatedAt = maxOf(list.updatedAt, list.deletedAt ?: 0L, 0L)
 )
+
+/** True for the Today's Pending record itself, by its seeded id or its name. */
+@Suppress("USELESS_ELVIS")
+fun isPendingRecord(list: TaskList?): Boolean = list != null &&
+    (list.id == pendingTaskListId || (list.name ?: "").trim().equals(PENDING_LIST_NAME, ignoreCase = true))
 
 fun liveTaskLists(lists: List<TaskList>): List<TaskList> = lists.filter {
     it.id > 0L && it.deletedAt == null && storedTaskListName(it.name)
