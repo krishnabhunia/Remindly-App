@@ -244,6 +244,37 @@ public class PendingReferenceTests
     }
 
     [Fact]
+    public void Editing_only_the_tick_leaves_the_tasks_place_as_it_is()
+    {
+        // The task's list (id 999) has not arrived on this PC yet, so the popup shows it under Un-grouped.
+        var waiting = Task(1, 999, "Garden", false);
+        var ticked = TaskLists.Edited(waiting, waiting, null, referenced: true, wasReferenced: false, Lists, Now);
+        Assert.Equal(999, ticked.ListId);
+        Assert.Equal("Garden", ticked.Group);
+        Assert.True(ticked.InPending);
+        Assert.Equal(Now, ticked.PendingAt);
+        var unticked = TaskLists.Edited(ticked, ticked, null, referenced: false, wasReferenced: true, Lists, Now);
+        Assert.Equal(999, unticked.ListId);
+        Assert.False(unticked.InPending);
+        // Nothing chosen differently: the task is not rewritten.
+        Assert.Same(waiting, TaskLists.Edited(waiting, waiting, null, false, false, Lists, Now));
+        // Another list chosen: it moves, and the reference goes with it.
+        var moved = TaskLists.Edited(ticked, ticked, Office, referenced: true, wasReferenced: true, Lists, Now);
+        Assert.Equal(Office.Id, moved.ListId);
+        Assert.True(TaskLists.InPending(moved, Lists));
+        // A task in a list, tick changed only: same list, reference added.
+        var home = Task(2, Home.Id, "Home");
+        var both = TaskLists.Edited(home, home, Home, referenced: true, wasReferenced: false, Lists, Now);
+        Assert.Equal(Home.Id, both.ListId);
+        Assert.True(both.InPending);
+        // A task that 2.30 to 2.41 stored in Today's Pending, unticked: its real place (no list) is written.
+        var stored = Task(3, Pending.Id, TaskLists.PendingName);
+        var left = TaskLists.Edited(stored, stored, null, referenced: false, wasReferenced: true, Lists, Now);
+        Assert.Null(left.ListId);
+        Assert.False(TaskLists.InPending(left, Lists));
+    }
+
+    [Fact]
     public void The_new_fields_travel_in_the_task_json_and_old_json_reads_as_unset()
     {
         var task = Task(4, Home.Id, "Home", true) with { PendingAt = Now };

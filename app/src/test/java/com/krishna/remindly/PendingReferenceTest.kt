@@ -25,6 +25,33 @@ class PendingReferenceTest {
         Item(id = id, tab = Tab.TASKS, title = "Task $id", listId = listId, group = group, inPending = inPending,
             createdAt = now - 3 * day, updatedAt = now - 3 * day)
 
+    @Test fun editingOnlyTheTickLeavesTheTasksPlaceAsItIs() {
+        // The task's list (id 999) has not arrived on this phone yet, so the editor shows it under Un-grouped.
+        val waiting = task(1, 999, "Garden", false)
+        val ticked = editedTaskPlace(waiting, waiting, null, alsoPending = true, wasInPending = false, lists, now)
+        assertEquals(999L, ticked.listId)
+        assertEquals("Garden", ticked.group)
+        assertEquals(true, ticked.inPending)
+        assertEquals(now, ticked.pendingAt)
+        val unticked = editedTaskPlace(ticked, ticked, null, alsoPending = false, wasInPending = true, lists, now)
+        assertEquals(999L, unticked.listId)
+        assertEquals(false, unticked.inPending)
+        // Another list chosen: it moves, and the reference goes with it.
+        val moved = editedTaskPlace(ticked, ticked, office, alsoPending = true, wasInPending = true, lists, now)
+        assertEquals(office.id, moved.listId)
+        assertTrue(taskInPending(moved, lists))
+        // A task in a list, tick changed only: same list, reference added.
+        val inHome = task(2, home.id, "Home")
+        val both = editedTaskPlace(inHome, inHome, home, alsoPending = true, wasInPending = false, lists, now)
+        assertEquals(home.id, both.listId)
+        assertEquals(true, both.inPending)
+        // A task that 2.30 to 2.41 stored in Today's Pending, unticked: its real place (no list) is written.
+        val stored = task(3, pending.id, PENDING_LIST_NAME)
+        val left = editedTaskPlace(stored, stored, null, alsoPending = false, wasInPending = true, lists, now)
+        assertNull(left.listId)
+        assertFalse(taskInPending(left, lists))
+    }
+
     @Test fun aListThatAlreadyHadAReservedNameStaysAListWithItsTasks() {
         // "Un-grouped" and "Ungrouped" were ordinary names before 2.42; only "Unsorted" was refused.
         val old = TaskList(90, "Ungrouped", createdAt = 1, updatedAt = 1)
