@@ -1,9 +1,9 @@
 {
-  "versionCode": 243009999,
-  "versionName": "2.43.0",
-  "apk": "Remindly_2.43.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.43.0/Remindly_2.43.0.apk",
-  "sha256": "15ae3763f663f2b7fa3e194abf8dde0498d0516200e7a2aefe602214c3d5fc5d",
-  "sizeBytes": 16738509,
-  "notes": "Round 8, part 1 of 3 (designs approved 19 December 2026, \"Perfect and Build\"). Windows and Android. Lists inside lists and the Today's Pending alarm come in parts 2 and 3.\nChanged\n\u2022 Today's Pending shows references. A task lives in one list. Today's Pending shows it too when it is ticked \"Also add to Today's Pending\": it is the same task in both places, so Done, an edit or a delete in one place is the same change in the other. This replaces the rule of 12 December (a task without a list is stored in Today's Pending) and the rule of 15 December (no Unsorted list).\n\u2026"
+  "versionCode": 245009999,
+  "versionName": "2.45.0",
+  "apk": "Remindly_2.45.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.45.0/Remindly_2.45.0.apk",
+  "sha256": "18516cf92e1f6dd9112cdd900a3fa868a0cb17c22ef3a4e1b6048ebd0a8a9c8b",
+  "sizeBytes": 16779297,
+  "notes": "Round 8, part 3 of 3 (designs approved 19 December 2026, \"Perfect and Build\"). Windows and Android.\nAdded\n\u2022 Today's Pending rings at a regular gap while it has pending tasks: every 15, 30 or 45 minutes, or every 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 or 20 hours. It starts on, every 30 minutes, between 08:00 and 22:00, and it can be turned off. The rings sit on fixed times of the day (08:00, 08:30, 09:00 \u2026), so the phone and the PC ring at the same moments.\n\u2026"
 }
