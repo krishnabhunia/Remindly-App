@@ -223,8 +223,13 @@ public sealed partial class ItemsView
         bool? below = null;
         card.SizeChanged += (_, _) =>
         {
-            bar.Visibility = total == 0 || card.ActualWidth < 900 ? Visibility.Collapsed : Visibility.Visible;
-            counts.Visibility = card.ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
+            bool showBar = total > 0 && card.ActualWidth >= 900, showCounts = card.ActualWidth >= 720;
+            bar.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
+            counts.Visibility = showCounts ? Visibility.Visible : Visibility.Collapsed;
+            // A long name wraps instead of pushing the icons and the active count out of the row. The room is worked
+            // out from what this width shows (counts about 170 px, bar 120 px), not from the layout of a moment ago.
+            double beside = icons.ActualWidth + (showCounts ? 170 : 0) + (showBar ? 120 : 0) + count.ActualWidth;
+            nameCell.MaxWidth = Math.Clamp(card.ActualWidth - 100 - beside, 110, 320);
             bool narrow = chips.Children.Count > 0 && card.ActualWidth < ListRowWide;
             if (narrow == below) return;
             below = narrow;
@@ -384,7 +389,9 @@ public sealed partial class ItemsView
             // Board: tick box and name; the date and tags; the icons.
             chips.Margin = new Thickness(28, 2, 0, 0);
             if (added != null) { added.Margin = new Thickness(0, 2, 6, 2); added.FontSize = TextLook.Size(11.5); chips.Children.Add(added); }
-            actions.Margin = new Thickness(24, 4, 0, 0);
+            // The icons use the whole width of the small card: a task can have seven.
+            rowActions.Margin = new Thickness(0);
+            actions.Margin = new Thickness(0, 4, 0, 0);
             actions.HorizontalAlignment = WorkspaceUi.Side;
             body = Ui.Stack(Ui.Columns("Auto,*", check, title), chips, actions);
             padding = new Thickness(10, 8, 8, 6);
@@ -392,20 +399,32 @@ public sealed partial class ItemsView
         else if (style == CardLayouts.Tiles)
         {
             chips.Margin = new Thickness(30, 6, 0, 0);
-            var foot = right ? Ui.Columns("*,Auto", Added(), actions) : Ui.Columns("Auto,*", actions, Added());
-            if (added != null) added.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            foot.Margin = new Thickness(26, 8, 0, 0);
-            body = Ui.Stack(Ui.Columns("Auto,*", check, title), chips, foot);
+            // The day added wraps with the tags, so the last line is free for the icons: a task can have seven,
+            // and they need the whole width of the card.
+            if (added != null) { added.Margin = new Thickness(0, 2, 6, 2); chips.Children.Add(added); }
+            rowActions.Margin = new Thickness(0);
+            actions.Margin = new Thickness(26, 8, 0, 0);
+            actions.HorizontalAlignment = WorkspaceUi.Side;
+            body = Ui.Stack(Ui.Columns("Auto,*", check, title), chips, actions);
             padding = new Thickness(14, 12, 14, 10);
         }
         else if (style == CardLayouts.Panes)
         {
-            title.MaxWidth = 520;
-            actions.HorizontalAlignment = WorkspaceUi.Side;
+            // The name takes the width the pane has and wraps; the icons follow it and move to the next line when
+            // the name is long (as on the Classic card), so they are never pushed out of the card.
+            FrameworkElement first;
             actions.Margin = new Thickness(6, 0, 0, 0);
+            if (right) first = Ui.Columns("Auto,*,Auto", check, title, actions);
+            else
+            {
+                var nameRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+                nameRow.Children.Add(title);
+                nameRow.Children.Add(actions);
+                first = Ui.Columns("Auto,*", check, nameRow);
+            }
             var second = Ui.Columns("*,Auto", chips, Added());
             second.Margin = new Thickness(30, 4, 0, 0);
-            body = Ui.Stack(Ui.Columns("Auto,Auto,*", check, title, actions), second);
+            body = Ui.Stack(first, second);
         }
         else
         {
@@ -424,13 +443,18 @@ public sealed partial class ItemsView
             reflow = card =>
             {
                 bool narrow = chips.Children.Count > 0 && card.ActualWidth < TaskRowWide;
-                if (narrow == below) return;
-                below = narrow;
-                Grid.SetRow(chips, narrow ? 1 : 0);
-                Grid.SetColumn(chips, narrow ? 1 : right ? 2 : 3);
-                Grid.SetColumnSpan(chips, narrow ? (right ? 4 : 3) : 1);
-                chips.Margin = narrow ? new Thickness(2, 0, 0, 2) : new Thickness(0);
-                if (!right && added != null) Grid.SetRow(added, narrow ? 1 : 0);
+                if (narrow != below)
+                {
+                    below = narrow;
+                    Grid.SetRow(chips, narrow ? 1 : 0);
+                    Grid.SetColumn(chips, narrow ? 1 : right ? 2 : 3);
+                    Grid.SetColumnSpan(chips, narrow ? (right ? 4 : 3) : 1);
+                    chips.Margin = narrow ? new Thickness(2, 0, 0, 2) : new Thickness(0);
+                    if (!right && added != null) Grid.SetRow(added, narrow ? 1 : 0);
+                }
+                // A long name wraps instead of pushing the icons and the day added out of the row.
+                bool addedBeside = added != null && (right || !narrow);
+                title.MaxWidth = Math.Clamp(card.ActualWidth - 70 - actions.ActualWidth - (addedBeside ? added!.ActualWidth + 8 : 0), 140, 380);
             };
         }
 
@@ -478,13 +502,16 @@ public sealed partial class ItemsView
                 if (list.Id != pending?.Id) result.Add((list, 0));
             return result;
         }
+        // Every level, however deep (lists inside lists can have any number). A list is taken once, so a parent
+        // link that loops in damaged data cannot make the walk run for ever.
+        var seen = new HashSet<long>();
         void Walk(long parent, int depth)
         {
             foreach (var list in Order(tree.Children(parent)))
             {
-                if (list.Id == pending?.Id) continue;
+                if (list.Id == pending?.Id || !seen.Add(list.Id)) continue;
                 result.Add((list, depth));
-                if (depth < 32) Walk(list.Id, depth + 1);
+                Walk(list.Id, depth + 1);
             }
         }
         Walk(0, 0);
@@ -636,7 +663,7 @@ public sealed partial class ItemsView
 
         var column = Ui.Card(Ui.Stack(head, body));
         column.Padding = new Thickness(0);
-        column.Width = DeckWidth(300);
+        column.Width = DeckWidth(330);
         column.Margin = new Thickness(0, 0, 12, 8);
         column.VerticalAlignment = VerticalAlignment.Top;
         return WorkspaceUi.Identify(column, $"board-column-{id}", name);

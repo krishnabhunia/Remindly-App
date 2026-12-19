@@ -232,9 +232,16 @@ internal static class CardDeckSmoke
             plainAdded = Find<TextBlock>(view, $"task-added-{plain.Id}");
             check(view.CurrentLocation.ListId == list.Id && taskTile.Width == 360 && VisualTreeHelper.GetParent(taskTile) is WrapPanel,
                 p + "inside a list every task is a card in a wrapping row");
+            var tileActions = Require<StackPanel>(view, $"task-row-actions-{plain.Id}");
             check(plainAdded != null && At(plainAdded!).Y > At(Require<Button>(view, $"edit-task-{plain.Id}")).Y + 10
-                && Ancestors(Require<StackPanel>(view, $"task-row-actions-{plain.Id}")).Contains(taskTile),
-                p + "the task card has its icons and the day added on its last line");
+                && Ancestors(tileActions).Contains(taskTile) && At(tileActions).Y > At(plainAdded!).Y + 10,
+                p + "the task card has the day added under the name and its icons alone on the last line");
+            var busyActions = Require<StackPanel>(view, $"task-row-actions-{later.Id}");
+            var busyTile = Require<Border>(view, $"task-card-{later.Id}");
+            check(busyActions.TranslatePoint(new Point(busyActions.ActualWidth, 0), busyTile).X <= busyTile.ActualWidth
+                && Find<TextBlock>(view, $"task-added-{later.Id}") is { } busyAdded
+                && busyAdded.TranslatePoint(new Point(busyAdded.ActualWidth, 0), busyTile).X <= busyTile.ActualWidth,
+                p + "a dated task's icons and its day added both fit inside the card");
             capture(main, "r9-b-tasks");
 
             // ── C · Two panes ──
@@ -257,9 +264,13 @@ internal static class CardDeckSmoke
                 p + "a click opens the list on the right; the tree stays and marks the open list");
             var paneCard = Require<Border>(view, $"task-card-{plain.Id}");
             plainAdded = Find<TextBlock>(view, $"task-added-{plain.Id}");
-            check(pane != null && At(paneCard).X >= pane!.ActualWidth && SameRow<Grid>(Require<Button>(view, $"edit-task-{plain.Id}"), Require<StackPanel>(view, $"task-row-actions-{plain.Id}"))
+            check(pane != null && At(paneCard).X >= pane!.ActualWidth && SameRow<WrapPanel>(Require<Button>(view, $"edit-task-{plain.Id}"), Require<StackPanel>(view, $"task-row-actions-{plain.Id}"))
                 && plainAdded != null && At(plainAdded!).Y > At(Require<Button>(view, $"edit-task-{plain.Id}")).Y + 10,
                 p + "the tasks are two-line cards on the right: name and icons, then the tags and the day added");
+            var paneActions = Require<StackPanel>(view, $"task-row-actions-{later.Id}");
+            var paneBusy = Require<Border>(view, $"task-card-{later.Id}");
+            check(paneActions.TranslatePoint(new Point(paneActions.ActualWidth, 0), paneBusy).X <= paneBusy.ActualWidth,
+                p + "a dated task's icons stay inside its card beside the tree");
             check(Find<TextBlock>(view, "lists-inside-heading") == null && Find<TextBlock>(view, "lists-all-heading") != null,
                 p + "the lists inside are in the tree, so they are not repeated above the tasks");
             Click(Require<Button>(view, $"open-task-list-{weekly.Id}"));
@@ -280,7 +291,7 @@ internal static class CardDeckSmoke
             var column = Require<Border>(view, $"board-column-{list.Id}");
             var first = Require<Border>(view, $"board-column-{pendingId}");
             var second = Require<Border>(view, $"board-column-{TaskLists.UngroupedId}");
-            check(board != null && column.Width == 300 && At(first).X < At(second).X && At(second).X < At(column).X
+            check(board != null && column.Width == 330 && At(first).X < At(second).X && At(second).X < At(column).X
                 && Math.Abs(At(first).Y - At(column).Y) < 1.5,
                 p + "every list is a column: Today's Pending, Un-grouped, then the lists, side by side");
             bool InColumn(Border host, long taskId) => Descendants(host).OfType<Border>().Any(b => AutomationProperties.GetAutomationId(b) == $"task-card-{taskId}");
@@ -293,6 +304,10 @@ internal static class CardDeckSmoke
             check(Find<Button>(view, $"board-more-{list.Id}") is { } rest && Descendants(rest).OfType<TextBlock>().Any(t => t.Text == "1 done")
                 && Find<Button>(view, $"board-add-{list.Id}") != null && Find<TextBlock>(view, $"board-empty-{weekly.Id}")?.Text == "No tasks yet",
                 p + "under the cards: what is not shown, Add task, and No tasks yet for an empty list");
+            var smallCard = Descendants(column).OfType<Border>().First(b => AutomationProperties.GetAutomationId(b) == $"task-card-{later.Id}");
+            var smallActions = Descendants(smallCard).OfType<StackPanel>().First(s => AutomationProperties.GetAutomationId(s) == $"task-row-actions-{later.Id}");
+            check(smallActions.TranslatePoint(new Point(smallActions.ActualWidth, 0), smallCard).X <= smallCard.ActualWidth,
+                p + "a dated task's icons fit inside its small card");
             check(Find<Border>(view, $"board-column-{inner.Id}") is { } innerColumn && InColumn(innerColumn, deep.Id)
                 && Find<TextBlock>(view, $"task-list-path-{inner.Id}")?.Text.Contains(list.Name) == true
                 && Find<StackPanel>(view, $"task-list-icons-{list.Id}") != null && Find<Button>(view, $"edit-task-list-{list.Id}") != null,
