@@ -317,6 +317,8 @@ public sealed record AppSettings
     public int DefaultDueHour { get; init; } = 9;
     public int DeviceTag { get; init; }
     public string Design { get; init; } = Designs.Default;
+    /// <summary>Windows Tasks layout for this profile. Independent of the application design and phone settings.</summary>
+    public string TaskCardLayout { get; init; } = TaskCardLayouts.Classic;
     /// <summary>
     /// Design A's task and list action icons: always visible, or revealed by pointer/keyboard focus.
     /// This PC's appearance choice; preserved on import and never published to Android's settings.

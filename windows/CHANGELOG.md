@@ -4,6 +4,14 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.46.0 — Task card layouts for Windows (20-Dec-2026)
+
+### Added
+- Choose **Settings → Tasks & lists → Task card layout**. Switch between Split view, Gallery,
+  Compact and Board, or choose Classic to keep your current view.
+- See lists and tasks together, expand completed tasks, and add a task directly to a project column.
+  The choice stays with your Windows profile and works with the existing app designs and themes.
+
 ## 2.45.0 — Today's Pending alarm (19-Dec-2026)
 
 Round 8, part 3 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.

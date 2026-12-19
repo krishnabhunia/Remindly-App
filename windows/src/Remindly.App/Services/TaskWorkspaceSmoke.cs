@@ -208,6 +208,7 @@ internal static class TaskWorkspaceSmoke
             await SettingsSearchAndText(main, check, capture);
             await VoiceAddAndSearch(main, check, list);
             await CheckBeforeAdding(main, check, capture, list);
+            await CardLayouts(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -2249,6 +2250,97 @@ internal static class TaskWorkspaceSmoke
             main.ChooseDesign(Designs.Fluent);
             main.Go(main.TasksTab);
             await Idle();
+        }
+    }
+
+    private static async Task CardLayouts(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        var state = AppState.Current;
+        var snapshot = state.TakeSnapshot();
+        long now = state.Now;
+        var project = new TaskList { Id = Ids.Next(), Name = "Card layout project", Pinned = true, CreatedAt = now, UpdatedAt = now };
+        var child = new TaskList { Id = Ids.Next(), Name = "Inside project", ParentId = project.Id, CreatedAt = now, UpdatedAt = now };
+        try
+        {
+            ItemsView.CommandView = ItemsView.AllView;
+            ItemsView.ResetSortAndFilter();
+            main.ChooseDesign(Designs.Fluent);
+            state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = s.TaskLists.Append(project).Append(child).ToList() }));
+            long pending = ItemsView.PendingListId();
+            var task = state.NewItem(Tab.TASKS, "Check card layouts") with
+            {
+                ListId = project.Id, Group = project.Name, InPending = true, DueAt = now + 86400000,
+                Notes = "Keep the original task and date when opening a reference.", AlertType = "OFF",
+            };
+            var done = state.NewItem(Tab.TASKS, "Completed sample") with
+            { ListId = project.Id, Group = project.Name, Done = true, DoneAt = now, AlertType = "OFF" };
+            state.Upsert(task);
+            state.Upsert(done);
+            foreach (string code in new[] { TaskCardLayouts.Split, TaskCardLayouts.Gallery, TaskCardLayouts.Compact, TaskCardLayouts.Board })
+            {
+                await OpenSettings(main, SettingsTabs.Tasks);
+                Require<RadioButton>(main, "settings-task-card-layout-" + code).IsChecked = true;
+                check(state.Settings.TaskCardLayout == code, $"Deck {code}: Settings selects the layout");
+                main.Go(main.TasksTab);
+                await Idle();
+                var view = (ItemsView)main.Page.Content;
+                Require<TextBox>(view, "workspace-search").Clear();
+                view.ShowTaskLists();
+                await Idle();
+                check(Require<FrameworkElement>(view, "task-deck-" + code).IsVisible, $"Deck {code}: overview rendered");
+                if (code == TaskCardLayouts.Board)
+                {
+                    check(Find<Border>(view, $"deck-lane-{project.Id}") != null && Find<Button>(view, $"deck-add-{project.Id}") != null,
+                        "Board: list column and scoped add action");
+                    capture(main, "deck-board");
+                }
+                Click(Require<Button>(view, $"open-task-list-{project.Id}"));
+                await Idle();
+                check(view.CurrentLocation.ListId == project.Id && Find<Border>(view, $"task-card-{task.Id}") != null &&
+                    Find<Button>(view, $"edit-task-{task.Id}") != null, $"Deck {code}: real list and task editor action");
+                if (code != TaskCardLayouts.Board)
+                {
+                    var fold = Require<Expander>(view, $"deck-done-{project.Id}");
+                    fold.IsExpanded = true;
+                    await Idle();
+                    check(Find<Border>(view, $"task-card-{done.Id}") != null, $"Deck {code}: expanding Completed reveals the task");
+                    capture(main, "deck-" + code);
+                }
+                if (code == TaskCardLayouts.Compact)
+                {
+                    Click(Require<Button>(view, $"open-task-list-{project.Id}"));
+                    await Idle();
+                    check(view.CurrentLocation.IsOverview && Find<StackPanel>(view, $"deck-tasks-{project.Id}") == null,
+                        "Compact: a second click collapses the list");
+                    Click(Require<Button>(view, $"task-list-toggle-{project.Id}"));
+                    await Idle();
+                    Click(Require<Button>(view, $"open-task-list-{child.Id}"));
+                    await Idle();
+                    check(view.CurrentLocation.ListId == child.Id && Find<Button>(view, $"deck-add-{child.Id}") != null,
+                        "Compact: a nested empty list has its own add action");
+                }
+                view.OpenTaskList(pending);
+                await Idle();
+                check(Find<Button>(view, $"task-list-badge-{task.Id}") != null &&
+                    state.Item(task.Id)?.DueAt == task.DueAt && state.Item(task.Id)?.ListId == project.Id,
+                    $"Deck {code}: a pending reference retains its home and due time");
+            }
+            await OpenSettings(main, SettingsTabs.Tasks);
+            Require<RadioButton>(main, "settings-task-card-layout-classic").IsChecked = true;
+            main.Go(main.TasksTab);
+            await Idle();
+            var original = (ItemsView)main.Page.Content;
+            original.ShowTaskLists();
+            await Idle();
+            check(Find<Button>(original, $"open-task-list-{project.Id}") != null && Find<Border>(original, $"deck-list-{project.Id}") == null,
+                "Classic restores the original cards");
+        }
+        finally
+        {
+            state.Restore(snapshot);
+            ItemsView.ResetSortAndFilter();
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(Designs.Fluent);
         }
     }
 

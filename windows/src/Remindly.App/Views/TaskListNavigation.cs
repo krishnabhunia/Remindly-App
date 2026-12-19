@@ -125,6 +125,12 @@ public sealed partial class ItemsView
     private void ToggleBranch(long id)
     {
         if (!_openBranches.Remove(id)) _openBranches.Add(id);
+        else if (InlineDeck && CurrentLocation.IsInsideList &&
+            TaskTree.Of(AppState.Current.Settings.TaskLists).IsUnder(CurrentLocation.ListId!.Value, id))
+        {
+            OpenTaskList(id);
+            return;
+        }
         _restoreView = ReadMemory();
         _focusListOnReturn = id;
         Refresh();
@@ -474,6 +480,7 @@ public sealed partial class ItemsView
         // Design A: a page opened by moving forward starts without a search; Back returns to the results.
         RestoreMemory(_left ? _navigation.GoWithoutSearch(target, ReadMemory()) : _navigation.Go(target, ReadMemory()));
         CommandView = target.QuickView;
+        _revealDeckEntry = target.IsInsideList;
         Refresh();
         SyncMenu();
     }
@@ -758,7 +765,8 @@ public sealed partial class ItemsView
 
     private bool TryShowTaskLists(long now, string query)
     {
-        if (_tab != Tab.TASKS || !CurrentLocation.IsOverview) return false;
+        bool insideDeck = InlineDeck && CurrentLocation.IsInsideList && query.Length == 0;
+        if (_tab != Tab.TASKS || (!CurrentLocation.IsOverview && !insideDeck)) return false;
         var state = AppState.Current;
         var lists = TaskLists.Live(state.Settings.TaskLists);
         // 2.38: a task without a list is shown in Today's Pending. If that list does not exist yet, it is created
@@ -780,7 +788,7 @@ public sealed partial class ItemsView
         {
             // Round 3, step 4 (design A): Sort and Filter choose the order and the kind of list. A search has its
             // own results page (ShowSearchResults), so there is no query here.
-            filtered = flat = TaskFind.ListFilterCount(_listType) > 0;
+            filtered = flat = !insideDeck && TaskFind.ListFilterCount(_listType) > 0;
             order = set => TaskFind.SortLists(set.Select(l => Stat(l, lists)), _listSort, _listReversed, pending?.Id);
             visible = order(flat ? lists.Where(l => TaskFind.ListMatches(l, _listType)) : tree.Children(0));
             if (filtered) _count.Text += $" · {visible.Count} shown by the filter";
@@ -804,6 +812,11 @@ public sealed partial class ItemsView
         // A name search (designs B, C and D) matches Un-grouped on its own name, whatever Today's Pending does.
         var (showPending, showUngrouped) = TaskWorkspaceRules.StandingCards(
             pending != null && visible.Any(l => l.Id == pending.Id), Finding ? null : query);
+        if (DeckLayout != TaskCardLayouts.Classic)
+        {
+            ShowDecks(now, lists, pending, showPending, showUngrouped, visible, branch, tree, filtered);
+            return true;
+        }
         bool standing = showPending || showUngrouped;
         if (standing)
         {
@@ -909,7 +922,10 @@ public sealed partial class ItemsView
             var heading = WorkspaceUi.Identify(Ui.Header($"Tasks · {found.Tasks.Count}"), "search-tasks-heading", "Tasks");
             if (cards.Children.Count > 0) heading.Margin = new Thickness(heading.Margin.Left, 14, heading.Margin.Right, heading.Margin.Bottom);
             cards.Children.Add(heading);
-            foreach (var item in found.Tasks) cards.Children.Add(ItemCard(item, now, taskBadge: TaskBadge(item, always: true)));
+            foreach (var item in found.Tasks)
+                cards.Children.Add(DeckLayout == TaskCardLayouts.Classic
+                    ? ItemCard(item, now, taskBadge: TaskBadge(item, always: true))
+                    : DeckTaskCard(item, now, DeckLayout, TaskBadge(item, always: true)));
         }
         ReplaceBody(Ui.Scroll(cards));
     }
@@ -1049,6 +1065,12 @@ public sealed partial class ItemsView
     /// <summary>One list as a card: name, counts, progress. Used by the overview and by the search results.</summary>
     private FrameworkElement ListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending, CardPlace? place = null)
     {
+        if (DeckLayout != TaskCardLayouts.Classic)
+        {
+            var deckCard = DeckListCard(id, name, icon, record, lists, pending, place, DeckLayout, false, () => OpenTaskList(id));
+            deckCard.Margin = new Thickness(0, 0, 0, 8);
+            return deckCard;
+        }
         var members = ListMembers(id);
         int active = members.Count(i => !i.Done), done = members.Count(i => i.Done);
         // Designs B, C and D: ⋯ opens the list's menu. Design A (2.38, Round 6 option A): no ⋯ — the same actions are
@@ -1211,9 +1233,9 @@ public sealed partial class ItemsView
         return level;
     }
 
-    internal static ContextMenu ListMenu(TaskList? record, long id)
+    internal static ContextMenu ListMenu(TaskList? record, long id, bool roundForDeck = false)
     {
-        if (WorkspaceUi.ButtonsLeft)
+        if (WorkspaceUi.ButtonsLeft || roundForDeck)
         {
             var icons = WorkspaceUi.RoundMenu("list-icon-panel");
             bool hasTasks = TaskShareSource.ForList(id).Items.Count > 0;

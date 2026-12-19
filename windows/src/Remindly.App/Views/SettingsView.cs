@@ -51,6 +51,7 @@ public sealed class SettingsView : Grid, IPage
         ["tray"] = "settings-close-to-tray", ["phone"] = "settings-phone",
         ["design"] = "settings-design", ["side"] = "settings-buttons-side", ["icons"] = "settings-action-icons",
         ["colour"] = "settings-coloured-text", ["scale"] = "settings-text-scale", ["textstyles"] = "settings-text-styles",
+        ["cardlayout"] = "settings-task-card-layout",
         ["pending"] = "settings-pending-list", ["addpending"] = "settings-add-to-pending", ["pendingdone"] = "settings-pending-done", ["listlevels"] = "settings-list-levels", ["pendingalarm"] = "settings-pending-alarm",
         ["added"] = "settings-show-added", ["sortlists"] = "settings-default-list-sort",
         ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
@@ -183,6 +184,13 @@ public sealed class SettingsView : Grid, IPage
         Add(SettingsTabs.SecAppearance, Card(LookSection(state)));
         // Design A (step 6): the text size for the whole app, and font, size, colour and bold for each part.
         if (stepSix) Add(SettingsTabs.SecAppearance, Card(TextSection(state)));
+
+        // All Windows designs use the same profile preference. Tasks reads it on the next Refresh,
+        // so changing it does not rebuild the shell or discard an unfinished quick-add draft.
+        var layout = Section("Task card layout", "Choose how lists and tasks appear in this Windows profile. The app design stays the same.");
+        layout.Children.Add(Radios("settings-task-card-layout", "Task card layout", TaskCardLayouts.Choices,
+            TaskCardLayouts.Normalize(s.TaskCardLayout), code => state.UpdateSettingsQuiet(x => x with { TaskCardLayout = code })));
+        Add(SettingsTabs.SecSharing, Card(layout));
 
         // ── Tasks & lists (design A, step 6): Today's Pending, the added day, the default sorts ──
         if (stepSix)

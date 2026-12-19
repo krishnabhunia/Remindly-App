@@ -202,7 +202,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             ReplaceBody(WithListsInside(Ui.Scroll(empty), listsInside));
             return;
         }
-        ReplaceBody(WithListsInside(_design switch
+        ReplaceBody(WithListsInside(DeckLayout != TaskCardLayouts.Classic ? DeckGroupBody(shown, now) : _design switch
         {
             Designs.Board when !_doneView => BoardBody(shown, now),
             Designs.Command => TableBody(shown, now),
@@ -523,11 +523,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     /// icon on the row — Done · Snooze · Move to today · Open link · Delete — with no ⋯ and no popup. Elsewhere:
     /// Snooze, Delete and ⋯ (round 3). None while the countdown runs — Undo is there instead.
     /// </summary>
-    private static StackPanel RowActions(Item item, bool asToday = false)
+    private static StackPanel RowActions(Item item, bool asToday = false, bool deckActions = false)
     {
-        if (item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft)
+        if (item.Tab == Tab.TASKS && (WorkspaceUi.ButtonsLeft || deckActions))
         {
-            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday),
+            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday, deckActions),
                 action => $"task-{action["task-action-".Length..]}-{item.Id}");
             icons.Margin = new Thickness(2, 0, 8, 0);
             return icons;
@@ -637,10 +637,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         return TaskLists.InPending(item, lists) ? "In " + TaskLists.PendingName : null;
     }
 
-    internal static ContextMenu ItemMenu(Item item, bool asToday = false)
+    internal static ContextMenu ItemMenu(Item item, bool asToday = false, bool deckActions = false)
     {
         var state = AppState.Current;
-        if (WorkspaceUi.ButtonsLeft && item.Tab == Tab.TASKS)
+        if ((WorkspaceUi.ButtonsLeft || deckActions) && item.Tab == Tab.TASKS)
         {
             var panel = WorkspaceUi.RoundMenu("task-action-panel");
             var current = state.Item(item.Id) ?? item;
