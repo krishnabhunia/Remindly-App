@@ -109,6 +109,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -150,6 +151,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority as GmsPriority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -192,6 +194,15 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     val listsInside = homeTaskList?.let { taskTree.children(it.id) }.orEmpty()
     val canCreateHere = tab != Tab.TASKS || !taskListsFirst(settings) || inTaskList
     if (tab == Tab.TASKS) SideEffect { PendingView.open.value = inPendingView }
+    // Today's Pending changes by itself when the day changes (a task done yesterday leaves it, a pending one is
+    // "Carried over"). While the page stays open across midnight this value changes then, so the page is drawn again.
+    val pendingDay by produceState(initialValue = 0L, inPendingView) {
+        while (inPendingView) {
+            val now = System.currentTimeMillis()
+            delay((nextLocalDayStart(now) - now).coerceAtLeast(0L) + 1_000L)
+            value = System.currentTimeMillis()
+        }
+    }
     // Items added OUTSIDE a real list (Classic, Unsorted is excluded on purpose, Buy Now) land in the default list.
     val addList: ShopList? = theList ?: if (tab == Tab.SHOP && openList != UNSORTED_LIST_ID)
         settings.shopDefaultListId?.let { d -> liveLists(settings.shopLists).firstOrNull { it.id == d } } else null
@@ -286,7 +297,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     val tabItems = allItems.filter { it.tab == tab && it.deletedAt == null }
         .let { items -> when {
             inShopList -> itemsInList(items, openList!!, settings.shopLists)
-            inTaskList -> tasksInList(items, openList!!, settings.taskLists, System.currentTimeMillis(), settings.pendingDoneLeaves)
+            inTaskList -> tasksInList(items, openList!!, settings.taskLists, maxOf(System.currentTimeMillis(), pendingDay), settings.pendingDoneLeaves)
             else -> items
         } }
     // v1.79 (Q11): the header used to count tabItems while the list applied two further filters,

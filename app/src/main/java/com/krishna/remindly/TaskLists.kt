@@ -114,6 +114,19 @@ fun taskListIdOf(item: Item, lists: List<TaskList>): Long? {
     return id?.takeIf { it != pendingTaskList(live)?.id }
 }
 
+/** What a card in Today's Pending says about where the task lives: its own list's name, or Un-grouped without one. */
+fun pendingHomeChip(item: Item, lists: List<TaskList>): String = taskListNameOf(taskListIdOf(item, lists), lists)
+
+/** The start of the day after [now], in [zone]: when Today's Pending next changes by itself. */
+fun nextLocalDayStart(now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+    val cal = java.util.Calendar.getInstance(zone)
+    cal.timeInMillis = now
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+    return cal.timeInMillis
+}
+
 fun taskListNameOf(listId: Long?, lists: List<TaskList>): String =
     listId?.let { id -> liveTaskLists(lists).firstOrNull { it.id == id }?.name } ?: UNGROUPED_LIST_NAME
 
