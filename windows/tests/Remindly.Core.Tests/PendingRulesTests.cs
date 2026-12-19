@@ -6,8 +6,8 @@ namespace Remindly.Core.Tests;
 
 /// <summary>
 /// 2.38 (approved 15 Dec 2026): inside Today's Pending every card reads today's date, without a time.
-/// 2.42 (approved 19 Dec 2026) replaces 2.38's "no Unsorted list": a task without a list lives in Un-grouped, and
-/// Today's Pending shows it as a reference. Both are rules for showing: a task from before 2.42 is not rewritten.
+/// 2.43 (approved 19 Dec 2026) replaces 2.38's "no Unsorted list": a task without a list lives in Un-grouped, and
+/// Today's Pending shows it as a reference. Both are rules for showing: a task from before 2.43 is not rewritten.
 /// </summary>
 public class PendingRulesTests
 {
@@ -24,7 +24,7 @@ public class PendingRulesTests
         var items = new[] { loose, Task(2, Work.Id, "Work"), Task(3, Pending.Id, TaskLists.PendingName) };
         Assert.Equal(TaskLists.UngroupedId, TaskLists.HomeIdOf(loose, lists));
         Assert.Null(TaskLists.ListIdOf(loose, lists));                 // the task's own list is still "none"
-        // Tasks from before 2.42: the one without a list and the one 2.30 to 2.41 stored in Today's Pending.
+        // Tasks from before 2.43: the one without a list and the one 2.30 to 2.41 stored in Today's Pending.
         Assert.Equal(new long[] { 1, 3 }, TaskLists.Members(items, Pending.Id, lists).Select(i => i.Id));
         Assert.Equal(new long[] { 2 }, TaskLists.Members(items, Work.Id, lists).Select(i => i.Id));
         Assert.Equal(new long[] { 1, 3 }, TaskLists.Members(items, TaskLists.UngroupedId, lists).Select(i => i.Id));
@@ -55,7 +55,7 @@ public class PendingRulesTests
     {
         var withoutPending = new[] { Work };
         Assert.True(TaskLists.NeedsPending(new[] { Task(1) }, withoutPending));
-        Assert.True(TaskLists.NeedsPending(new[] { Task(1, Work.Id, "Work") }, withoutPending));   // 2.42: also with no loose task
+        Assert.True(TaskLists.NeedsPending(new[] { Task(1, Work.Id, "Work") }, withoutPending));   // 2.43: also with no loose task
         Assert.True(TaskLists.NeedsPending(Array.Empty<Item>(), withoutPending));
         Assert.False(TaskLists.NeedsPending(new[] { Task(1) }, new[] { Pending, Work }));            // already there
         // A task without a list has a home before and after: Un-grouped. Creating the list only adds the place that shows it.

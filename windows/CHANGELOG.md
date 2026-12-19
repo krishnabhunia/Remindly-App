@@ -4,7 +4,7 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
-## 2.42.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
+## 2.43.0 — Today's Pending holds references; Un-grouped; copy and move (19-Dec-2026)
 
 Round 8, part 1 of 3 (designs approved 19 December 2026, "Perfect and Build"). Windows and Android.
 Lists inside lists and the Today's Pending alarm come in parts 2 and 3.
@@ -32,7 +32,7 @@ Lists inside lists and the Today's Pending alarm come in parts 2 and 3.
 - The task popup's list box starts with **Un-grouped (no list)**; Today's Pending is not a list to store a task in.
 
 ### Good to know
-- Both the phone and the PC need 2.42.0 or newer. An older Remindly does not know the reference and drops it when
+- Both the phone and the PC need 2.43.0 or newer. An older Remindly does not know the reference and drops it when
   it edits a task.
 - Voice: "Add …" with no list named now goes to Un-grouped (and to Today's Pending as the checkbox says).
 

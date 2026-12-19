@@ -182,7 +182,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
     val theList: ShopList? = if (inShopList) liveLists(settings.shopLists).firstOrNull { it.id == openList } else null
     val taskList: TaskList? = if (inTaskList) liveTaskLists(settings.taskLists).firstOrNull { it.id == openList } else null
     val taskSort = if (inTaskList && settings.tasksSort == "GROUP") "DATE" else settings.tasksSort
-    // 2.42: Today's Pending shows references. A task added there (or in Un-grouped) is saved without a list, so
+    // 2.43: Today's Pending shows references. A task added there (or in Un-grouped) is saved without a list, so
     // every open list can take a new task: homeTaskList is the list it is stored in (null = Un-grouped).
     val inPendingView = inTaskList && openList == pendingTaskListIdIn(settings.taskLists)
     val homeTaskList: TaskList? = taskList?.takeIf { !inPendingView }
@@ -385,7 +385,7 @@ fun ListPage(tab: Tab, isDone: Boolean, onSwitchDone: (Boolean) -> Unit,
             Feedback.toast(context, "This list is no longer available. Choose another list.")
             return
         }
-        // 2.42: with no list the task is saved in Un-grouped. Today's Pending shows it as a reference: always when
+        // 2.43: with no list the task is saved in Un-grouped. Today's Pending shows it as a reference: always when
         // it is added inside Today's Pending, else as Settings → "Also add to Today's Pending" says.
         val quickInPending = tab == Tab.TASKS && (inPendingView || settings.taskAddToPending)
         if (quickInPending) TaskListStore.ensurePending(context)
@@ -1330,7 +1330,7 @@ fun AddEditSheet(
     // v2.11 (N48): a NEW Buy item opened from inside a list lands in that list (shop + Private follow it).
     listPrefill: ShopList? = null,
     taskListPrefill: TaskList? = null,
-    // 2.42: true when the sheet was opened inside Today's Pending — the checkbox then starts ticked.
+    // 2.43: true when the sheet was opened inside Today's Pending — the checkbox then starts ticked.
     pendingPrefill: Boolean? = null,
     prevItem: Item? = null,
     nextItem: Item? = null,
@@ -1394,7 +1394,7 @@ fun AddEditSheet(
     // The list the editor opened with (null = Un-grouped). Lists that arrive while it is open do not change it.
     val openedTaskListId = remember { existing?.let { taskListIdOf(it, settings.taskLists) } }
     var taskListError by remember { mutableStateOf(false) }
-    // 2.42: "Also add to Today's Pending" — a reference to this task, not a second copy.
+    // 2.43: "Also add to Today's Pending" — a reference to this task, not a second copy.
     val startInPending = remember(existing?.id) {
         if (tab != Tab.TASKS) false
         else existing?.let { taskInPending(it, settings.taskLists) } ?: (pendingPrefill ?: settings.taskAddToPending)
@@ -1524,7 +1524,7 @@ fun AddEditSheet(
         // v1.86 (N24): "No Reminders" saves through ONE gate — clearSchedule zeroes due/snooze/
         // repeat (⚑ a live snooze dies here; a never-alerting item must not ring — logged) and
         // preserves alertType, missedAt, returnAt, expiryAt. Shop can't reach NONE (D1 clamp).
-        // 2.42: the place and the reference. A task from before 2.42 that is left where it is, with the tick as it
+        // 2.43: the place and the reference. A task from before 2.43 that is left where it is, with the tick as it
         // was, is not rewritten (it is shown by rule). Another list moves it; a change of the tick alone writes only
         // the reference, so a task whose list has not arrived yet keeps that list.
         val placed = if (tab != Tab.TASKS) built else {
@@ -1580,7 +1580,7 @@ fun AddEditSheet(
 
             when (tab) {
                 Tab.TASKS -> {
-                    // 2.42: Today's Pending is not a list a task is stored in; "Un-grouped" means no list.
+                    // 2.43: Today's Pending is not a list a task is stored in; "Un-grouped" means no list.
                     val pickable = liveTaskLists(settings.taskLists).filter { !isPendingTaskList(it, settings.taskLists) }
                     if (taskListsFirst(settings)) TaskEditorListDropdown(
                         lists = pickable, selectedId = selectedTaskListId,
@@ -2842,7 +2842,7 @@ private fun TaskEditorListDropdown(
             modifier = Modifier.menuAnchor().fillMaxWidth()
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            // 2.42: Un-grouped is the first choice; choosing it takes the task out of its list.
+            // 2.43: Un-grouped is the first choice; choosing it takes the task out of its list.
             DropdownMenuItem(text = { Text("🗂 $UNGROUPED_LIST_NAME (no list)") }, onClick = { onPick(null); expanded = false })
             lists.sortedBy { it.name.lowercase() }.forEach { list ->
                 DropdownMenuItem(text = { Text("${list.icon ?: "📋"} ${list.name}") }, onClick = { onPick(list); expanded = false })

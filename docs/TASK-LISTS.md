@@ -192,7 +192,7 @@ backup import and a cloud merge.
 | 15 | Coloured text | Off: list names, the day added and overdue dates use the plain text colour. A colour chosen in Text styles still applies | `TextLook.Meaning` |
 | 16 | Show the day a task was added | Off: no "Added …" line on task cards. The stored day is not changed | `ItemsView.AddedText` |
 
-## Today's Pending holds references; Un-grouped (2.42.0, round 8 part 1, approved 19 December 2026)
+## Today's Pending holds references; Un-grouped (2.43.0, round 8 part 1, approved 19 December 2026)
 
 Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 3 to 7, 9 and 10). Windows and Android. Lists inside lists and the alarm are parts 2 and 3.
 
@@ -200,15 +200,15 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 3 to 7, 9
 |---|---|---|
 | 1 | One home | A task lives in exactly one list (`listId`), or in **Un-grouped** when it has none. Un-grouped has no record: it is list 0 on Windows and `UNSORTED_LIST_ID` on Android, as the old Unsorted was. Its name, "Ungrouped" and "Unsorted" cannot be used for a list |
 | 2 | Reference | `inPending` (true / false / unset) on the task shows it in Today's Pending as well. It is one record, so Done, edits and deletes are the same change in both places. `pendingAt` is when it was put there |
-| 3 | Tasks from before 2.42 | Not rewritten. Unset `inPending` means: referenced when the task has no list of its own. A task that Windows 2.30 to 2.41 stored in Today's Pending (`listId` = that list) lives in Un-grouped by rule and is referenced. The first change of its list or of the tick writes both down (`Settle`) |
+| 3 | Tasks from before 2.43 | Not rewritten. Unset `inPending` means: referenced when the task has no list of its own. A task that Windows 2.30 to 2.41 stored in Today's Pending (`listId` = that list) lives in Un-grouped by rule and is referenced. The first change of its list or of the tick writes both down (`Settle`) |
 | 4 | Today's Pending | The default list, always there (created on first run, same seeded id on both devices), pinned, cannot be renamed, deleted or chosen as a task's list |
 | 5 | New task | New task / edit popup: list box starts with "Un-grouped (no list)"; checkbox **Also add to Today's Pending**. Quick add: checkbox beside Add on Windows; on Android quick add follows the setting. Inside Today's Pending a new task is always referenced and is saved in Un-grouped |
 | 6 | Row actions | Copy to Today's Pending, Remove from Today's Pending (the reference only), Move to another list… (keeps the reference). Windows: icons in design A, ⋯ lines in B, C, D. Android: the checkbox and the List field in the task's sheet |
 | 7 | Done | A Done task stays in Today's Pending for the day it was done and leaves the next morning; setting "Leaves at once". It stays Done in its own list. Back to Active shows it again |
 | 8 | Labels | Inside Today's Pending: the task's own list on every row, **Carried over** when `pendingAt` (else the day added) is before today. Elsewhere: **In Today's Pending** |
 | 9 | Settings | "Start with Also add to Today's Pending ticked" (default on) and "A task marked Done in Today's Pending". On Windows they are kept on that PC. On Android they are part of the phone's settings, so they sync between the phones of one account like the phone's other settings; a PC does not follow them |
-| 10 | Older versions | A Remindly older than 2.42 ignores `inPending` and drops it when it edits the task; both devices need 2.42 |
-| 11 | Names that are now reserved | "Un-grouped" and "Ungrouped" are refused for a new list or a rename. A list that already had such a name (only "Unsorted" was refused before 2.42) stays a list with its tasks (`StoredName` / `storedTaskListName`) and is renamed when it is next edited |
+| 10 | Older versions | A Remindly older than 2.43 ignores `inPending` and drops it when it edits the task; both devices need 2.43 |
+| 11 | Names that are now reserved | "Un-grouped" and "Ungrouped" are refused for a new list or a rename. A list that already had such a name (only "Unsorted" was refused before 2.43) stays a list with its tasks (`StoredName` / `storedTaskListName`) and is renamed when it is next edited |
 
 Code: `TaskLists.cs` (InPending, ShownInPending, CarriedOver, AddToPending, RemoveFromPending, MoveTo, Place, Settle, Members),
 `TaskNavigation.cs` (QuickAddTarget, QuickAddReferenced, TaskMenuActions), `Views/MoveTaskWindow.cs`, `ItemsView.cs`, `TaskListNavigation.cs`,

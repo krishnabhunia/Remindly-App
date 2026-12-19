@@ -9,7 +9,7 @@ import org.junit.Test
 import java.util.TimeZone
 
 /**
- * 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references. A task lives in exactly one list, or in
+ * 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references. A task lives in exactly one list, or in
  * Un-grouped without one; a flag on the task shows it in Today's Pending as well. The same rules, with the same
  * results, as Windows' PendingReferenceTests.
  */
@@ -58,7 +58,7 @@ class PendingReferenceTest {
     }
 
     @Test fun aListThatAlreadyHadAReservedNameStaysAListWithItsTasks() {
-        // "Un-grouped" and "Ungrouped" were ordinary names before 2.42; only "Unsorted" was refused.
+        // "Un-grouped" and "Ungrouped" were ordinary names before 2.43; only "Unsorted" was refused.
         val old = TaskList(90, "Ungrouped", createdAt = 1, updatedAt = 1)
         val all = listOf(pending, home, old, TaskList(92, "Unsorted", createdAt = 1, updatedAt = 1))
         assertEquals(listOf(77L, 90L), liveTaskLists(all).filter { it.id != pending.id }.map { it.id }.sorted())
@@ -78,7 +78,7 @@ class PendingReferenceTest {
     }
 
     @Test fun todaysPendingIsNeverARecursiveList() {
-        // The list could be edited on the phone before 2.42. Its tasks are references now, so a reset must not reach them.
+        // The list could be edited on the phone before 2.43. Its tasks are references now, so a reset must not reach them.
         val cycled = pending.copy(type = TASK_LIST_RECURSIVE, cycleMode = "DAILY", cycleFrom = 1, updatedAt = 5)
         assertNull(healTaskList(cycled).type)
         assertFalse(isRecursiveList(mergeTaskLists(listOf(cycled), listOf(home)).first { it.id == cycled.id }))
@@ -180,7 +180,7 @@ class PendingReferenceTest {
         val plain = moveTaskTo(task(3, home.id, "Home"), office, lists)
         assertNull(plain.inPending)                                                 // not referenced before or after: nothing written
         assertFalse(taskInPending(plain, lists))
-        // A task from before 2.42 in a list, moved to Un-grouped, must not start to show in Today's Pending.
+        // A task from before 2.43 in a list, moved to Un-grouped, must not start to show in Today's Pending.
         val out = moveTaskTo(task(3, home.id, "Home"), null, lists)
         assertEquals(false, out.inPending)
         assertFalse(taskInPending(out, lists))
@@ -230,7 +230,7 @@ class PendingReferenceTest {
         val yesterday = task(2, inPending = true).copy(pendingAt = now - day)
         assertFalse(taskCarriedOver(today, lists, now, utc))
         assertTrue(taskCarriedOver(yesterday, lists, now, utc))
-        assertTrue(taskCarriedOver(task(3), lists, now, utc))                       // from before 2.42: the day it was added
+        assertTrue(taskCarriedOver(task(3), lists, now, utc))                       // from before 2.43: the day it was added
         assertFalse(taskCarriedOver(yesterday.copy(done = true, doneAt = now), lists, now, utc))
         assertFalse(taskCarriedOver(task(4, home.id, "Home"), lists, now, utc))
     }

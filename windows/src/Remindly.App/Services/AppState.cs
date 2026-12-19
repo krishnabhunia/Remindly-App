@@ -556,7 +556,7 @@ public sealed class AppState
     public bool ResetRecursiveLists()
     {
         bool any = false;
-        // Today's Pending shows references: a cycle it was given before 2.42 never resets tasks of other lists.
+        // Today's Pending shows references: a cycle it was given before 2.43 never resets tasks of other lists.
         foreach (var list in TaskLists.Live(Data.Settings.TaskLists)
                      .Where(l => TaskListCycle.IsRecursive(l) && !TaskLists.IsPending(l, Data.Settings.TaskLists)).ToList())
         {

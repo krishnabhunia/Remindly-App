@@ -97,7 +97,7 @@ fun TaskListsScreen(onOpenList: (Long) -> Unit, onOpenGear: () -> Unit) {
     var showSharedHub by remember { mutableStateOf(false) }
     val lists = settings.taskLists
     val taskItems = remember(allItems) { allItems.filter { it.tab == Tab.TASKS && it.deletedAt == null } }
-    // 2.42: Today's Pending (references) and Un-grouped (no list) are always here, above the lists.
+    // 2.43: Today's Pending (references) and Un-grouped (no list) are always here, above the lists.
     val pendingId = remember(lists) { pendingTaskListIdIn(lists) }
     val stats = remember(taskItems, lists) {
         liveTaskLists(lists).associate { list -> list.id to taskListStats(tasksInList(taskItems, list.id, lists), list.updatedAt) }
@@ -304,12 +304,12 @@ private fun TaskListCard(
     }
 }
 
-/** 2.42: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
+/** 2.43: true while the open Tasks page is Today's Pending, so a task card knows which chips to show. */
 object PendingView {
     val open = mutableStateOf(false)
 }
 
-/** 2.42: the card of a standing list — Today's Pending or Un-grouped. It has no menu: neither can be renamed or deleted. */
+/** 2.43: the card of a standing list — Today's Pending or Un-grouped. It has no menu: neither can be renamed or deleted. */
 @Composable
 private fun TaskStandingCard(icon: String, name: String, caption: String, active: Int, pal: TabPalette, onOpen: () -> Unit) {
     Row(

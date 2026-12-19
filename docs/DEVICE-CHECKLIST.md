@@ -905,7 +905,7 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 9 | Android | Two IDs saved, Home active → ⋮ on Home → Remove from this phone → choose Work → Remove. | Signed out of Home, backup listed in Backup & Restore → set-aside data, Home gone, phone switches to Work (chooser only if Google asks). |
 | 10 | Android | Only one ID saved, active → Remove. | Phone stays on "This phone, no account"; backup kept. |
 
-## R8. TODAY'S PENDING AS REFERENCES · UN-GROUPED (2.42.0) — phone and PC both on 2.42.0, same Google ID
+## R8. TODAY'S PENDING AS REFERENCES · UN-GROUPED (2.43.0) — phone and PC both on 2.43.0, same Google ID
 
 | SrNo. | Do this | Expect |
 |---|---|---|

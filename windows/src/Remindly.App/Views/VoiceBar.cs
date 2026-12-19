@@ -72,7 +72,7 @@ public sealed partial class ItemsView
     private void Act(VoiceCommand command, VoiceMode mode, bool asHeard = false, (long? ListId, string Name)? place = null)
     {
         string heard = command.Heard.Length == 0 ? "" : $"Heard: “{command.Heard}”";
-        // 2.42: with no list named and none open the task goes to Un-grouped; Today's Pending shows it as quick add does.
+        // 2.43: with no list named and none open the task goes to Un-grouped; Today's Pending shows it as quick add does.
         string defaultList = place is { } shown ? shown.Name : CurrentLocation.IsInsideList && CurrentList is { } open ? open.Name : TaskLists.UngroupedName;
         string will = VoiceCommands.Preview(command, defaultList);
         switch (command.Kind)

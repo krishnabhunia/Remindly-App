@@ -225,8 +225,8 @@ data class Item(
     // TaskList for Tasks, ShopList for Buy (null = Unsorted); IDs are scoped by the item's tab. `group` keeps mirroring
     // the list's NAME so older app versions and the Classic view still see the same grouping.
     val listId: Long? = null,
-    // 2.42: the task is also shown in Today's Pending, as a reference; it still lives in its own list (or in
-    // Un-grouped). null on a task from before 2.42: then a task without a list of its own counts as referenced
+    // 2.43: the task is also shown in Today's Pending, as a reference; it still lives in its own list (or in
+    // Un-grouped). null on a task from before 2.43: then a task without a list of its own counts as referenced
     // (taskInPending). pendingAt = when it was put there; before today = "Carried over".
     val inPending: Boolean? = null,
     val pendingAt: Long? = null,
@@ -974,7 +974,7 @@ data class AppSettings(
     val globalTaskListsFirst: Boolean = true,
     val tasksListsFirst: Int = -1,              // -1 inherit, 0 classic tasks, 1 lists first
     val taskListSort: String = "RECENT",        // RECENT | AZ
-    // 2.42 (round 8): Today's Pending holds references. "Also add to Today's Pending" starts ticked on a new task;
+    // 2.43 (round 8): Today's Pending holds references. "Also add to Today's Pending" starts ticked on a new task;
     // a task marked Done leaves Today's Pending the next morning (NEXT_DAY) or at once (NOW).
     val taskAddToPending: Boolean = true,
     val pendingDoneLeaves: String = PENDING_LEAVE_NEXT_DAY,

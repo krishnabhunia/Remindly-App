@@ -42,7 +42,7 @@ public sealed class ItemEditor : EditorWindow
     private ComboBox? _taskList, _taskStatus, _list, _unit, _shop, _product, _lapseUnit, _platform;
     private TextBox? _qty, _price, _lapse, _url, _topic, _hours;
     private CheckBox? _staple;
-    // 2.42: "Also add to Today's Pending" — the task is shown there as a reference.
+    // 2.43: "Also add to Today's Pending" — the task is shown there as a reference.
     private CheckBox? _alsoPending;
     private readonly bool _startReferenced;
     /// <summary>The list the popup opened with (0 = Un-grouped). Lists that arrive while it is open do not change it.</summary>
@@ -55,7 +55,7 @@ public sealed class ItemEditor : EditorWindow
         var item = state.NewItem(tab, title);
         if (dueAt is long due) item = item with { DueAt = due, DueHasTime = true };
         else item = state.WithNewDue(item, editor: true);
-        // 2.42: opened inside Today's Pending, the task is saved in Un-grouped and the checkbox starts ticked.
+        // 2.43: opened inside Today's Pending, the task is saved in Un-grouped and the checkbox starts ticked.
         bool fromPending = tab == Tab.TASKS && listId is > 0 && TaskLists.Pending(state.Settings.TaskLists)?.Id == listId;
         if (fromPending) listId = TaskLists.UngroupedId;
         if (tab == Tab.TASKS && listId is > 0)
@@ -153,7 +153,7 @@ public sealed class ItemEditor : EditorWindow
     private void BuildTaskList(Item item, AppState state)
     {
         _taskList = WorkspaceUi.Identify(new ComboBox { DisplayMemberPath = "Label" }, "task-editor-list", "Task list");
-        // 2.42: no list means Un-grouped, the first choice. Today's Pending is not a list a task is stored in: it
+        // 2.43: no list means Un-grouped, the first choice. Today's Pending is not a list a task is stored in: it
         // shows references, which is what the checkbox under this row is for.
         _taskList.Items.Add(new TaskChoice(TaskLists.UngroupedId, TaskLists.UngroupedName + " (no list)"));
         var all = state.Settings.TaskLists;
@@ -373,7 +373,7 @@ public sealed class ItemEditor : EditorWindow
             var list = choice.Id is > 0 ? TaskLists.Live(lists).FirstOrDefault(l => l.Id == choice.Id) : null;
             if (choice.Id is > 0 && list == null)
             { ShowWarning("That list is no longer available. Select another task list."); return false; }
-            // A task from before 2.42 that is left where it is, with the tick as it was, is not rewritten: it is
+            // A task from before 2.43 that is left where it is, with the tick as it was, is not rewritten: it is
             // shown by rule. Another list moves it; a change of the tick alone writes only the reference.
             draft = _isNew ? TaskLists.Place(draft, list, referenced, lists, state.Now)
                 : TaskLists.Edited(draft, _openedHome, list, referenced, _startReferenced, lists, state.Now);

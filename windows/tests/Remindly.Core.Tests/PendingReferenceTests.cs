@@ -5,7 +5,7 @@ using Xunit;
 namespace Remindly.Core.Tests;
 
 /// <summary>
-/// 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references. A task lives in exactly one list, or in
+/// 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references. A task lives in exactly one list, or in
 /// Un-grouped without one; a flag on the task shows it in Today's Pending as well. One record, two places.
 /// </summary>
 public class PendingReferenceTests
@@ -35,7 +35,7 @@ public class PendingReferenceTests
     [Fact]
     public void A_list_that_already_had_a_reserved_name_stays_a_list_with_its_tasks()
     {
-        // "Un-grouped" and "Ungrouped" were ordinary names before 2.42; only "Unsorted" was refused.
+        // "Un-grouped" and "Ungrouped" were ordinary names before 2.43; only "Unsorted" was refused.
         var old = new TaskList { Id = 90, Name = "Ungrouped", CreatedAt = 1, UpdatedAt = 1 };
         var mine = new TaskList { Id = 91, Name = "Un-grouped", CreatedAt = 1, UpdatedAt = 1 };
         var lists = new[] { Pending, Home, old, mine, new TaskList { Id = 92, Name = "Unsorted", CreatedAt = 1, UpdatedAt = 1 } };
@@ -55,7 +55,7 @@ public class PendingReferenceTests
     [Fact]
     public void Todays_Pending_is_never_a_Recursive_list()
     {
-        // Android let the list be edited before 2.42. Its tasks are references now, so a reset must not reach them.
+        // Android let the list be edited before 2.43. Its tasks are references now, so a reset must not reach them.
         var cycled = Pending with { Type = TaskListCycle.Recursive, CycleMode = "DAILY", CycleFrom = 1, UpdatedAt = 5 };
         Assert.Null(TaskLists.Heal(cycled).Type);
         Assert.False(TaskListCycle.IsRecursive(TaskLists.Merge(new[] { cycled }, new[] { Home }).First(l => l.Id == cycled.Id)));
@@ -144,7 +144,7 @@ public class PendingReferenceTests
         var plain = TaskLists.MoveTo(Task(3, Home.Id, "Home"), Office, Lists);
         Assert.Null(plain.InPending);                                    // not referenced before or after: nothing is written
         Assert.False(TaskLists.InPending(plain, Lists));
-        // A task from before 2.42 in a list, moved to Un-grouped, must not start to show in Today's Pending.
+        // A task from before 2.43 in a list, moved to Un-grouped, must not start to show in Today's Pending.
         var taken = TaskLists.MoveTo(Task(3, Home.Id, "Home"), null, Lists);
         Assert.False(taken.InPending);
         Assert.False(TaskLists.InPending(taken, Lists));
@@ -202,7 +202,7 @@ public class PendingReferenceTests
     {
         var today = Task(1, inPending: true) with { PendingAt = Now - 3_600_000 };
         var yesterday = Task(2, inPending: true) with { PendingAt = Now - Day };
-        var old = Task(3);                                              // from before 2.42: the day it was added counts
+        var old = Task(3);                                              // from before 2.43: the day it was added counts
         Assert.False(TaskLists.CarriedOver(today, Lists, Now, Utc));
         Assert.True(TaskLists.CarriedOver(yesterday, Lists, Now, Utc));
         Assert.True(TaskLists.CarriedOver(old, Lists, Now, Utc));

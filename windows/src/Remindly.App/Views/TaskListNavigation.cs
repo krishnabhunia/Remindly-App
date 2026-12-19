@@ -30,7 +30,7 @@ public sealed partial class ItemsView
         if (place is not Kept kept) return;
         _navigation = kept.Navigation;
         _searchScope = kept.Scope;
-        // The quick-add draft comes back with the choice made for it, not with the Settings default (2.42).
+        // The quick-add draft comes back with the choice made for it, not with the Settings default (2.43).
         _alsoPendingForced = false;
         _alsoPending.IsChecked = kept.AlsoPending;
         RestoreMemory(kept.Memory);
@@ -42,7 +42,7 @@ public sealed partial class ItemsView
     private readonly TextBox _quick = new();
     private readonly ComboBox _destination = new() { DisplayMemberPath = "Label", MinWidth = 150, MaxWidth = 220 };
     private readonly TextBlock _addTo = Ui.Sub("");
-    // 2.42: beside Add — the new task is also shown in Today's Pending. Starts as Settings → Tasks & lists says.
+    // 2.43: beside Add — the new task is also shown in Today's Pending. Starts as Settings → Tasks & lists says.
     private readonly CheckBox _alsoPending = WorkspaceUi.Identify(new CheckBox
     {
         Content = "Also add to " + TaskLists.PendingName, VerticalAlignment = VerticalAlignment.Center,
@@ -95,7 +95,7 @@ public sealed partial class ItemsView
     private long? TaskListForNew => _tab == Tab.TASKS && CurrentLocation.IsInsideList ? CurrentLocation.ListId : null;
     private TaskList? CurrentList => TaskLists.Live(AppState.Current.Settings.TaskLists)
         .FirstOrDefault(l => l.Id == CurrentLocation.ListId);
-    /// <summary>True while Un-grouped is open: the tasks without a list (2.42). It has no record, so no name to edit.</summary>
+    /// <summary>True while Un-grouped is open: the tasks without a list (2.43). It has no record, so no name to edit.</summary>
     private bool InUngrouped => _tab == Tab.TASKS && CurrentLocation.IsInsideList && CurrentLocation.ListId == TaskLists.UngroupedId;
 
     /// <summary>Today's Pending, created the first time a task needs it.</summary>
@@ -307,7 +307,7 @@ public sealed partial class ItemsView
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
-        // Add stays right after the box (round 3); the Today's Pending box follows it (2.42).
+        // Add stays right after the box (round 3); the Today's Pending box follows it (2.43).
         foreach (var child in new FrameworkElement?[] { _quick, _destination, _addButton, _quickMic, _alsoPending, _addTo })
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 8, 4); child.VerticalAlignment = VerticalAlignment.Center; add.Children.Add(child); }
         _composer.Child = add;
@@ -420,7 +420,7 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return;
         if (_design == Designs.Command && CurrentLocation.QuickView != CommandView)
             RestoreMemory(_navigation.Go(CommandView == AllView ? TaskLocation.Lists : new TaskLocation(-1, CommandView), ReadMemory()));
-        // 2.42: list 0 is Un-grouped, a standing place again (2.38 to 2.41 sent it to Today's Pending).
+        // 2.43: list 0 is Un-grouped, a standing place again (2.38 to 2.41 sent it to Today's Pending).
         if (CurrentLocation.IsInsideList && CurrentLocation.ListId is > 0 && CurrentList == null)
         {
             RestoreMemory(_navigation.Go(TaskLocation.Lists, ReadMemory()));
@@ -541,7 +541,7 @@ public sealed partial class ItemsView
         var selected = (_destination.SelectedItem as DestinationChoice)?.Id;
         _destinationSignature = signature;
         _destination.Items.Clear();
-        // No list chosen means Un-grouped (id null here). Today's Pending is not a place to store a task (2.42).
+        // No list chosen means Un-grouped (id null here). Today's Pending is not a place to store a task (2.43).
         _destination.Items.Add(new DestinationChoice(null, TaskLists.UngroupedName));
         foreach (var list in lists.Where(l => !TaskLists.IsPending(l, lists))) _destination.Items.Add(new DestinationChoice(list.Id, list.Name));
         _destination.SelectedItem = _destination.Items.Cast<DestinationChoice>().FirstOrDefault(c => c.Id == selected) ?? _destination.Items[0];
@@ -693,7 +693,7 @@ public sealed partial class ItemsView
             bool Shown(string name) => query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase);
             visible = sorted.Where(l => Shown(l.Name)).ToList();
         }
-        // 2.42: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
+        // 2.43: Today's Pending and Un-grouped are always here, above the lists (round 8, screen 4).
         // A name search (designs B, C and D) matches Un-grouped on its own name, whatever Today's Pending does.
         var (showPending, showUngrouped) = TaskWorkspaceRules.StandingCards(
             pending != null && visible.Any(l => l.Id == pending.Id), Finding ? null : query);
@@ -728,7 +728,7 @@ public sealed partial class ItemsView
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }
 
-    /// <summary>The card of Un-grouped: the tasks without a list. It has no record, so only Share and Copy (2.42).</summary>
+    /// <summary>The card of Un-grouped: the tasks without a list. It has no record, so only Share and Copy (2.43).</summary>
     private Border UngroupedCard(List<TaskList> lists, TaskList? pending) =>
         ListCard(TaskLists.UngroupedId, TaskLists.UngroupedName, "🗂", null, lists, pending);
 
@@ -1098,7 +1098,7 @@ public sealed partial class ItemsView
     {
         // Inside a list every task is in that list, so the badge is left out — except in search results, which come from every list.
         if (item.Tab != Tab.TASKS || (CurrentLocation.IsInsideList && !always)) return null;
-        // 2.42: the list the task lives in; without one that is Un-grouped. Inside Today's Pending every row has it.
+        // 2.43: the list the task lives in; without one that is Un-grouped. Inside Today's Pending every row has it.
         long id = TaskLists.HomeIdOf(item, AppState.Current.Settings.TaskLists) ?? TaskLists.UngroupedId;
         var record = TaskLists.Live(AppState.Current.Settings.TaskLists).FirstOrDefault(l => l.Id == id);
         var name = record?.Name ?? TaskLists.UngroupedName;

@@ -1016,7 +1016,7 @@ private fun ItemChipList(item: Item, pal: TabPalette, isDoneList: Boolean) {
             "returns " + formatDay(item.dueAt) else lbl0
         chips.add { MetaChip("↻ " + lbl.substringBefore(" · "), GreenSoft, ShopTeal) }
     }
-    // 2.42: Today's Pending is never the list a task lives in, so its name is not shown as the task's list.
+    // 2.43: Today's Pending is never the list a task lives in, so its name is not shown as the task's list.
     val storedInPending = item.tab == Tab.TASKS && item.group.equals(PENDING_LIST_NAME, ignoreCase = true)
     // Inside Today's Pending the list a task lives in has its own chip below, whatever the sort is.
     val onPendingPage = item.tab == Tab.TASKS && PendingView.open.value

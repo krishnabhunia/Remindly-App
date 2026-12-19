@@ -4503,10 +4503,10 @@ Krishna asked for six changes and approved the designs with every recommended op
 
 | SrNo. | Item | Part | State |
 |---|---|---|---|
-| 1 | Today's Pending holds references; a task without a list goes to Un-grouped | 1 | Built in 2.42.0 (Windows and Android) |
-| 2 | Checkbox "Also add to Today's Pending" on a new task, with a setting | 1 | Built in 2.42.0 |
-| 3 | Work on a task shows the same in Today's Pending and in its own list | 1 | Built in 2.42.0 (one record) |
-| 4 | Copy a task to Today's Pending; move a task to another list | 1 | Built in 2.42.0 |
+| 1 | Today's Pending holds references; a task without a list goes to Un-grouped | 1 | Built in 2.43.0 (Windows and Android) |
+| 2 | Checkbox "Also add to Today's Pending" on a new task, with a setting | 1 | Built in 2.43.0 |
+| 3 | Work on a task shows the same in Today's Pending and in its own list | 1 | Built in 2.43.0 (one record) |
+| 4 | Copy a task to Today's Pending; move a task to another list | 1 | Built in 2.43.0 |
 | 5 | A list inside another list, many levels | 2 | Queued, approved |
 | 6 | Today's Pending alarm at a regular gap (15, 30, 45 min; 1 to 20 h), hours, next-day rule | 3 | Queued, approved |
 

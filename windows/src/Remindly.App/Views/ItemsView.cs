@@ -107,7 +107,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     }
 
     /// <summary>
-    /// Command-bar callers use the same current-list destination rules as the page. 2.42: a task with no list goes
+    /// Command-bar callers use the same current-list destination rules as the page. 2.43: a task with no list goes
     /// to Un-grouped; Today's Pending shows it as a reference when <paramref name="inPending"/> says so (null: the
     /// open page decides inside Today's Pending, else Settings → "Also add to Today's Pending" starts ticked).
     /// </summary>
@@ -569,7 +569,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         App.Current.Main.Snack("Moved to the Bin", () => AppState.Current.Upsert(current));
     }
     /// <summary>
-    /// 2.42: Copy to or Remove from Today's Pending. Only the reference changes: the task stays in its own list
+    /// 2.43: Copy to or Remove from Today's Pending. Only the reference changes: the task stays in its own list
     /// (or in Un-grouped), and it is the same task in both places.
     /// </summary>
     internal static void SetPending(Item item, bool on)
@@ -662,7 +662,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         if (!string.IsNullOrWhiteSpace(item.Url)) Add("Open link", () => InstallInfo.OpenUrl(item.Url!));
         if (item.Tab == Tab.TASKS)
         {
-            // 2.42: the reference in Today's Pending, and the task's own list.
+            // 2.43: the reference in Today's Pending, and the task's own list.
             bool referenced = TaskLists.InPending(state.Item(item.Id) ?? item, state.Settings.TaskLists);
             menu.Items.Add(new Separator());
             Add(referenced ? "Remove from Today's Pending" : "Copy to Today's Pending", () => SetPending(item, !referenced));
@@ -674,7 +674,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     private static List<UIElement> TagList(Item item, long now, bool pendingView = false)
     {
         var tags = new List<UIElement>();
-        // 2.42: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
+        // 2.43: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
         if (PendingWord(item, now, pendingView) is { } word)
             tags.Add(WorkspaceUi.Identify(pendingView ? Ui.Tag(word, Ui.Res("AmberBrush"), Ui.Res("AmberSoftBrush"))
                 : Ui.Tag(word, Ui.Res("BlueBrush"), Ui.Res("BlueSoftBrush")), $"task-pending-tag-{item.Id}", word));

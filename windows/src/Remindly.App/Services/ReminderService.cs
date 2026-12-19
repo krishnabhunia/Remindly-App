@@ -67,7 +67,7 @@ public sealed class ReminderService
         {
             var state = AppState.Current;
             state.Sweep();
-            // 2.42: the first tick of a new day redraws the open page (Today's Pending depends on the day).
+            // 2.43: the first tick of a new day redraws the open page (Today's Pending depends on the day).
             long today = Clock.StartOfDay(state.Now);
             if (_day != 0 && today != _day) state.NotifyDayChanged();
             _day = today;

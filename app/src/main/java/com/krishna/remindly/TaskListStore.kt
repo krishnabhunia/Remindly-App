@@ -18,7 +18,7 @@ object TaskListStore {
     }
 
     /**
-     * 2.42: Today's Pending gets its record the first time a task is put there (same id on the phone and the PC).
+     * 2.43: Today's Pending gets its record the first time a task is put there (same id on the phone and the PC).
      * Until then the Tasks page shows it without a record, so opening the app writes nothing to the settings.
      */
     fun ensurePending(context: Context) {
@@ -28,7 +28,7 @@ object TaskListStore {
     }
 
     /**
-     * 2.42: Copy to / Remove from Today's Pending. Only the reference changes; the task stays in its own list
+     * 2.43: Copy to / Remove from Today's Pending. Only the reference changes; the task stays in its own list
      * (or in Un-grouped), and it is the same task in both places.
      */
     fun setPending(context: Context, item: Item, on: Boolean): Boolean = runCatching {
@@ -70,7 +70,7 @@ object TaskListStore {
             val changedItems = LinkedHashMap<Long, Item>()
             val boundaryOf = HashMap<Long, Long>()
             val changedLists = mutableListOf<TaskList>()
-            // Today's Pending shows references: a cycle it was given before 2.42 never resets tasks of other lists.
+            // Today's Pending shows references: a cycle it was given before 2.43 never resets tasks of other lists.
             liveTaskLists(lists).filter { isRecursiveList(it) && !isPendingTaskList(it, lists) }.forEach { list ->
                 val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
                 reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
@@ -172,7 +172,7 @@ object TaskListStore {
         if (item.tab != Tab.TASKS) return@runCatching false
         val target = list?.let { get(it.id) ?: return@runCatching false }
         if (target == null && ItemStore.get(item.id) == null) return@runCatching false
-        // 2.42: the reference in Today's Pending moves with the task; Today's Pending itself is never the target.
+        // 2.43: the reference in Today's Pending moves with the task; Today's Pending itself is never the target.
         Engine.addOrUpdate(context, moveTaskTo(item, target, all()))
         true
     }.onFailure { Logger.e(context, "TASK_LISTS", it, "move task between lists failed") }.getOrDefault(false)

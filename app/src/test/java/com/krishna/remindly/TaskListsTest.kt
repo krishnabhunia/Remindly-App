@@ -176,7 +176,7 @@ class TaskListsTest {
     }
 
     @Test fun aNewTaskOrDuplicateNeedsNoList_onlyAChosenListMustStillExist() {
-        // 2.42 (approved 19 Dec 2026, replaces "a new task needs a list"): with no list the task is saved in
+        // 2.43 (approved 19 Dec 2026, replaces "a new task needs a list"): with no list the task is saved in
         // Un-grouped. A list that is chosen must be live, and Today's Pending is never a list to store a task in.
         val work = list(10, "Work")
         val gone = list(20, "Removed").copy(deletedAt = now)
@@ -201,7 +201,7 @@ class TaskListsTest {
         assertTrue(taskEditorListAllowed(settings, Tab.TASKS, null, task(2, "Old group", 999)))
         assertTrue(taskEditorListAllowed(settings.copy(globalTaskListsFirst = false), Tab.TASKS, null, null))
         assertTrue(taskEditorListAllowed(settings.copy(tasksListsFirst = 0), Tab.TASKS, null, null))
-        // 2.42: lists-first no longer blocks a task without a list — it is saved in Un-grouped.
+        // 2.43: lists-first no longer blocks a task without a list — it is saved in Un-grouped.
         assertTrue(taskEditorListAllowed(settings.copy(globalTaskListsFirst = false, tasksListsFirst = 1),
             Tab.TASKS, null, null))
         assertTrue(taskEditorListAllowed(settings, Tab.SHOP, null, null))

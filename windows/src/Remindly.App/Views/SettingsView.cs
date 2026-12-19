@@ -673,7 +673,7 @@ public sealed class SettingsView : Grid, IPage
         var pending = Ui.Text(TaskLists.UngroupedName, 14, FontWeights.SemiBold, Ui.Res("AccentInkBrush"));
         lists.Children.Add(SettingRow("settings-pending-list", "Task added without a list",
             "Always goes to this list. Today's Pending shows it as a reference when the box below is ticked on the task.", pending));
-        // 2.42 (round 8, screen 9): the two choices about Today's Pending. Kept on this PC.
+        // 2.43 (round 8, screen 9): the two choices about Today's Pending. Kept on this PC.
         lists.Children.Add(WorkspaceUi.Identify(Ui.Setting("Start with “Also add to Today's Pending” ticked", s.AddToPendingDefault,
             on => state.UpdateSettingsQuiet(x => x with { AddToPendingDefault = on }),
             "In the New task popup and beside quick add. You can still untick it on the task before saving."),

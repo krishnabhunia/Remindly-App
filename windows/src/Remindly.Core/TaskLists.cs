@@ -5,7 +5,7 @@ namespace Remindly.Core;
 /// <summary>Task-list wire and membership rules; never mix TASKS with SHOP lists.</summary>
 public static class TaskLists
 {
-    /// <summary>Un-grouped (2.42): the standing place of every task without a list. It has no record, like Android's list 0.</summary>
+    /// <summary>Un-grouped (2.43): the standing place of every task without a list. It has no record, like Android's list 0.</summary>
     public const long UngroupedId = 0;
     public const long UnsortedId = UngroupedId;
     public const string UngroupedName = "Un-grouped";
@@ -17,7 +17,7 @@ public static class TaskLists
     public static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && !Reserved(name);
 
     /// <summary>
-    /// A name a stored list may have. Only "Unsorted" was refused before 2.42, so a list that was named
+    /// A name a stored list may have. Only "Unsorted" was refused before 2.43, so a list that was named
     /// "Un-grouped" or "Ungrouped" then is still a list, with its tasks; it is simply renamed when it is next edited.
     /// </summary>
     public static bool StoredName(string? name) => !string.IsNullOrWhiteSpace(name) &&
@@ -28,7 +28,7 @@ public static class TaskLists
     {
         Name = (list.Name ?? "").Trim(),
         Icon = string.IsNullOrWhiteSpace(list.Icon) ? null : list.Icon.Trim(),
-        // Today's Pending shows references (2.42): it is never Recursive, or its reset would reach tasks of other lists.
+        // Today's Pending shows references (2.43): it is never Recursive, or its reset would reach tasks of other lists.
         Type = TaskListCycle.IsRecursive(list) && !PendingRecord(list) ? TaskListCycle.Recursive : null,
         Color = TaskListCycle.CleanColor(list.Color),
         CreatedAt = Math.Max(0, list.CreatedAt),
@@ -46,7 +46,7 @@ public static class TaskLists
         string.IsNullOrWhiteSpace(name) ? null : Live(lists).FirstOrDefault(l => Key(l.Name) == Key(name));
 
     /// <summary>
-    /// The list a task lives in, or null for Un-grouped. Today's Pending is never that list (2.42): it holds
+    /// The list a task lives in, or null for Un-grouped. Today's Pending is never that list (2.43): it holds
     /// references, so a task that 2.30 to 2.41 stored in it lives in Un-grouped and is referenced from there.
     /// </summary>
     public static long? ListIdOf(Item item, IEnumerable<TaskList>? lists)
@@ -61,16 +61,16 @@ public static class TaskLists
     public static long? HomeIdOf(Item item, IEnumerable<TaskList>? lists) =>
         item.Tab != Tab.TASKS ? null : ListIdOf(item, lists) ?? UngroupedId;
 
-    /// <summary>Today's Pending is the default list (2.42): it is always there, also before the first task needs it.</summary>
+    /// <summary>Today's Pending is the default list (2.43): it is always there, also before the first task needs it.</summary>
     public static bool NeedsPending(IEnumerable<Item> items, IEnumerable<TaskList>? lists) => Pending(lists) == null;
 
-    // ───────────── Today's Pending holds references (2.42, round 8) ─────────────
+    // ───────────── Today's Pending holds references (2.43, round 8) ─────────────
     public const string LeaveNextDay = "NEXT_DAY", LeaveNow = "NOW";
     public static string NormalizeLeave(string? code) =>
         string.Equals(code?.Trim(), LeaveNow, StringComparison.OrdinalIgnoreCase) ? LeaveNow : LeaveNextDay;
 
     /// <summary>
-    /// True when the task is referenced from Today's Pending. The stored flag decides; a task from before 2.42 has
+    /// True when the task is referenced from Today's Pending. The stored flag decides; a task from before 2.43 has
     /// none, and then a task without a list of its own is referenced, as 2.38 showed it. One task, two places:
     /// nothing is copied, so Done, an edit or a delete in either place is the same change.
     /// </summary>
@@ -113,7 +113,7 @@ public static class TaskLists
 
     /// <summary>
     /// The task in another list (null = Un-grouped). Its reference in Today's Pending moves with it: the flag is
-    /// written only when the move alone would change whether the task is referenced (a task from before 2.42 has no flag).
+    /// written only when the move alone would change whether the task is referenced (a task from before 2.43 has no flag).
     /// </summary>
     public static Item MoveTo(Item item, TaskList? target, IEnumerable<TaskList>? lists)
     {

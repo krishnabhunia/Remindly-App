@@ -928,7 +928,7 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                 var editList by remember { mutableStateOf<TaskList?>(null) }
                 var editorOpen by remember { mutableStateOf(false) }
                 var deleteList by remember { mutableStateOf<TaskList?>(null) }
-                // 2.42 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
+                // 2.43 (round 8): Today's Pending holds references; a task without a list lives in Un-grouped.
                 SettingRowSwitch("Start with “Also add to Today's Pending” ticked",
                     "On a new task and for quick add. A task saved without a list goes to $UNGROUPED_LIST_NAME.",
                     settings.taskAddToPending) { on -> SettingsStore.update { it.copy(taskAddToPending = on) } }

@@ -104,7 +104,7 @@ internal static class TaskWorkspaceSmoke
                 var quick = Require<TextBox>(view, "quick-task-title");
                 quick.Text = "R1 Quick add";
                 Check(Require<Button>(view, "quick-task-add").IsEnabled, "All tasks adds to Un-grouped when no list is chosen");
-                // 2.42: the first entry is Un-grouped (no list) and the rest are the lists; Today's Pending is not offered.
+                // 2.43: the first entry is Un-grouped (no list) and the rest are the lists; Today's Pending is not offered.
                 var destinations = Require<ComboBox>(view, "quick-task-list");
                 Check(destinations.Items.Cast<object>().All(c => !(c.ToString() ?? "").Contains("Unsorted") && !(c.ToString() ?? "").Contains(TaskLists.PendingName))
                         && (destinations.Items[0]?.ToString() ?? "").Contains(TaskLists.UngroupedName) && destinations.Items.Count >= 2,
@@ -185,7 +185,7 @@ internal static class TaskWorkspaceSmoke
                 Click(Require<Button>(editor, "editor-save"));
                 await Idle();
                 var pendingList = TaskLists.Pending(state.Settings.TaskLists);
-                // 2.42 (approved 19 Dec 2026): no list means Un-grouped; Today's Pending shows the task as a reference.
+                // 2.43 (approved 19 Dec 2026): no list means Un-grouped; Today's Pending shows the task as a reference.
                 var explicitTask = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "R1 Explicit destination " + design.Letter);
                 Check(!editor.IsVisible && pendingList != null && explicitTask is { ListId: null, Group: null, InPending: true }
                         && TaskLists.Members(state.Data.Items, TaskLists.UngroupedId, state.Settings.TaskLists).Any(i => i.Id == explicitTask.Id)
@@ -460,7 +460,7 @@ internal static class TaskWorkspaceSmoke
             view.OpenTaskList(list.Id);
             await Idle();
             await Press(view, "voice-corrected");
-            // 2.42: with no list named and none open, a spoken task goes to Un-grouped (it was Today's Pending).
+            // 2.43: with no list named and none open, a spoken task goes to Un-grouped (it was Today's Pending).
             check(BarSays("“Call the office”") && BarSays(TaskLists.UngroupedName), p + "Use corrected keeps the destination the bar showed");
             await Press(view, "voice-confirm-add");
             check(TaskNamed("Call the office") is { } spoken && spoken.ListId != list.Id, p + "and the task goes there, not to the list opened meanwhile");
@@ -1427,7 +1427,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             RowIcons(Require<StackPanel>(view, "current-list-icons"), ("current-list-share", "blue"), ("current-list-copy", "teal"));
             Check(Find<Button>(view, $"edit-task-{loose.Id}") != null && state.Item(loose.Id) is { ListId: null, Group: null },
-                "a task without a list from before 2.42 is still shown in Today's Pending and is not rewritten");
+                "a task without a list from before 2.43 is still shown in Today's Pending and is not rewritten");
             var looseDate = Require<TextBlock>(view, $"task-meta-{loose.Id}");
             Check(looseDate.Text.StartsWith("Today · ") && !looseDate.Text.Contains(':') && !SameBrush(looseDate.Foreground, Ui.Res("DangerBrush")),
                 "a Today's Pending card reads today's date without a time, even when its stored due date has passed");
@@ -1454,7 +1454,7 @@ internal static class TaskWorkspaceSmoke
                 "the Added date is green");
             Check(row.Opacity == 1 && row.IsHitTestVisible, "Always shown exposes the row's icons without pointing at it");
             Check(Find<Button>(view, $"task-menu-{task.Id}") == null, "a Fluent task row has no ⋯ button");
-            // 2.42: Copy to Today's Pending and Move to another list sit before Delete.
+            // 2.43: Copy to Today's Pending and Move to another list sit before Delete.
             Icons(ItemsView.ItemMenu(task), ("task-action-done", "green"), ("task-action-snooze", "indigo"), ("task-action-today", "orange"),
                 ("task-action-link", "sky"), ("task-action-topending", "green"), ("task-action-move", "blue"), ("task-action-delete", "red"));
             RowIcons(row, ($"task-done-{task.Id}", "green"), ($"task-snooze-{task.Id}", "indigo"), ($"task-today-{task.Id}", "orange"),
@@ -1512,7 +1512,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             Check(!state.Item(task.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(task)), "countdown Undo keeps the task Active");
 
-            // ── 2.42 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
+            // ── 2.43 (round 8, approved 19 Dec 2026): Today's Pending holds references; Un-grouped; Copy, Remove, Move ──
             Check(Require<CheckBox>(view, "quick-task-also-pending") is { IsVisible: true, IsEnabled: true, IsChecked: true },
                 "beside quick add, Also add to Today's Pending starts ticked and can be changed inside a list");
             // The box is forced on only while Today's Pending is open; the user's own choice comes back afterwards.
