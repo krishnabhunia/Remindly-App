@@ -70,7 +70,8 @@ object TaskListStore {
             val changedItems = LinkedHashMap<Long, Item>()
             val boundaryOf = HashMap<Long, Long>()
             val changedLists = mutableListOf<TaskList>()
-            liveTaskLists(lists).filter { isRecursiveList(it) }.forEach { list ->
+            // Today's Pending shows references: a cycle it was given before 2.42 never resets tasks of other lists.
+            liveTaskLists(lists).filter { isRecursiveList(it) && !isPendingTaskList(it, lists) }.forEach { list ->
                 val reset = taskListResetDue(list, tasksInList(items, list.id, lists), now) ?: return@forEach
                 reset.items.forEach { changedItems[it.id] = it; boundaryOf[it.id] = reset.list.lastResetAt ?: now }
                 if (reset.list != list) changedLists += reset.list
@@ -90,7 +91,7 @@ object TaskListStore {
                 }
                 if (changedItems.isNotEmpty()) refreshWidgets(context)
             }
-            live().filter { isRecursiveList(it) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
+            live().filter { isRecursiveList(it) && !isPendingTaskList(it, all()) }.mapNotNull { taskListNextBoundary(it, now) }.minOrNull()
                 ?.let { AlarmScheduler.scheduleAt(context, it + 1_000, AlarmScheduler.TYPE_LIST_RESET, 781L) }
         }.onFailure { Logger.e(context, "TASK_LISTS", it, "recursive list reset failed") }
     }
