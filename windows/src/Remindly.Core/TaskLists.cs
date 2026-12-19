@@ -124,14 +124,15 @@ public static class TaskLists
     }
 
     /// <summary>
-    /// An edited task with the list and the tick chosen in its popup. The task is moved only when another list was
-    /// chosen: a change of the tick alone leaves its place as it is, so a task whose list has not arrived on this PC
-    /// yet (it shows under Un-grouped until then) keeps that list.
+    /// An edited task with the list and the tick chosen in its popup. The task is moved only when the person chose
+    /// another list than the one the popup opened with (<paramref name="openedHome"/>, 0 = Un-grouped): a change of
+    /// the tick alone leaves its place as it is. So a task whose list has not arrived on this PC yet (it shows under
+    /// Un-grouped until then) keeps that list, also when the list arrives while the popup is open.
     /// </summary>
-    public static Item Edited(Item draft, Item original, TaskList? chosen, bool referenced, bool wasReferenced,
+    public static Item Edited(Item draft, long openedHome, TaskList? chosen, bool referenced, bool wasReferenced,
         IEnumerable<TaskList>? lists, long now)
     {
-        bool sameHome = (HomeIdOf(original, lists) ?? UngroupedId) == (chosen?.Id ?? UngroupedId);
+        bool sameHome = openedHome == (chosen?.Id ?? UngroupedId);
         var placed = sameHome ? draft : MoveTo(draft, chosen, lists);
         if (referenced == wasReferenced) return placed;
         return referenced ? AddToPending(placed, lists, now) : RemoveFromPending(placed, lists);
