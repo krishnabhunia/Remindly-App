@@ -112,11 +112,22 @@ public sealed class ReminderService
     /// switched off. The ring time is marked first, so a failure can never make it ring in a loop. During the wait
     /// after a Windows start nothing rings; the latest ring time is shown when the wait ends.
     /// </summary>
+    /// <summary>The next ring the strip on Today's Pending was last written for.</summary>
+    private long? _alarmNextShown;
+
     private void TickPendingAlarm()
     {
         var state = AppState.Current;
-        if (_startupPending) return;
         var settings = state.Settings.PendingAlarm;
+        // The strip on Today's Pending names the next ring. When that time passes (or the day turns), the strip is
+        // written again, also when nothing rang and no data changed.
+        long? next = PendingAlarm.NextSlot(settings, state.Now);
+        if (PendingAlarm.StripStale(_alarmNextShown, next))
+        {
+            _alarmNextShown = next;
+            try { (App.Current.Main?.Page.Content as Views.ItemsView)?.RefreshAlarmStrip(); } catch (Exception e) { Log.Error("Alarm strip refresh failed", e); }
+        }
+        if (_startupPending) return;
         if (PendingAlarm.DueSlot(settings, state.Now, state.Settings.PendingAlarmLastRung) is not long slot) return;
         state.UpdateSettingsQuiet(s => s with { PendingAlarmLastRung = slot });
         // The phone's Alerts switch for Tasks silences this alarm too, as it does a task's own reminder.

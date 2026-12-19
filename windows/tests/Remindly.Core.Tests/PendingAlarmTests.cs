@@ -28,6 +28,18 @@ public class PendingAlarmTests
     };
 
     [Fact]
+    public void The_strip_is_stale_once_its_next_ring_has_passed()
+    {
+        long shown = PendingAlarm.NextSlot(Default, Now)!.Value;                       // 11:30, shown at 11:07
+        Assert.Equal(At(19, 11, 30), shown);
+        Assert.False(PendingAlarm.StripStale(shown, PendingAlarm.NextSlot(Default, At(19, 11, 29))));
+        Assert.True(PendingAlarm.StripStale(shown, PendingAlarm.NextSlot(Default, At(19, 11, 30))));    // now 12:00 is next
+        Assert.Equal("12:00 today", PendingAlarm.NextText(Default, At(19, 11, 30), Utc));
+        Assert.True(PendingAlarm.StripStale(shown, PendingAlarm.NextSlot(Default with { On = false }, Now)));
+        Assert.True(PendingAlarm.StripStale(null, shown));                             // the first tick writes it once
+    }
+
+    [Fact]
     public void Ring_times_are_clock_times_also_on_a_day_the_clocks_change()
     {
         var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");

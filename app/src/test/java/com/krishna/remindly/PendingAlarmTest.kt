@@ -53,6 +53,30 @@ class PendingAlarmTest {
         }
     }
 
+    @Test fun ringHoursAreSavedWhenTheFieldIsLeftNotWhileTyping() {
+        // Nothing to save: no change, a time that cannot be read, or the first not before the second.
+        assertNull(pendingAlarmHoursToSave("08:00", "22:00", default))
+        assertNull(pendingAlarmHoursToSave("09:", "22:00", default))
+        assertNull(pendingAlarmHoursToSave("", "22:00", default))
+        assertNull(pendingAlarmHoursToSave("23:00", "22:00", default))
+        // The finished entry is saved as typed.
+        assertEquals(570 to 1320, pendingAlarmHoursToSave("09:30", "22:00", default))
+        assertEquals(480 to 1260, pendingAlarmHoursToSave("08:00", "21:00", default))
+        assertEquals(570 to 1260, pendingAlarmHoursToSave("09.30", "21:00", default))
+    }
+
+    @Test fun aNewTimeZoneOrClockArmsTheAlarmAgain() {
+        assertTrue(clockChangeRearms("android.intent.action.TIMEZONE_CHANGED"))
+        assertTrue(clockChangeRearms("android.intent.action.TIME_SET"))
+        assertFalse(clockChangeRearms("android.intent.action.BOOT_COMPLETED"))
+        assertFalse(clockChangeRearms(null))
+        // The same clock time is another moment in another zone: 08:00 in Kolkata is 02:30 UTC.
+        val kolkata = TimeZone.getTimeZone("Asia/Kolkata")
+        val eveningUtc = at(19, 23)
+        assertEquals(at(20, 8), pendingAlarmNextSlot(default, eveningUtc, utc))
+        assertEquals(at(20, 2, 30), pendingAlarmNextSlot(default, eveningUtc, kolkata))
+    }
+
     @Test fun aTapOnTheAlarmLandsOnTasksFirst() {
         assertEquals(PendingOpenRoute.TASKS_TAB, pendingOpenRoute(tasksTabVisible = true, shopMode = false, settingsPageOpen = false))
         assertEquals(PendingOpenRoute.FLIP_TO_TASKS, pendingOpenRoute(tasksTabVisible = true, shopMode = true, settingsPageOpen = false))

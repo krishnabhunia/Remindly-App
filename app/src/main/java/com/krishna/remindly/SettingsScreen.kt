@@ -112,6 +112,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -943,21 +944,38 @@ fun SettingsScreen(filterKey: String? = null, embedded: Boolean = false) {
                     }
                     Text("Next ring: " + pendingAlarmNextText(alarm, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = InkSubtle)
                     Text("Ring between", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    var fromText by remember(alarm.fromMin) { mutableStateOf(pendingAlarmTimeText(alarm.fromMin)) }
-                    var toText by remember(alarm.toMin) { mutableStateOf(pendingAlarmTimeText(alarm.toMin)) }
+                    // What is typed stays in the two fields until the person leaves a field or presses Done; only then
+                    // are the hours saved. Saving while typing turned "09:3" (on the way to "09:30") into 09:03.
+                    var fromText by remember { mutableStateOf(pendingAlarmTimeText(alarm.fromMin)) }
+                    var toText by remember { mutableStateOf(pendingAlarmTimeText(alarm.toMin)) }
+                    var fromFocused by remember { mutableStateOf(false) }
+                    var toFocused by remember { mutableStateOf(false) }
+                    // A change from elsewhere (the PC, a discard) shows when the fields are not being typed in.
+                    LaunchedEffect(alarm.fromMin, alarm.toMin, fromFocused, toFocused) {
+                        if (!fromFocused && !toFocused) {
+                            fromText = pendingAlarmTimeText(alarm.fromMin)
+                            toText = pendingAlarmTimeText(alarm.toMin)
+                        }
+                    }
                     val fromMin = parsePendingAlarmTime(fromText)
                     val toMin = parsePendingAlarmTime(toText)
                     val hoursOk = fromMin != null && toMin != null && toMin > fromMin
-                    fun applyHours(f: Int?, t: Int?) {
-                        if (f != null && t != null && t > f && (f != alarm.fromMin || t != alarm.toMin))
+                    val hoursFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                    fun saveHours() {
+                        pendingAlarmHoursToSave(fromText, toText, alarm)?.let { (f, t) ->
                             PendingAlarmEngine.change(context) { it.copy(fromMin = f, toMin = t) }
+                        }
                     }
+                    val hoursKeys = androidx.compose.foundation.text.KeyboardActions(onDone = { saveHours(); hoursFocus.clearFocus() })
+                    val hoursKeyboard = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = fromText, onValueChange = { text -> fromText = text.take(5); applyHours(parsePendingAlarmTime(text.take(5)), toMin) },
-                            label = { Text("From") }, singleLine = true, isError = !hoursOk, modifier = Modifier.width(110.dp))
+                        OutlinedTextField(value = fromText, onValueChange = { text -> fromText = text.take(5) },
+                            label = { Text("From") }, singleLine = true, isError = !hoursOk, keyboardOptions = hoursKeyboard, keyboardActions = hoursKeys,
+                            modifier = Modifier.width(110.dp).onFocusChanged { f -> if (fromFocused && !f.isFocused) saveHours(); fromFocused = f.isFocused })
                         Text("and")
-                        OutlinedTextField(value = toText, onValueChange = { text -> toText = text.take(5); applyHours(fromMin, parsePendingAlarmTime(text.take(5))) },
-                            label = { Text("To") }, singleLine = true, isError = !hoursOk, modifier = Modifier.width(110.dp))
+                        OutlinedTextField(value = toText, onValueChange = { text -> toText = text.take(5) },
+                            label = { Text("To") }, singleLine = true, isError = !hoursOk, keyboardOptions = hoursKeyboard, keyboardActions = hoursKeys,
+                            modifier = Modifier.width(110.dp).onFocusChanged { f -> if (toFocused && !f.isFocused) saveHours(); toFocused = f.isFocused })
                     }
                     Text(if (hoursOk) "No ring outside these hours." else "Enter two times as 08:00 and 22:00, the first before the second.",
                         style = MaterialTheme.typography.bodySmall, color = if (hoursOk) InkSubtle else OverdueRed)

@@ -165,6 +165,12 @@ public static class PendingAlarm
         return at + " tomorrow" + (afterHours ? $", because the next ring would fall after {Hm(s.ToMin)}" : "");
     }
 
+    /// <summary>
+    /// True when the strip on Today's Pending shows a next ring that is no longer the next one: the time passed, the
+    /// day turned, or the alarm was switched on or off. The page then writes the strip again.
+    /// </summary>
+    public static bool StripStale(long? shownNext, long? next) => shownNext != next;
+
     /// <summary>The second line of the strip on Today's Pending.</summary>
     public static string Sub(PendingAlarmSettings s, long now, TimeZoneInfo? zone = null)
     {

@@ -579,6 +579,20 @@ class AlarmReceiver : BroadcastReceiver() {
 
 // ================================================================ boot receiver
 
+/**
+ * 2.44: the Today's Pending alarm rings at clock times, and its one alarm is armed for a moment worked out in the
+ * time zone of that day. A new time zone or a changed clock arms it again for the new clock.
+ */
+class ClockChangeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!clockChangeRearms(intent.action)) return
+        runCatching {
+            Stores.init(context)
+            PendingAlarmEngine.schedule(context)
+        }.onFailure { Logger.e(context, "PENDING_ALARM", it, "arming the alarm again after a clock change failed") }
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Stores.init(context)

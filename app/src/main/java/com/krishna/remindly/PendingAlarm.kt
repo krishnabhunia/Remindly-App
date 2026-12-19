@@ -163,6 +163,23 @@ fun parsePendingAlarmTime(text: String?): Int? {
     return if (h in 0..23 && m in 0..59) h * 60 + m else null
 }
 
+/** The system broadcasts after which the alarm is armed again: a new time zone, or the clock set by hand. */
+fun clockChangeRearms(action: String?): Boolean =
+    action == "android.intent.action.TIMEZONE_CHANGED" || action == "android.intent.action.TIME_SET"
+
+/**
+ * The ring hours to save from the two fields, or null when there is nothing to save: a time that cannot be read, the
+ * first not before the second, or no change. The fields are read when the person leaves them or presses Done, never
+ * while typing ("09:3" on the way to "09:30" must not be saved as 09:03).
+ */
+fun pendingAlarmHoursToSave(fromText: String, toText: String, alarm: PendingAlarm): Pair<Int, Int>? {
+    val from = parsePendingAlarmTime(fromText) ?: return null
+    val to = parsePendingAlarmTime(toText) ?: return null
+    if (to <= from) return null
+    val a = healPendingAlarm(alarm)
+    return if (from == a.fromMin && to == a.toMin) null else from to to
+}
+
 fun pendingAlarmHoursText(alarm: PendingAlarm): String = healPendingAlarm(alarm).let { "${pendingAlarmTimeText(it.fromMin)} and ${pendingAlarmTimeText(it.toMin)}" }
 
 /** "Alarm every 30 min", "Alarm paused for today" or "Alarm is off". */

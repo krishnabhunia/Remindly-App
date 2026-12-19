@@ -181,6 +181,9 @@ public sealed partial class ItemsView
         WorkspaceUi.Identify(_alarmStrip, "pending-alarm-strip", "Today's Pending alarm");
     }
 
+    /// <summary>Writes the alarm strip again from the clock (the next ring has passed). Nothing else is redrawn.</summary>
+    public void RefreshAlarmStrip() => UpdateAlarmStrip(_tab == Tab.TASKS && InPendingList);
+
     private void UpdateAlarmStrip(bool show)
     {
         _alarmStrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
