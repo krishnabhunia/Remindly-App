@@ -3,6 +3,39 @@
 Everything below is code- and unit-test-verified but has NEVER run on a real phone.
 Order chosen so the urgent OEM fix is proven first. Tick each ☐; anything odd → screenshot + Error Logs.
 
+## TC. CHECK BEFORE ADDING: SPELLING, GRAMMAR, PERSONAL DICTIONARY (2.42.0, issue #83) — one Windows PC, design A
+
+Code- and test-verified (the rules in `TextCheckTests`, the popup, the task popup, the voice bar and Settings → Typing
+in the UI smoke test). Not seen by eye: how the underlines and the popup look, and typing with a real keyboard.
+
+TC1 ☐ Tasks → quick add, type "by milk and a egg tray from dmart tomorow". EXPECT: four words underlined while
+      typing (by, a: dashed; dmart: dotted; tomorow: wavy). The words themselves do not change.
+TC2 ☐ Press Add task (or Enter). EXPECT: a popup "Check before adding" over the window; You typed / Will be added
+      as "Buy milk and an egg tray from dmart tomorrow"; four rows; nothing is added yet.
+TC3 ☐ In the popup press Keep mine on "a → an", then Correct again. EXPECT: the "Will be added as" line follows.
+TC4 ☐ Keep editing. EXPECT: the popup closes, the words are still in the box. Press Add task again. EXPECT: the
+      popup again — never a panel under the box. Repeat with Esc and with the window's ✕.
+TC5 ☐ dmart → Add to my dictionary. EXPECT: "Saved to your personal dictionary" with Undo. Correct and add.
+      EXPECT: the task "Buy milk and an egg tray from dmart tomorrow" in Today's Pending; the message says
+      "3 words corrected" with Undo correction and Undo add.
+TC6 ☐ Undo correction. EXPECT: the task shows the typed words. Undo add. EXPECT: the task is gone.
+TC7 ☐ Type "Visit dmart tomorow" → Add task. EXPECT: the popup asks about "tomorow" only (dmart is known now).
+      Add as typed. EXPECT: the task is added unchanged.
+TC8 ☐ Keyboard only: Enter in the popup corrects and adds, Shift+Enter adds as typed, Esc goes back.
+TC9 ☐ New task (Ctrl+N), title "pay teh rent", Save. EXPECT: the check opens inside the popup with Correct and
+      save · Save as typed · Keep editing; the fields are greyed while it shows. Correct and save. EXPECT: "Pay the
+      rent" is saved. Edit that task, change only the date, Save. EXPECT: no check.
+TC10 ☐ Voice (microphone needed): say "Add call the bank". EXPECT: no check line. A sentence the recogniser
+      spells wrongly shows "n words corrected" and Use as heard.
+TC11 ☐ Settings → Typing. EXPECT: While typing, When a task is added, Personal dictionary (dmart listed). Choose
+      Correct and add at once → quick add "Call teh bank" adds "Call the bank" with no popup. Choose Off → added as
+      typed. While typing → Off: no underlines. Close and reopen Remindly: the choices and the dictionary are kept.
+TC12 ☐ Personal dictionary: add "paneer", try "two words" (refused with a reason), remove "dmart" → "dmart" is
+      asked about again.
+TC13 ☐ Designs B, C and D: no Typing tab, no underlines, quick add adds the words as typed.
+TC14 ☐ With the phone syncing: a corrected task arrives on the phone with the corrected words; after Undo
+      correction the typed words; after Undo add it is gone from the phone.
+
 ## V. VOICE ADD AND VOICE SEARCH (2.41.0, issue #51 part 1) — one Windows PC with a microphone, design A
 
 Code- and test-verified (parsing in `VoiceCommandsTests`, the voice bar in the UI smoke test with the words handed

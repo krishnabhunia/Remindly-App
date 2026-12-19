@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using Remindly.App.Services;
 using Remindly.Core;
@@ -55,6 +56,8 @@ public sealed class SettingsView : Grid, IPage
         ["sorttasks"] = "settings-default-task-sort", ["share"] = "settings-share", ["popup"] = "settings-popup-layout",
         ["popstart"] = "settings-startup-popups", ["google"] = "settings-account", ["cloud"] = "settings-cloud-sync",
         ["browser"] = "settings-signin-browser", ["profiles"] = "settings-profiles", ["backup"] = "settings-backup",
+        ["addcheck"] = "settings-add-check", ["checkfor"] = "settings-check-for", ["unknownword"] = "settings-unknown-words",
+        ["typingmarks"] = "settings-typing-marks", ["dictionary"] = "settings-dictionary",
     };
 
     public SettingsView()
@@ -214,6 +217,14 @@ public sealed class SettingsView : Grid, IPage
 
         // ── Account & sync — approved A+B+C: account entry, sync health and guided first-time setup ──
         var cloud = App.Cloud;
+        // ── Typing (design A): marks while typing, the check before a task is added, the personal dictionary ──
+        if (TextCheckRules.Offered(design))
+        {
+            Add(SettingsTabs.SecTyping, Card(TypingMarksSection(state)));
+            Add(SettingsTabs.SecTyping, Card(AddCheckSection(state)));
+            Add(SettingsTabs.SecTyping, Card(DictionarySection(state)));
+        }
+
         var sync = Section("Account & Sync", "Keep Android and Windows on the same Google account, with safe two-way Firestore synchronization.");
         WorkspaceUi.Identify(sync, "settings-account", "Account & Sync");
         if (cloud?.ConfigurationError != null)
@@ -677,6 +688,131 @@ public sealed class SettingsView : Grid, IPage
             on => state.UpdateSettingsQuiet(x => x with { ShowAddedDay = on }),
             "On each task card. The added day never changes when you edit the task."), "settings-show-added", "Show the day a task was added"));
         return lists;
+    }
+
+    // ── Typing (design A, approved 19 Dec 2026): the spelling and grammar check before a task is added ──
+
+    /// <summary>One choice of several, each with its hint under it.</summary>
+    private static StackPanel Radios(string id, string name, IEnumerable<(string Code, string Label, string Hint)> choices, string current, Action<string> pick)
+    {
+        var group = WorkspaceUi.Identify(new StackPanel(), id, name);
+        string groupName = Guid.NewGuid().ToString("N");
+        foreach (var (code, label, hint) in choices)
+        {
+            var radio = new RadioButton
+            {
+                GroupName = groupName, IsChecked = code == current, Margin = new Thickness(0, 4, 0, 4),
+                Content = hint.Length == 0 ? Ui.Text(label, 14, FontWeights.SemiBold) : Ui.Stack(Ui.Text(label, 14, FontWeights.SemiBold), Ui.Sub(hint)),
+            };
+            radio.Checked += (_, _) => pick(code);
+            group.Children.Add(WorkspaceUi.Identify(radio, id + "-" + code.ToLowerInvariant(), label));
+        }
+        return group;
+    }
+
+    private static CheckBox Tick(string id, string label, string? hint, bool on, Action<bool> change) =>
+        WorkspaceUi.Identify(Ui.Setting(label, on, change, hint), id, label);
+
+    private static TextBlock SubHead(string text)
+    {
+        var head = Ui.Text(text, 13, FontWeights.SemiBold, Ui.Res("InkSubtleBrush"));
+        head.Margin = new Thickness(0, 12, 0, 2);
+        return head;
+    }
+
+    private static StackPanel TypingMarksSection(AppState state)
+    {
+        var sec = Section("While typing", "Design A, Tasks: the quick-add box and the New task and edit popup. Only this PC changes.");
+        sec.Children.Add(Radios("settings-typing-marks", "While typing", TypingMarkModes.Choices, TypingMarkModes.Normalize(state.Settings.TypingMarks),
+            v => state.UpdateSettingsQuiet(x => x with { TypingMarks = v })));
+        return sec;
+    }
+
+    private static StackPanel AddCheckSection(AppState state)
+    {
+        var s = state.Settings;
+        var sec = Section("When a task is added", "Spelling and grammar are checked on this PC, with no internet. Only this PC changes.");
+        sec.Children.Add(Radios("settings-add-check", "When a task is added", CheckModes.Choices, CheckModes.Normalize(s.AddCheck),
+            v => state.UpdateSettingsQuiet(x => x with { AddCheck = v })));
+
+        var what = WorkspaceUi.Identify(new StackPanel(), "settings-check-for", "Check for and check in");
+        what.Children.Add(SubHead("Check for"));
+        what.Children.Add(Tick("settings-check-spelling", "Spelling", null, s.CheckSpelling, on => state.UpdateSettingsQuiet(x => x with { CheckSpelling = on })));
+        what.Children.Add(Tick("settings-check-grammar", "Grammar",
+            "Simple fixes, offline: a capital letter at the start, a / an, the same word twice, “I”, and “by” typed for “buy”.",
+            s.CheckGrammar, on => state.UpdateSettingsQuiet(x => x with { CheckGrammar = on })));
+        what.Children.Add(SubHead("Check in"));
+        what.Children.Add(Tick("settings-check-quick", "Quick add", null, s.CheckQuickAdd, on => state.UpdateSettingsQuiet(x => x with { CheckQuickAdd = on })));
+        what.Children.Add(Tick("settings-check-editor", "New task and edit popup", "Title and notes, checked on Save.",
+            s.CheckEditor, on => state.UpdateSettingsQuiet(x => x with { CheckEditor = on })));
+        what.Children.Add(Tick("settings-check-voice", "Tasks added by voice", "Corrected at once. The voice bar offers Use as heard.",
+            s.CheckVoice, on => state.UpdateSettingsQuiet(x => x with { CheckVoice = on })));
+        sec.Children.Add(what);
+
+        var unknown = WorkspaceUi.Identify(new StackPanel(), "settings-unknown-words", "A word that is not in the dictionary");
+        unknown.Children.Add(SubHead("A word that is not in the dictionary"));
+        unknown.Children.Add(Radios("settings-unknown", "A word that is not in the dictionary",
+            new[] { ("ASK", "Ask to add it to my dictionary", ""), ("LEAVE", "Leave it and do not ask", "") },
+            s.AskUnknownWords ? "ASK" : "LEAVE", v => state.UpdateSettingsQuiet(x => x with { AskUnknownWords = v == "ASK" })));
+        sec.Children.Add(unknown);
+        return sec;
+    }
+
+    private static StackPanel DictionarySection(AppState state)
+    {
+        var sec = WorkspaceUi.Identify(Section("Personal dictionary",
+            "Your own words, which the check never marks: names, brands, words of another language. Kept on this PC; they will sync with the phone when the Android app has the check."),
+            "settings-dictionary", "Personal dictionary");
+        var words = WorkspaceUi.Identify(new WrapPanel { Margin = new Thickness(0, 10, 0, 0) }, "settings-dictionary-words", "Words in the personal dictionary");
+        var count = WorkspaceUi.Identify(Ui.Sub(""), "settings-dictionary-count", "Number of words");
+        count.Margin = new Thickness(0, 8, 0, 0);
+        var note = WorkspaceUi.Identify(Ui.Text("", 12.5, color: Ui.Res("AmberBrush")), "settings-dictionary-note", "Word not added");
+        note.Visibility = Visibility.Collapsed;
+        var box = WorkspaceUi.Identify(Ui.Input("", "Type a word", width: 260), "settings-dictionary-word", "Word to add");
+        void Draw()
+        {
+            words.Children.Clear();
+            var list = state.Settings.PersonalDictionary;
+            foreach (var word in list)
+            {
+                string own = word;
+                var remove = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Delete, () =>
+                {
+                    state.UpdateSettingsQuiet(x => x with { PersonalDictionary = PersonalWords.Remove(x.PersonalDictionary, own) });
+                    Draw();
+                }, "Remove " + own), "settings-dictionary-remove-" + own.ToLowerInvariant(), "Remove " + own);
+                var name = Ui.Text(own, 14, wrap: false);
+                name.VerticalAlignment = VerticalAlignment.Center;
+                name.Margin = new Thickness(0, 0, 6, 0);
+                words.Children.Add(new Border
+                {
+                    BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16),
+                    Padding = new Thickness(12, 2, 4, 2), Margin = new Thickness(0, 0, 8, 8), Child = Ui.Row(name, remove),
+                });
+            }
+            count.Text = list.Count == 0 ? "No words yet. A word saved from the check appears here."
+                : (list.Count == 1 ? "1 word" : list.Count + " words") + ". Remove a word to have it checked again.";
+        }
+        void AddWord()
+        {
+            string word = box.Text.Trim();
+            bool valid = PersonalWords.IsValid(word);
+            note.Text = valid ? "" : "Type one word: letters, with - or ' inside, 2 to 40 characters.";
+            note.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+            if (!valid) return;
+            state.UpdateSettingsQuiet(x => x with { PersonalDictionary = PersonalWords.Add(x.PersonalDictionary, word) });
+            box.Clear();
+            Draw();
+        }
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddWord(); e.Handled = true; } };
+        var add = WorkspaceUi.Identify(Ui.Btn("Add word", AddWord), "settings-dictionary-add", "Add word");
+        add.Margin = new Thickness(8, 0, 0, 0);
+        sec.Children.Add(Ui.Row(box, add));
+        sec.Children.Add(note);
+        sec.Children.Add(words);
+        sec.Children.Add(count);
+        Draw();
+        return sec;
     }
 
     private static StackPanel SortSection(AppState state)

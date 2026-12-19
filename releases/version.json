@@ -1,9 +1,9 @@
 {
-  "versionCode": 241009999,
-  "versionName": "2.41.0",
-  "apk": "Remindly_2.41.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.41.0/Remindly_2.41.0.apk",
-  "sha256": "3719485319aef62a5cf59645bb4d4adb5dafed53ab3584343550fb63d27eddd0",
+  "versionCode": 242009999,
+  "versionName": "2.42.0",
+  "apk": "Remindly_2.42.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.42.0/Remindly_2.42.0.apk",
+  "sha256": "77d6d3c6b168852cd4139fb307f819709eb6204d4370896202a945bd735d6c31",
   "sizeBytes": 16728149,
-  "notes": "Issue #51, part 1 (round 4 designs, accepted 12 December 2026). Design A (Fluent), Tasks page, Windows only. Designs B, C and D, the Android app, the other voice commands, the Undo popup and auto-correct come in later parts.\nAdded\n\u2022 Voice button in the row of buttons on the Tasks page, and Ctrl+Space: say \"Add\" and a task, or \"Search\" and a word. \"Add pay rent to Home\" or \"Add pay rent to the Home list\" adds to that list; with no list named the task goes where quick add puts it: the open list, or Today's Pending. \"Remind me to \u2026\" and \"New task \u2026\" also add.\n\u2026"
+  "notes": "Issue #83 (designs approved 19 December 2026, option B: the check is a popup). Design A (Fluent), Tasks, Windows only. Designs B, C and D and the Android app come later.\nAdded\n\u2026"
 }

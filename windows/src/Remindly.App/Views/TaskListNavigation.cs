@@ -212,6 +212,8 @@ public sealed partial class ItemsView
         _quick.MinWidth = 80;
         _quick.TextChanged += (_, _) => ValidateQuickAdd();
         _quick.KeyDown += (_, e) => { if (e.Key == Key.Enter) { QuickAdd(); e.Handled = true; } };
+        // Design A, Tasks: the words the check before adding would ask about are underlined while typing.
+        if (_left && _tab == Tab.TASKS) SpellMarks.Attach(_quick);
         WorkspaceUi.Identify(_destination, "quick-task-list", "Choose destination list");
         _destination.SelectionChanged += (_, _) => ValidateQuickAdd();
         _addButton = WorkspaceUi.Identify(Ui.Btn("Add task", QuickAdd), "quick-task-add", "Add task");

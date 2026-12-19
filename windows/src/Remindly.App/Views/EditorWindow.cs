@@ -19,6 +19,10 @@ public abstract class EditorWindow : Window
     // except in the editors that keep Cancel on the left edge (AddButtonsCancelLeft).
     private readonly StackPanel _leftButtons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(20, 8, 0, 14) };
     protected readonly TextBlock Warning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 20, 0), Visibility = Visibility.Collapsed };
+    // The check before saving (design A, Tasks): shown above the buttons, with its own buttons in their place.
+    private readonly Border _checkHost = new() { Visibility = Visibility.Collapsed, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 4, 20, 14) };
+    private readonly Grid _footer = new();
+    private TextCheckPanel? _check;
     private bool _guard, _accepted;
     private string? _initialForm;
     internal Func<MessageBoxResult>? UnsavedDecisionForTest { get; set; }
@@ -36,10 +40,14 @@ public abstract class EditorWindow : Window
         var root = new DockPanel();
         var head = new Border { Background = Ui.Res("AccentSoftBrush"), Padding = new Thickness(20, 12, 20, 12), Child = Ui.Text(title, 17, FontWeights.SemiBold, Ui.Res("AccentInkBrush")) };
         DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
-        var footer = new Grid();
+        var footer = _footer;
         footer.Children.Add(_leftButtons); footer.Children.Add(_buttons);
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
+        _checkHost.BorderBrush = Ui.Res("BorderBrush");
+        DockPanel.SetDock(_checkHost, Dock.Bottom); root.Children.Add(_checkHost);
         DockPanel.SetDock(Warning, Dock.Bottom); root.Children.Add(Warning);
+        // While the check is shown its keys win: Enter corrects, Shift+Enter keeps the typed words, Esc goes back.
+        PreviewKeyDown += (_, e) => { if (_check != null && _check.HandleKey(e.Key, Keyboard.Modifiers)) e.Handled = true; };
         root.Children.Add(Ui.Scroll(Form)); Content = root;
         KeyDown += (_, e) =>
         {
@@ -125,6 +133,22 @@ public abstract class EditorWindow : Window
         return save;
     }
     private void TrySave() { if (Save()) AcceptAndClose(); }
+    protected void SaveAndClose() => TrySave();
+
+    /// <summary>True while the check before saving is shown inside this popup.</summary>
+    internal bool CheckShowing => _check != null;
+
+    /// <summary>Shows the check above the buttons, which it replaces with its own; null puts Save · Cancel back.</summary>
+    protected void ShowCheck(TextCheckPanel? panel)
+    {
+        _check = panel;
+        _checkHost.Child = panel == null ? null : new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 380 };
+        _checkHost.Visibility = panel == null ? Visibility.Collapsed : Visibility.Visible;
+        _footer.Visibility = panel == null ? Visibility.Visible : Visibility.Collapsed;
+        // The words being asked about cannot change under the question.
+        Form.IsEnabled = panel == null;
+        if (panel != null) Dispatcher.BeginInvoke(panel.FocusPrimary, System.Windows.Threading.DispatcherPriority.Input);
+    }
     protected abstract bool Save();
     protected void Field(string label, UIElement control)
     {

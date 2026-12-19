@@ -354,6 +354,22 @@ public sealed record AppSettings
     public bool AddToPendingDefault { get; init; } = true;
     /// <summary>When a task marked Done leaves Today's Pending: <see cref="TaskLists.LeaveNextDay"/> or <see cref="TaskLists.LeaveNow"/>.</summary>
     public string PendingDoneLeaves { get; init; } = Remindly.Core.TaskLists.LeaveNextDay;
+    // Spelling and grammar check before a task is added (design A, approved 19 Dec 2026). This PC's own choices
+    // and words: kept on import and never published to the phone (the Android app has no check yet).
+    /// <summary>When a task is added: <see cref="CheckModes"/> Ask (a popup), Auto (correct at once) or Off.</summary>
+    public string AddCheck { get; init; } = CheckModes.Default;
+    /// <summary>While typing: <see cref="TypingMarkModes"/> Mark (underlines) or Off.</summary>
+    public string TypingMarks { get; init; } = TypingMarkModes.Default;
+    public bool CheckSpelling { get; init; } = true;
+    public bool CheckGrammar { get; init; } = true;
+    /// <summary>Where the check runs: quick add, the New task and edit popup, tasks added by voice.</summary>
+    public bool CheckQuickAdd { get; init; } = true;
+    public bool CheckEditor { get; init; } = true;
+    public bool CheckVoice { get; init; } = true;
+    /// <summary>Off: a word that is not in the dictionary is left as it is and not asked about.</summary>
+    public bool AskUnknownWords { get; init; } = true;
+    /// <summary>The personal dictionary (<see cref="PersonalWords"/>): words the check never marks.</summary>
+    public List<string> PersonalDictionary { get; init; } = new();
 
     /// <summary>
     /// A read-only copy of the phone's own settings that Windows follows (approved S1–S16). It comes from the synced
