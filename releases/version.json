@@ -1,9 +1,9 @@
 {
-  "versionCode": 242009999,
-  "versionName": "2.42.0",
-  "apk": "Remindly_2.42.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.42.0/Remindly_2.42.0.apk",
-  "sha256": "77d6d3c6b168852cd4139fb307f819709eb6204d4370896202a945bd735d6c31",
-  "sizeBytes": 16728149,
-  "notes": "Issue #83 (designs approved 19 December 2026, option B: the check is a popup). Design A (Fluent), Tasks, Windows only. Designs B, C and D and the Android app come later.\nAdded\n\u2026"
+  "versionCode": 243009999,
+  "versionName": "2.43.0",
+  "apk": "Remindly_2.43.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.43.0/Remindly_2.43.0.apk",
+  "sha256": "15ae3763f663f2b7fa3e194abf8dde0498d0516200e7a2aefe602214c3d5fc5d",
+  "sizeBytes": 16738509,
+  "notes": "Round 8, part 1 of 3 (designs approved 19 December 2026, \"Perfect and Build\"). Windows and Android. Lists inside lists and the Today's Pending alarm come in parts 2 and 3.\nChanged\n\u2022 Today's Pending shows references. A task lives in one list. Today's Pending shows it too when it is ticked \"Also add to Today's Pending\": it is the same task in both places, so Done, an edit or a delete in one place is the same change in the other. This replaces the rule of 12 December (a task without a list is stored in Today's Pending) and the rule of 15 December (no Unsorted list).\n\u2026"
 }
