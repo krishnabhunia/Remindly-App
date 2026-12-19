@@ -172,6 +172,13 @@ class TaskListTree private constructor(lists: List<TaskList>) {
     }
 }
 
+/**
+ * True when the choice in a Move sheet is a move: another place than the one the sheet opened with (0 = top level).
+ * The place a list resolves to can change while the sheet is open (its parent arrives by sync), so the choice is
+ * compared with what the sheet showed at opening.
+ */
+fun taskListMoveChosen(openedParentId: Long, chosenId: Long): Boolean = chosenId != openedParentId
+
 /** The list in its new place (0 = the top level). Everything inside it moves with it, because only this record changes. */
 fun moveTaskList(list: TaskList, targetId: Long, now: Long): TaskList = list.copy(
     parentId = targetId.takeIf { it > 0L },

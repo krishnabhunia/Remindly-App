@@ -168,6 +168,19 @@ class TaskListTreeTest {
         assertNull(mergeTaskLists(listOf(kitchen), listOf(top.copy(updatedAt = 11))).single().parentId)
     }
 
+    @Test fun anUnchangedChoiceInTheMoveSheetIsNeverAMove() {
+        // Kitchen's parent (9) has not arrived yet, so the sheet opens with Top level chosen.
+        val waiting = l(2, "Kitchen", 9)
+        assertNull(TaskListTree.of(listOf(waiting)).parentOf(2))
+        assertFalse(taskListMoveChosen(openedParentId = 0L, chosenId = 0L))
+        // The parent arrives while the sheet is open: the list now resolves inside it, and the unchanged choice
+        // still is not a move, so the parent is kept.
+        val arrived = listOf(waiting, l(9, "Home"))
+        assertEquals(9L, TaskListTree.of(arrived).parentOf(2)?.id)
+        assertFalse(taskListMoveChosen(openedParentId = 0L, chosenId = 0L))
+        assertTrue(taskListMoveChosen(openedParentId = 0L, chosenId = 9L))
+    }
+
     @Test fun aListInsideADuplicateThatIsRemovedMovesIntoTheListThatStays() {
         // Two devices made "Home" while offline; Kitchen was put inside the one that loses.
         val first = TaskList(1, "Home", createdAt = 1, updatedAt = 10)

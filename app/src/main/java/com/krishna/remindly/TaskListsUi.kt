@@ -671,6 +671,9 @@ private fun TaskMoveListSheet(list: TaskList, onDismiss: () -> Unit) {
     val settings by SettingsStore.s.collectAsState()
     val tree = remember(settings.taskLists) { TaskListTree.of(settings.taskLists) }
     val here = tree.parentOf(list.id)?.id ?: 0L
+    // The place the sheet opened with. A parent list that arrives while the sheet is open must not turn an
+    // unchanged choice into a move to the top level.
+    val opened = remember(list.id) { here }
     var pick by remember(list.id) { mutableStateOf(here) }
     var error by remember { mutableStateOf<String?>(null) }
     val choices = remember(tree) { listOf(Triple(0L, LIST_TOP_LEVEL_NAME, 0)) + tree.flat().map { (l, depth) -> Triple(l.id, "${l.icon ?: "📋"} ${l.name}", depth + 1) } }
@@ -678,16 +681,19 @@ private fun TaskMoveListSheet(list: TaskList, onDismiss: () -> Unit) {
         title = "Move the list “${list.name}”", accent = pal.accent, onDismiss = onDismiss,
         actions = {
             EditorActionRow(accent = pal.accent, onCancel = onDismiss, saveLabel = "Move", onSave = {
-                val inside = tree.descendants(list.id).size + TaskListStore.itemsOf(list.id).size
-                val into = if (pick > 0L) tree.pathText(pick) else null
-                val problem = TaskListStore.moveList(context, list, pick)
-                if (problem != null) error = problem
+                if (!taskListMoveChosen(opened, pick)) onDismiss()      // nothing chosen: nothing to move
                 else {
-                    if (pick != here) {
-                        TaskListBranches.show(pick)
-                        Feedback.toast(context, taskListMovedMessage(list.name, into, inside))
+                    val inside = tree.descendants(list.id).size + TaskListStore.itemsOf(list.id).size
+                    val into = if (pick > 0L) tree.pathText(pick) else null
+                    val problem = TaskListStore.moveList(context, list, pick)
+                    if (problem != null) error = problem
+                    else {
+                        if (pick != here) {
+                            TaskListBranches.show(pick)
+                            Feedback.toast(context, taskListMovedMessage(list.name, into, inside))
+                        }
+                        onDismiss()
                     }
-                    onDismiss()
                 }
             })
         }

@@ -13,6 +13,8 @@ namespace Remindly.App.Views;
 public sealed class MoveListWindow : EditorWindow
 {
     private readonly TaskList _list;
+    /// <summary>The list this list was inside when the popup opened (0 = top level).</summary>
+    private readonly long _openedParent;
     private readonly List<(long Id, RadioButton Button)> _choices = new();
 
     public static void Open(TaskList list)
@@ -30,7 +32,7 @@ public sealed class MoveListWindow : EditorWindow
         _list = list;
         var settings = AppState.Current.Settings;
         var tree = TaskTree.Of(settings.TaskLists);
-        long here = tree.ParentOf(list.Id)?.Id ?? 0;
+        long here = _openedParent = tree.ParentOf(list.Id)?.Id ?? 0;
         var note = Ui.Sub("Choose where the list goes. The lists and tasks inside it move with it.");
         note.TextWrapping = TextWrapping.Wrap;
         Form.Children.Add(note);
@@ -74,7 +76,9 @@ public sealed class MoveListWindow : EditorWindow
         var tree = TaskTree.Of(lists);
         long target = _choices.FirstOrDefault(c => c.Button.IsChecked == true).Id;
         long here = tree.ParentOf(latest.Id)?.Id ?? 0;
-        if (target == here) return true;   // nothing to move
+        // Compared with the place this popup opened with (2.43): a parent list that arrives while it is open must
+        // not turn an unchanged choice into a move to the top level.
+        if (!TaskLists.MoveChosen(_openedParent, target)) return true;   // nothing to move
         if (tree.MoveProblem(latest.Id, target, state.Settings.ListLevels) is { } problem) { ShowWarning(problem); return false; }
         var moved = TaskTree.Move(latest, target, state.Now);
         ItemsView.OpenBranch(target);   // the moved list is shown at once under its new list
