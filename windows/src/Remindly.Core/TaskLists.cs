@@ -13,7 +13,15 @@ public static class TaskLists
         (string.Equals(name.Trim(), "Unsorted", StringComparison.OrdinalIgnoreCase) ||
          string.Equals(name.Trim(), UngroupedName, StringComparison.OrdinalIgnoreCase) ||
          string.Equals(name.Trim(), "Ungrouped", StringComparison.OrdinalIgnoreCase));
+    /// <summary>A name a new list (or a rename) may take: not empty and not one of the reserved names.</summary>
     public static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && !Reserved(name);
+
+    /// <summary>
+    /// A name a stored list may have. Only "Unsorted" was refused before 2.42, so a list that was named
+    /// "Un-grouped" or "Ungrouped" then is still a list, with its tasks; it is simply renamed when it is next edited.
+    /// </summary>
+    public static bool StoredName(string? name) => !string.IsNullOrWhiteSpace(name) &&
+        !string.Equals(name.Trim(), "Unsorted", StringComparison.OrdinalIgnoreCase);
     private static string Key(string name) => name.Trim().ToLowerInvariant();
 
     public static TaskList Heal(TaskList list) => list with
@@ -28,7 +36,7 @@ public static class TaskLists
     };
 
     public static List<TaskList> Live(IEnumerable<TaskList>? lists) => (lists ?? Array.Empty<TaskList>())
-        .Where(l => l != null && l.Id > 0 && l.DeletedAt == null && ValidName(l.Name)).ToList();
+        .Where(l => l != null && l.Id > 0 && l.DeletedAt == null && StoredName(l.Name)).ToList();
 
     public static TaskList? Named(IEnumerable<TaskList>? lists, string? name) =>
         string.IsNullOrWhiteSpace(name) ? null : Live(lists).FirstOrDefault(l => Key(l.Name) == Key(name));
@@ -233,7 +241,7 @@ public static class TaskLists
         var groups = configured.Concat(data.Items
             .Where(i => i.Tab == Tab.TASKS && i.DeletedAt == null && i.ListId == null)
             .Select(i => i.Group ?? ""));
-        foreach (var name in groups.Where(ValidName).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var name in groups.Where(StoredName).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (Named(lists, name) != null || lists.Any(l => l.DeletedAt != null && Key(l.Name) == Key(name))) continue;
             long id = SeedId(name);

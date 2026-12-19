@@ -168,6 +168,12 @@ class TaskListTreeTest {
         assertNull(mergeTaskLists(listOf(kitchen), listOf(top.copy(updatedAt = 11))).single().parentId)
     }
 
+    @Test fun theLeaveSettingsCheckSeesTheLevelsChoice() {
+        val old = AppSettings()
+        assertTrue(settingsDiff(old, old.copy()).isEmpty())
+        assertEquals(1, settingsDiff(old, old.copy(listLevels = LIST_LEVELS_THREE)).size)
+    }
+
     @Test fun theWordsForWhatAListHolds() {
         assertEquals("", taskListInsideSummary(0, 5))
         assertEquals("1 list inside · 1 task in all", taskListInsideSummary(1, 1))

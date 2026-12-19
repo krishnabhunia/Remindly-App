@@ -25,6 +25,33 @@ class PendingReferenceTest {
         Item(id = id, tab = Tab.TASKS, title = "Task $id", listId = listId, group = group, inPending = inPending,
             createdAt = now - 3 * day, updatedAt = now - 3 * day)
 
+    @Test fun aListThatAlreadyHadAReservedNameStaysAListWithItsTasks() {
+        // "Un-grouped" and "Ungrouped" were ordinary names before 2.42; only "Unsorted" was refused.
+        val old = TaskList(90, "Ungrouped", createdAt = 1, updatedAt = 1)
+        val all = listOf(pending, home, old, TaskList(92, "Unsorted", createdAt = 1, updatedAt = 1))
+        assertEquals(listOf(77L, 90L), liveTaskLists(all).filter { it.id != pending.id }.map { it.id }.sorted())
+        val t = task(1, old.id, "Ungrouped")
+        assertEquals(old.id, taskListIdOf(t, all))
+        assertEquals(listOf(1L), tasksInList(listOf(t), old.id, all).map { it.id })
+        assertTrue(tasksInList(listOf(t), UNSORTED_LIST_ID, all).isEmpty())
+        // Seeding keeps the list and its task where they are.
+        val seed = seedTaskLists(listOf(t), all, emptyList(), emptyMap(), now)
+        assertTrue(seed.items.isEmpty())
+        assertTrue(liveTaskLists(seed.lists).any { it.id == old.id })
+        // The names stay refused for a new list or a rename.
+        assertFalse(validTaskListName("Ungrouped"))
+        assertFalse(validTaskListName(" un-grouped "))
+        assertTrue(storedTaskListName("Ungrouped"))
+        assertFalse(storedTaskListName("unsorted"))
+    }
+
+    @Test fun theLeaveSettingsCheckSeesTheTwoTodaysPendingChoices() {
+        val old = AppSettings()
+        assertTrue(settingsDiff(old, old.copy()).isEmpty())
+        assertEquals(1, settingsDiff(old, old.copy(taskAddToPending = false)).size)
+        assertEquals(1, settingsDiff(old, old.copy(pendingDoneLeaves = PENDING_LEAVE_NOW)).size)
+    }
+
     @Test fun todaysPendingOpensByItsIdBeforeItsRecordExists() {
         val none = listOf(home)
         assertEquals(pendingTaskListId, pendingTaskListIdIn(none))

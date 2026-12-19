@@ -37,7 +37,14 @@ const val PENDING_LEAVE_NOW = "NOW"
 fun reservedTaskListName(name: String): Boolean = name.trim().let { n ->
     listOf("Unsorted", UNGROUPED_LIST_NAME, "Ungrouped").any { it.equals(n, ignoreCase = true) }
 }
+/** A name a new list (or a rename) may take. */
 fun validTaskListName(name: String): Boolean = name.isNotBlank() && !reservedTaskListName(name)
+
+/**
+ * A name a stored list may have. Only "Unsorted" was refused before 2.42, so a list that was named "Un-grouped" or
+ * "Ungrouped" then is still a list, with its tasks; it is simply renamed when it is next edited.
+ */
+fun storedTaskListName(name: String): Boolean = name.isNotBlank() && !name.trim().equals("Unsorted", ignoreCase = true)
 
 /**
  * 2.42: a task may be saved without a list — it then lives in Un-grouped. Only a list that is chosen must still
@@ -61,7 +68,7 @@ fun healTaskList(list: TaskList): TaskList = list.copy(
 )
 
 fun liveTaskLists(lists: List<TaskList>): List<TaskList> = lists.filter {
-    it.id > 0L && it.deletedAt == null && validTaskListName(it.name)
+    it.id > 0L && it.deletedAt == null && storedTaskListName(it.name)
 }
 
 fun taskListNamed(lists: List<TaskList>, name: String?): TaskList? {
@@ -215,7 +222,7 @@ fun seedTaskLists(
     val out = mergeTaskLists(emptyList(), lists).toMutableList()
     val names = LinkedHashMap<String, String>()
     (groupNames + items.filter { it.tab == Tab.TASKS && it.deletedAt == null && it.listId == null }.mapNotNull { it.group })
-        .forEach { raw -> if (validTaskListName(raw)) names.putIfAbsent(taskListKey(raw), raw.trim()) }
+        .forEach { raw -> if (storedTaskListName(raw)) names.putIfAbsent(taskListKey(raw), raw.trim()) }
     names.forEach { (key, name) ->
         if (taskListNamed(out, name) != null || out.any { it.deletedAt != null && taskListKey(it.name) == key }) return@forEach
         val id = seedTaskListId(name)

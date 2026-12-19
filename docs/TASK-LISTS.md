@@ -206,8 +206,9 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 1, 3 to 7, 9
 | 6 | Row actions | Copy to Today's Pending, Remove from Today's Pending (the reference only), Move to another list… (keeps the reference). Windows: icons in design A, ⋯ lines in B, C, D. Android: the checkbox and the List field in the task's sheet |
 | 7 | Done | A Done task stays in Today's Pending for the day it was done and leaves the next morning; setting "Leaves at once". It stays Done in its own list. Back to Active shows it again |
 | 8 | Labels | Inside Today's Pending: the task's own list on every row, **Carried over** when `pendingAt` (else the day added) is before today. Elsewhere: **In Today's Pending** |
-| 9 | Settings | "Start with Also add to Today's Pending ticked" (default on) and "A task marked Done in Today's Pending". Kept per device |
+| 9 | Settings | "Start with Also add to Today's Pending ticked" (default on) and "A task marked Done in Today's Pending". On Windows they are kept on that PC. On Android they are part of the phone's settings, so they sync between the phones of one account like the phone's other settings; a PC does not follow them |
 | 10 | Older versions | A Remindly older than 2.42 ignores `inPending` and drops it when it edits the task; both devices need 2.42 |
+| 11 | Names that are now reserved | "Un-grouped" and "Ungrouped" are refused for a new list or a rename. A list that already had such a name (only "Unsorted" was refused before 2.42) stays a list with its tasks (`StoredName` / `storedTaskListName`) and is renamed when it is next edited |
 
 Code: `TaskLists.cs` (InPending, ShownInPending, CarriedOver, AddToPending, RemoveFromPending, MoveTo, Place, Settle, Members),
 `TaskNavigation.cs` (QuickAddTarget, QuickAddReferenced, TaskMenuActions), `Views/MoveTaskWindow.cs`, `ItemsView.cs`, `TaskListNavigation.cs`,
@@ -228,7 +229,7 @@ Designs: https://claude.ai/artifact/HSP4R9uXqRkrTYhFBKKhNh (screens 4, 5, 6, 9 a
 | 6 | Names | A list name is still used once among all lists, at every level (the name is the key older versions and "Add … to Home" by voice use) |
 | 7 | Delete on Windows | The list, every list inside it and all their tasks go to the Bin with one moment of deletion: one row in the Bin. Restore brings the whole branch back; a restored list whose parent is still in the Bin shows at the top level. A list inside that was deleted earlier on its own keeps its own row |
 | 8 | Delete on Android | The phone has no Bin for lists. The list is removed, its tasks stay in Un-grouped (as before), and the lists directly inside it move up one level with everything in them |
-| 9 | Levels setting | "Lists inside lists": Any number of levels (default) or At most 3. Checked when a list is made inside another or moved; lists that already go deeper stay as they are. Kept per device |
+| 9 | Levels setting | "Lists inside lists": Any number of levels (default) or At most 3. Checked when a list is made inside another or moved; lists that already go deeper stay as they are. On Windows it is kept on that PC; on Android it is part of the phone's settings, which sync between the phones of one account |
 | 10 | Older versions | A Remindly older than 2.43 shows every list at the top level. Windows keeps the unknown field when it edits a list; an older Android drops it, so that list returns to the top level |
 
 Screens. Windows: the Tasks page draws the top level, an arrow opens a list's branch (kept for the session), Sort orders each level, and a

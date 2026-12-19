@@ -168,6 +168,14 @@ public static class TaskWorkspaceRules
         ? new[] { PopupSave, PopupCancel, PopupExtra } : new[] { PopupExtra, PopupCancel, PopupSave };
 
     /// <summary>A list's name opens its editor when clicked. Un-grouped has no record and Today's Pending keeps its name.</summary>
+    /// <summary>
+    /// Which standing cards the Lists page shows. Without a name search Un-grouped goes with Today's Pending. With
+    /// one (designs B, C and D search the lists here) Un-grouped has no record to match, so it is matched on its own name.
+    /// </summary>
+    public static (bool Pending, bool Ungrouped) StandingCards(bool pendingShown, string? nameQuery) =>
+        string.IsNullOrWhiteSpace(nameQuery) ? (pendingShown, pendingShown)
+            : (pendingShown, TaskLists.UngroupedName.Contains(nameQuery.Trim(), StringComparison.OrdinalIgnoreCase));
+
     public static bool ListNameEditable(TaskList? list, IEnumerable<TaskList> lists) =>
         list is { DeletedAt: null } && !TaskLists.IsPending(list, lists);
 }

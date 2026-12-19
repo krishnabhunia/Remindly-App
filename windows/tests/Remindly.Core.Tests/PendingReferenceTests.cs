@@ -33,6 +33,37 @@ public class PendingReferenceTests
     }
 
     [Fact]
+    public void A_list_that_already_had_a_reserved_name_stays_a_list_with_its_tasks()
+    {
+        // "Un-grouped" and "Ungrouped" were ordinary names before 2.42; only "Unsorted" was refused.
+        var old = new TaskList { Id = 90, Name = "Ungrouped", CreatedAt = 1, UpdatedAt = 1 };
+        var mine = new TaskList { Id = 91, Name = "Un-grouped", CreatedAt = 1, UpdatedAt = 1 };
+        var lists = new[] { Pending, Home, old, mine, new TaskList { Id = 92, Name = "Unsorted", CreatedAt = 1, UpdatedAt = 1 } };
+        Assert.Equal(new long[] { 77, 90, 91 }, TaskLists.Live(lists).Where(l => l.Id != Pending.Id).Select(l => l.Id).OrderBy(i => i));
+        var task = Task(1, old.Id, "Ungrouped");
+        Assert.Equal(old.Id, TaskLists.ListIdOf(task, lists));
+        Assert.Equal(new long[] { 1 }, TaskLists.Members(new[] { task }, old.Id, lists).Select(i => i.Id));
+        Assert.Empty(TaskLists.Members(new[] { task }, TaskLists.UngroupedId, lists));
+        // The names stay refused for a new list or a rename.
+        Assert.False(TaskLists.ValidName("Ungrouped"));
+        Assert.False(TaskLists.ValidName(" un-grouped "));
+        Assert.True(TaskLists.StoredName("Ungrouped"));
+        Assert.False(TaskLists.StoredName("unsorted"));
+        Assert.False(TaskLists.StoredName("  "));
+    }
+
+    [Fact]
+    public void A_name_search_matches_Un_grouped_on_its_own_name()
+    {
+        Assert.Equal((true, true), TaskWorkspaceRules.StandingCards(true, null));
+        Assert.Equal((true, true), TaskWorkspaceRules.StandingCards(true, "  "));
+        Assert.Equal((false, false), TaskWorkspaceRules.StandingCards(false, ""));          // a list-type filter hid Today's Pending
+        Assert.Equal((false, true), TaskWorkspaceRules.StandingCards(false, "un-gr"));      // "Un-grouped" alone matches
+        Assert.Equal((true, false), TaskWorkspaceRules.StandingCards(true, "pending"));     // and it does not ride on Today's Pending
+        Assert.Equal((false, false), TaskWorkspaceRules.StandingCards(false, "office"));
+    }
+
+    [Fact]
     public void A_referenced_task_is_one_record_in_two_places()
     {
         var copied = Task(4, Home.Id, "Home", true);
