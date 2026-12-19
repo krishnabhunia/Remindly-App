@@ -50,7 +50,7 @@ public static class SettingsSearch
 
         new("cardlayout", SettingsTabs.Tasks, "Task card layout", "List and task cards",
             "Choose Classic, Split view, Gallery, Compact or Board",
-            "item items deck decks layouts tiles grid rows columns accordion side by side kanban"),
+            "item items deck decks layouts tiles grid rows columns accordion side by side kanban colourful colorful combined hybrid"),
         new("pending", SettingsTabs.Tasks, "Task lists", "Task added without a list",
             "Always goes to Un-grouped", "pending inbox unsorted ungrouped un-grouped default no list today"),
         new("addpending", SettingsTabs.Tasks, "Task lists", "Start with “Also add to Today's Pending” ticked",

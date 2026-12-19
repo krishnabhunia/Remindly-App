@@ -76,7 +76,8 @@ public class TaskCardLayoutTests
     {
         var entry = SettingsSearch.Entry("cardlayout")!;
         Assert.Equal(SettingsTabs.Tasks, entry.Tab);
-        foreach (string query in new[] { "task card layout", "list cards", "item decks", "classic", "split view", "gallery", "compact", "board" })
+        foreach (string query in new[] { "task card layout", "list cards", "item decks", "classic", "split view", "gallery", "compact", "board",
+            "colourful split", "combined gallery", "hybrid" })
             Assert.Contains(SettingsSearch.Find(query), h => h.Entry.Id == entry.Id);
     }
 

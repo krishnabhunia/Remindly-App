@@ -278,5 +278,9 @@ It works alongside the app design and colour theme. Classic preserves the existi
 | C · Compact | Expand a list in place. Select it again to collapse it. | Scan dense rows and use the coloured task actions. |
 | D · Board | Keep Today's Pending and Un-grouped above the project columns. | Add tasks to a particular list and open its header for the full list. |
 
+To combine A and B, select **Split view** and turn on **Use Gallery list cards in Split view**.
+The option affects the list chooser only. Board previews up to six active tasks and six completed tasks per list.
+Select the list heading to open the complete list.
+
 The cards use the original tasks. Completing a reference in Today's Pending also completes the task in its home list.
 A list's active count covers its direct tasks. The nested-list summary includes descendants. Switching layouts leaves the task data and reminder schedule intact.
