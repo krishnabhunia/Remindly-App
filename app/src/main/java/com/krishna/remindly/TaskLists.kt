@@ -196,6 +196,22 @@ fun moveTaskTo(item: Item, target: TaskList?, lists: List<TaskList>): Item {
     return if (taskReferenced(moved, lists) == was) moved else moved.copy(inPending = was)
 }
 
+/**
+ * An edited task with the list and the tick chosen in its editor. The task is moved only when another list was
+ * chosen: a change of the tick alone leaves its place as it is, so a task whose list has not arrived on this phone
+ * yet (it shows under Un-grouped until then) keeps that list.
+ */
+fun editedTaskPlace(item: Item, original: Item, chosen: TaskList?, alsoPending: Boolean, wasInPending: Boolean,
+                    lists: List<TaskList>, now: Long): Item {
+    val sameHome = taskListIdOf(original, lists) == chosen?.id
+    val placed = if (sameHome) item else moveTaskTo(item, chosen, lists)
+    return when {
+        alsoPending == wasInPending -> placed
+        alsoPending -> addTaskToPending(placed, lists, now)
+        else -> removeTaskFromPending(placed, lists)
+    }
+}
+
 /** A new task for a list (null = Un-grouped), with or without a reference in Today's Pending. */
 fun placeTask(item: Item, list: TaskList?, inPending: Boolean, lists: List<TaskList>, now: Long): Item {
     val own = list?.takeIf { !isPendingTaskList(it, lists) }
