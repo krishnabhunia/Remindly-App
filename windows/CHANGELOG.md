@@ -9,6 +9,7 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 ### Added
 - Choose **Settings → Tasks & lists → Task card layout**. Switch between Split view, Gallery,
   Compact and Board, or choose Classic to keep your current view.
+- In Split view, select **Use Gallery list cards in Split view** for coloured tiles beside your tasks.
 - See lists and tasks together, expand completed tasks, and add a task directly to a project column.
   The choice stays with your Windows profile and works with the existing app designs and themes.
 

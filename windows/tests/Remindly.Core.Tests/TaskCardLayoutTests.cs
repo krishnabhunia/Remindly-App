@@ -30,11 +30,45 @@ public class TaskCardLayoutTests
             Assert.False(string.IsNullOrWhiteSpace(label));
             Assert.False(string.IsNullOrWhiteSpace(hint));
             Assert.Equal(code, TaskCardLayouts.Normalize(" " + code.ToUpperInvariant() + " "));
-            var data = new RemindlyData { Settings = new AppSettings { Design = design.Code, TaskCardLayout = code } };
+            var data = new RemindlyData { Settings = new AppSettings { Design = design.Code, TaskCardLayout = code, SplitGalleryCards = true } };
             var reopened = DataStore.Heal(Json.Deserialize(Json.Serialize(data))!, 200);
             Assert.Equal(code, reopened.Settings.TaskCardLayout);
+            Assert.True(reopened.Settings.SplitGalleryCards);
             Assert.Equal(design.Code, reopened.Settings.Design);
         }
+    }
+
+    [Theory]
+    [InlineData(TaskLists.LeaveNextDay)]
+    [InlineData(TaskLists.LeaveNow)]
+    public void Multi_list_snapshot_matches_single_lists_for_legacy_and_linked_tasks(string leave)
+    {
+        const long now = 1797762600000;
+        var lists = new List<TaskList>
+        {
+            new() { Id = TaskLists.PendingId, Name = TaskLists.PendingName },
+            new() { Id = 41, Name = "Project" },
+            new() { Id = 42, Name = "Sublist", ParentId = 41 },
+            new() { Id = 43, Name = "Empty" },
+            new() { Id = 44, Name = "Removed", DeletedAt = now },
+        };
+        var items = new List<Item>
+        {
+            new() { Id = 1, Tab = Tab.TASKS, ListId = 42, InPending = true },
+            new() { Id = 2, Tab = Tab.TASKS, ListId = 41, Done = true, DoneAt = now, InPending = true },
+            new() { Id = 3, Tab = Tab.TASKS, ListId = TaskLists.PendingId },
+            new() { Id = 4, Tab = Tab.TASKS, Group = "Project" },
+            new() { Id = 5, Tab = Tab.TASKS, ListId = 44 },
+            new() { Id = 6, Tab = Tab.TASKS, ListId = 41, DeletedAt = now },
+            new() { Id = 7, Tab = Tab.LEARN, ListId = 42, InPending = true },
+            new() { Id = 8, Tab = Tab.TASKS, InPending = false },
+        };
+        var index = TaskLists.IndexMembers(items, lists, now, leave);
+        Assert.Equal(5, index.Count);
+        Assert.Empty(index[43]);
+        Assert.Same(index[42].Single(), index[TaskLists.PendingId].First());
+        foreach (var (id, actual) in index)
+            Assert.Equal(TaskLists.Members(items, id, lists, now, leave), actual);
     }
 
     [Fact]

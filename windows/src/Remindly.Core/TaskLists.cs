@@ -168,6 +168,25 @@ public static class TaskLists
         return items.Where(i => i.Tab == Tab.TASKS && i.DeletedAt == null && HomeIdOf(i, live) == listId).ToList();
     }
 
+    /// <summary>
+    /// One snapshot for a page that shows several lists at once. References share the actual Item, and
+    /// the pending leave rule is the same one used by Members. Never retain this across data refreshes.
+    /// </summary>
+    public static Dictionary<long, List<Item>> IndexMembers(IEnumerable<Item> items, IEnumerable<TaskList>? lists,
+        long now, string? leave = null)
+    {
+        var live = Live(lists);
+        var pending = Pending(live);
+        var result = live.Select(l => l.Id).Append(UngroupedId).Distinct().ToDictionary(id => id, _ => new List<Item>());
+        foreach (var item in items)
+        {
+            if (item.Tab != Tab.TASKS || item.DeletedAt != null) continue;
+            result[HomeIdOf(item, live) ?? UngroupedId].Add(item);
+            if (pending != null && ShownInPending(item, live, now, leave)) result[pending.Id].Add(item);
+        }
+        return result;
+    }
+
     /// <summary>Same per-ID ordering as Android compareTaskListVersions; deletion wins a tie.</summary>
     public static int Compare(TaskList a, TaskList b)
     {

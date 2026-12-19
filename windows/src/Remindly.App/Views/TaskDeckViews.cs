@@ -25,7 +25,7 @@ public sealed partial class ItemsView
     // The overview and each selected list keep their real navigation state. That preserves the quick-add
     // destination, voice context, alarm strip, draft, breadcrumb, back stack and linked task behaviour.
     private void ShowDecks(long now, List<TaskList> lists, TaskList? pending, bool showPending, bool showUngrouped,
-        List<TaskList> ordered, Branch? branch, TaskTree tree, bool filtered)
+        List<TaskList> ordered, Branch? branch, TaskTree tree, bool filtered, Dictionary<long, List<Item>> index)
     {
         string layout = DeckLayout;
         bool board = layout == TaskCardLayouts.Board, compact = layout == TaskCardLayouts.Compact;
@@ -41,7 +41,7 @@ public sealed partial class ItemsView
         {
             _title.Text = TaskScopeTitle("Tasks");
             _title.ToolTip = _title.Text;
-            var scope = ListMembers(CurrentLocation.ListId!.Value);
+            var scope = index[CurrentLocation.ListId!.Value];
             _count.Text = $"{scope.Count(i => !i.Done)} active · {scope.Count(i => i.Done)} done";
             _statusTabs.Visibility = Visibility.Collapsed; // Active and Completed are together on the card.
         }
@@ -54,11 +54,12 @@ public sealed partial class ItemsView
         var entries = new List<DeckEntry>();
         void Visit(TaskList list, int depth)
         {
-            int count = tree.Descendants(list.Id).Count;
+            var descendants = tree.Descendants(list.Id);
+            int count = descendants.Count;
             bool? open = count > 0 && branch != null ? _openBranches.Contains(list.Id) : null;
             string? path = branch == null || gallery ? tree.InsideText(list.Id) : null;
             var place = new CardPlace(depth, open, Path: path,
-                Inside: TaskTree.InsideSummary(count, count > 0 ? TasksInAll(tree, list.Id) : 0));
+                Inside: TaskTree.InsideSummary(count, index[list.Id].Count + descendants.Sum(child => index[child.Id].Count)));
             entries.Add(new(list.Id, list, place));
             if (open == true)
                 foreach (var child in branch!.Order(tree.Children(list.Id))) Visit(child, depth + 1);
@@ -72,7 +73,7 @@ public sealed partial class ItemsView
             else OpenTaskList(entry.Id);
         }
         FrameworkElement Card(DeckEntry entry) => DeckListCard(entry.Id, entry.Name, entry.List?.Icon ?? "🗂",
-            entry.List, lists, pending, entry.Place, layout, entry.Id == selected, () => Choose(entry));
+            entry.List, lists, pending, entry.Place, layout, entry.Id == selected, () => Choose(entry), index[entry.Id]);
 
         void AppendRow(DeckEntry entry)
         {
@@ -81,7 +82,7 @@ public sealed partial class ItemsView
             chooser.Children.Add(card);
             if (compact && entry.Id == selected)
             {
-                var detail = DeckTasks(entry, now, layout, pending?.Id, lane: false);
+                var detail = DeckTasks(entry, index[entry.Id], now, layout, pending?.Id, lane: false);
                 detail.Margin = new Thickness(16, 0, 0, 10);
                 chooser.Children.Add(detail);
             }
@@ -118,7 +119,7 @@ public sealed partial class ItemsView
                         lane.Children.Add(trail);
                     }
                     lane.Children.Add(Card(entry));
-                    lane.Children.Add(DeckTasks(entry, now, layout, pending?.Id, lane: true));
+                    lane.Children.Add(DeckTasks(entry, index[entry.Id], now, layout, pending?.Id, lane: true));
                 }
                 chooser.Children.Add(columns);
             }
@@ -148,11 +149,12 @@ public sealed partial class ItemsView
             if (filtered) chooser.Children.Add(WorkspaceUi.Action("empty-clear-filters", "Clear filters", "Clear filters", ClearFilters));
         }
 
-        UIElement page;
+        FrameworkElement page;
+        FrameworkElement? galleryDetail = null;
         var chosen = standing.Concat(entries).FirstOrDefault(e => e.Id == selected);
         if ((split || gallery) && chosen != null)
         {
-            var detail = DeckTasks(chosen, now, layout, pending?.Id, lane: false);
+            var detail = DeckTasks(chosen, index[chosen.Id], now, layout, pending?.Id, lane: false);
             if (split)
             {
                 var rail = _deckChooser = Ui.Scroll(chooser);
@@ -163,20 +165,22 @@ public sealed partial class ItemsView
             {
                 detail.Margin = new Thickness(0, 18, 0, 0);
                 chooser.Children.Add(detail);
+                galleryDetail = detail;
                 page = Ui.Scroll(chooser);
             }
         }
         else page = Ui.Scroll(chooser);
-        WorkspaceUi.Identify((FrameworkElement)page, "task-deck-" + layout, "Task layout " + layout);
+        WorkspaceUi.Identify(page, "task-deck-" + layout, "Task layout " + layout);
         ReplaceBody(page);
         // Keep the selected row reachable after switching lists or opening a nested search result.
-        if (CurrentLocation.IsInsideList && _listButtons.TryGetValue(CurrentLocation.ListId!.Value, out var selectedButton))
+        if (_revealDeckEntry && CurrentLocation.IsInsideList && _listButtons.TryGetValue(CurrentLocation.ListId!.Value, out var selectedButton))
         {
-            if (split || (compact && _revealDeckEntry))
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
-                {
-                    if (selectedButton.IsLoaded) selectedButton.BringIntoView();
-                });
+            FrameworkElement target = galleryDetail ?? selectedButton;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+            {
+                if (target.IsLoaded)
+                    target.BringIntoView(new Rect(0, 0, target.ActualWidth, Math.Min(target.ActualHeight, gallery ? 190 : 72)));
+            });
         }
         _revealDeckEntry = false;
     }
@@ -217,9 +221,8 @@ public sealed partial class ItemsView
         return grid;
     }
 
-    private FrameworkElement DeckTasks(DeckEntry entry, long now, string layout, long? pendingId, bool lane)
+    private FrameworkElement DeckTasks(DeckEntry entry, List<Item> members, long now, string layout, long? pendingId, bool lane)
     {
-        var members = ListMembers(entry.Id);
         int done = members.Count(i => i.Done);
         bool today = entry.Id == pendingId;
         bool gallery = layout == TaskCardLayouts.Gallery, compact = layout == TaskCardLayouts.Compact;

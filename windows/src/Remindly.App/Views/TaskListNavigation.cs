@@ -781,6 +781,8 @@ public sealed partial class ItemsView
         // list. Sort orders the lists of each level. A filter or a name search shows every match on one level, each
         // with the lists it is inside.
         var tree = TaskTree.Of(lists);
+        var index = DeckLayout == TaskCardLayouts.Classic ? null :
+            TaskLists.IndexMembers(state.Data.Items, lists, now, state.Settings.PendingDoneLeaves);
         List<TaskList> visible;
         bool filtered = false, flat;
         Func<IEnumerable<TaskList>, List<TaskList>> order;
@@ -789,7 +791,7 @@ public sealed partial class ItemsView
             // Round 3, step 4 (design A): Sort and Filter choose the order and the kind of list. A search has its
             // own results page (ShowSearchResults), so there is no query here.
             filtered = flat = !insideDeck && TaskFind.ListFilterCount(_listType) > 0;
-            order = set => TaskFind.SortLists(set.Select(l => Stat(l, lists)), _listSort, _listReversed, pending?.Id);
+            order = set => TaskFind.SortLists(set.Select(l => Stat(l, index)), _listSort, _listReversed, pending?.Id);
             visible = order(flat ? lists.Where(l => TaskFind.ListMatches(l, _listType)) : tree.Children(0));
             if (filtered) _count.Text += $" · {visible.Count} shown by the filter";
         }
@@ -798,7 +800,7 @@ public sealed partial class ItemsView
             order = set =>
             {
                 IEnumerable<TaskList> sorted = _sort.SelectedIndex == 1
-                    ? set.OrderByDescending(l => l.Pinned).ThenByDescending(l => Stat(l, lists).LastChange)
+                    ? set.OrderByDescending(l => l.Pinned).ThenByDescending(l => Stat(l, index).LastChange)
                     : set.OrderByDescending(l => l.Pinned).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase);
                 // Today's Pending is always the first card (LINQ ordering is stable, so the chosen sort holds for the rest).
                 if (pending != null) sorted = sorted.OrderByDescending(l => l.Id == pending.Id);
@@ -812,9 +814,9 @@ public sealed partial class ItemsView
         // A name search (designs B, C and D) matches Un-grouped on its own name, whatever Today's Pending does.
         var (showPending, showUngrouped) = TaskWorkspaceRules.StandingCards(
             pending != null && visible.Any(l => l.Id == pending.Id), Finding ? null : query);
-        if (DeckLayout != TaskCardLayouts.Classic)
+        if (index != null)
         {
-            ShowDecks(now, lists, pending, showPending, showUngrouped, visible, branch, tree, filtered);
+            ShowDecks(now, lists, pending, showPending, showUngrouped, visible, branch, tree, filtered, index);
             return true;
         }
         bool standing = showPending || showUngrouped;
@@ -842,9 +844,9 @@ public sealed partial class ItemsView
     }
 
     /// <summary>The counts a list's sort needs, and when the list or one of its tasks last changed.</summary>
-    private static TaskFind.ListStat Stat(TaskList list, List<TaskList> lists)
+    private static TaskFind.ListStat Stat(TaskList list, Dictionary<long, List<Item>>? index)
     {
-        var members = ListMembers(list.Id);
+        var members = index?[list.Id] ?? ListMembers(list.Id);
         return new TaskFind.ListStat(list, members.Count(i => !i.Done), members.Count(i => i.Done),
             Math.Max(list.UpdatedAt, members.Select(i => Math.Max(i.UpdatedAt, i.CreatedAt)).DefaultIfEmpty().Max()));
     }

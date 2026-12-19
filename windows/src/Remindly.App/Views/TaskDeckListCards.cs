@@ -12,13 +12,16 @@ public sealed partial class ItemsView
 {
     // The deck decides what opening a card means. The tree toggle, menu and selection are separate targets.
     private FrameworkElement DeckListCard(long id, string name, string? icon, TaskList? record,
-        List<TaskList> lists, TaskList? pending, CardPlace? place, string layout, bool selected, Action activate)
+        List<TaskList> lists, TaskList? pending, CardPlace? place, string layout, bool selected, Action activate,
+        List<Item>? snapshot = null)
     {
-        var members = ListMembers(id);
+        var members = snapshot ?? ListMembers(id);
         int total = members.Count, done = members.Count(i => i.Done), active = total - done;
         bool today = pending?.Id == id, inbox = id == TaskLists.UngroupedId;
         bool recursive = TaskListCycle.IsRecursive(record);
-        bool gallery = layout == TaskCardLayouts.Gallery, compact = layout == TaskCardLayouts.Compact;
+        bool gallery = layout == TaskCardLayouts.Gallery ||
+            (layout == TaskCardLayouts.Split && AppState.Current.Settings.SplitGalleryCards);
+        bool compact = layout == TaskCardLayouts.Compact;
         bool board = layout == TaskCardLayouts.Board;
         var state = AppState.Current;
         long now = state.Now;

@@ -188,8 +188,18 @@ public sealed class SettingsView : Grid, IPage
         // All Windows designs use the same profile preference. Tasks reads it on the next Refresh,
         // so changing it does not rebuild the shell or discard an unfinished quick-add draft.
         var layout = Section("Task card layout", "Choose how lists and tasks appear in this Windows profile. The app design stays the same.");
-        layout.Children.Add(Radios("settings-task-card-layout", "Task card layout", TaskCardLayouts.Choices,
-            TaskCardLayouts.Normalize(s.TaskCardLayout), code => state.UpdateSettingsQuiet(x => x with { TaskCardLayout = code })));
+        var colourful = Tick("settings-split-gallery", "Use Gallery list cards in Split view",
+            "Keep tasks on the right and use the larger, coloured list tiles on the left.",
+            s.SplitGalleryCards, on => state.UpdateSettingsQuiet(x => x with { SplitGalleryCards = on }));
+        colourful.Margin = new Thickness(22, 4, 0, 8);
+        string selectedLayout = TaskCardLayouts.Normalize(s.TaskCardLayout);
+        colourful.IsEnabled = selectedLayout == TaskCardLayouts.Split;
+        layout.Children.Add(Radios("settings-task-card-layout", "Task card layout", TaskCardLayouts.Choices, selectedLayout, code =>
+        {
+            state.UpdateSettingsQuiet(x => x with { TaskCardLayout = code });
+            colourful.IsEnabled = code == TaskCardLayouts.Split;
+        }));
+        layout.Children.Add(colourful);
         Add(SettingsTabs.SecSharing, Card(layout));
 
         // ── Tasks & lists (design A, step 6): Today's Pending, the added day, the default sorts ──

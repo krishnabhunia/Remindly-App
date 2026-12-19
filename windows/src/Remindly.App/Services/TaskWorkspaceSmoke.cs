@@ -2281,6 +2281,14 @@ internal static class TaskWorkspaceSmoke
                 await OpenSettings(main, SettingsTabs.Tasks);
                 Require<RadioButton>(main, "settings-task-card-layout-" + code).IsChecked = true;
                 check(state.Settings.TaskCardLayout == code, $"Deck {code}: Settings selects the layout");
+                var colourful = Require<CheckBox>(main, "settings-split-gallery");
+                check(colourful.IsEnabled == (code == TaskCardLayouts.Split), $"Deck {code}: tile option applies to Split only");
+                if (code == TaskCardLayouts.Split)
+                {
+                    colourful.IsChecked = true;
+                    colourful.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    check(state.Settings.SplitGalleryCards, "Split view accepts Gallery list cards");
+                }
                 main.Go(main.TasksTab);
                 await Idle();
                 var view = (ItemsView)main.Page.Content;
