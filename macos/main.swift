@@ -231,8 +231,14 @@ final class Remindly: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
     }
 }
 
-let application = NSApplication.shared
-let delegate = Remindly()
-application.setActivationPolicy(.regular)
-application.delegate = delegate
-application.run()
+@main
+struct DesktopApplication {
+    @MainActor
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = Remindly()
+        application.setActivationPolicy(.regular)
+        application.delegate = delegate
+        withExtendedLifetime(delegate) { application.run() }
+    }
+}

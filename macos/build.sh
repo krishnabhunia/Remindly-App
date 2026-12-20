@@ -41,7 +41,7 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$contents/Info.plist"
 for arch in arm64 x86_64; do
-    xcrun --sdk macosx swiftc -swift-version 5 -O -target "${arch}-apple-macosx13.0" \
+    xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -O -target "${arch}-apple-macosx13.0" \
         -framework AppKit -framework WebKit macos/*.swift -o "$work/$arch"
 done
 xcrun lipo -create "$work/arm64" "$work/x86_64" -output "$exe"
