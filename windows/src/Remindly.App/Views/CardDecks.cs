@@ -504,7 +504,9 @@ public sealed partial class ItemsView
             DeckListChips(id, record, pending, place?.Inside, path), $"task-list-more-{id}");
         line.Slot.MinHeight = 28;
         var icons = DeckListIcons(id, name, record);
-        var under = Ui.Row(icons);
+        // A wrap panel: in a tile narrowed by a small window the icons, then "Show the lists inside", go on to the next line.
+        var under = new WrapPanel { Orientation = Orientation.Horizontal };
+        under.Children.Add(icons);
         if (place?.Open is bool isOpen)
         {
             var arrow = WorkspaceUi.Action($"task-list-toggle-{id}", (isOpen ? "Hide" : "Show") + " the lists inside " + name,

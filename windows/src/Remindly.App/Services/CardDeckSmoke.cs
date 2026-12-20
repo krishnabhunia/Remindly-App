@@ -377,6 +377,24 @@ internal static class CardDeckSmoke
                 p + "a list inside another list is a tile that says where it is, shown and hidden from its parent's icon line");
             check(new[] { pendingId, TaskLists.UngroupedId, list.Id, inner.Id, weekly.Id }.All(id => LineFits(ListCardId(id), $"task-list-more-{id}")),
                 p + "a tile's line never wraps: tags that do not fit fold into +n");
+            // The smallest window: a list tile is as wide as the page and its icons and "lists inside" button stay in it.
+            double listWindow = main.Width;
+            main.Width = main.MinWidth;
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            var slimTile = Find<Border>(view, ListCardId(list.Id));
+            var slimRow = slimTile == null ? null : VisualTreeHelper.GetParent(slimTile) as WrapPanel;
+            var slimParts = (Find<Panel>(view, $"task-list-icons-{list.Id}")?.Children.OfType<FrameworkElement>() ?? Enumerable.Empty<FrameworkElement>())
+                .Append(Find<Button>(view, $"task-list-toggle-{list.Id}")).ToList();
+            bool slimFits = slimTile != null && slimRow != null && Inside(slimTile, slimRow) && slimParts.Count > 1
+                && slimParts.All(part => part is { IsVisible: true } && Inside(part, slimTile)) && LineFits(ListCardId(list.Id), $"task-list-more-{list.Id}");
+            check(slimFits, p + "in the smallest window a list tile is as wide as the page, with its icons and its lists-inside button in it" + (slimFits ? "" :
+                $" [row {Math.Round(slimRow?.ActualWidth ?? -1)}; tile {Math.Round(slimTile?.ActualWidth ?? -1)}; parts end at "
+                + string.Join(", ", slimParts.Select(part => part == null || slimTile == null ? "none" : Math.Round(part.TranslatePoint(new Point(part.ActualWidth, 0), slimTile).X).ToString()))
+                + $"; {fitNote}]"));
+            main.Width = listWindow;
+            await Idle();
+            view = (ItemsView)main.Page.Content;
             capture(main, "r9-b-lists");
             Click(Require<Button>(view, $"open-task-list-{list.Id}"));
             await Idle();
