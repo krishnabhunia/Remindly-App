@@ -106,7 +106,9 @@ public sealed partial class ItemsView
                 name += $" ({eligible.Count})";
             var button = WorkspaceUi.RowIcon("deck-bulk-" + action.ToString().ToLowerInvariant(),
                 name, glyph, () => RunBatch(action, eligible), tone, round: true);
-            StyleDeckAction(button, true, false, name);
+            bool keepLabel = action is DeckAction.Done or DeckAction.Reopen;
+            bool compact = ActualWidth > 0 && ActualWidth < 1050;
+            StyleDeckAction(button, true, false, compact && !keepLabel ? null : name);
             if (tip != null) button.ToolTip = tip;
             row.Children.Add(button);
         }

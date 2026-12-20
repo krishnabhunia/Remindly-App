@@ -45,7 +45,7 @@ for arch in arm64 x86_64; do
         -framework AppKit -framework WebKit macos/*.swift -o "$work/$arch"
 done
 xcrun lipo -create "$work/arm64" "$work/x86_64" -output "$exe"
-xcrun lipo -verify_arch arm64 x86_64 "$exe"
+xcrun lipo "$exe" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 "$exe" --smoke

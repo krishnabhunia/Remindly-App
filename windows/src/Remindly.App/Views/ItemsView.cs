@@ -53,6 +53,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         {
             SetDock(_deckToolbar, Dock.Top);
             Children.Add(_deckToolbar);
+            SizeChanged += (_, e) =>
+            {
+                if ((e.PreviousSize.Width < 1050) != (e.NewSize.Width < 1050)) QueueSelection();
+            };
         }
         Children.Add(_body);
         _ready = true;
