@@ -108,7 +108,7 @@ public class CardLayoutTests
         Assert.Equal((3, 0), CardLayouts.Preview(3, CardLayouts.BoardPreview));
         Assert.Equal((5, 0), CardLayouts.Preview(5, CardLayouts.BoardPreview));
         Assert.Equal((5, 16), CardLayouts.Preview(21, CardLayouts.BoardPreview));
-        Assert.Equal((2, 19), CardLayouts.Preview(21, CardLayouts.TilePreview));
+        Assert.Equal((2, 19), CardLayouts.Preview(21, 2));
         Assert.Equal((0, 4), CardLayouts.Preview(4, 0));
         Assert.Equal((0, 0), CardLayouts.Preview(-3, 5));
 
@@ -116,6 +116,109 @@ public class CardLayoutTests
         Assert.Equal("+ 16 more", CardLayouts.MoreLabel(16, 0));
         Assert.Equal("2 done", CardLayouts.MoreLabel(0, 2));
         Assert.Equal("+ 15 more · 4 done", CardLayouts.MoreLabel(15, 4));
+    }
+
+    // ── Round 9c (approved 20 Dec 2026): one line of facts, left aligned in columns ──
+
+    [Fact]
+    public void Counts_are_two_tags_and_a_zero_is_never_shown()
+    {
+        Assert.Equal("4 active", CardLayouts.ActiveText(2, 6));
+        Assert.Equal("2 done", CardLayouts.DoneText(2, 6));
+        Assert.Equal("21 active", CardLayouts.ActiveText(0, 21));
+        Assert.Equal("", CardLayouts.DoneText(0, 21));          // nothing done: no "0 done"
+        Assert.Equal("0 active", CardLayouts.ActiveText(6, 6));  // all done still says what is left
+        Assert.Equal("6 done", CardLayouts.DoneText(6, 6));
+        Assert.Equal("", CardLayouts.ActiveText(0, 0));          // no tasks: "No tasks yet" stands instead
+        Assert.Equal("", CardLayouts.DoneText(0, 0));
+        Assert.Equal("No tasks yet", CardLayouts.NoTasks);
+        Assert.Equal(CardLayouts.NoTasks, CardLayouts.Counts(0, 0));
+        Assert.Equal("6 done", CardLayouts.DoneText(9, 6));      // never more done than there are
+    }
+
+    [Fact]
+    public void A_line_with_room_shows_everything()
+    {
+        var tags = new double[] { 120, 80 };
+        Assert.Equal(new CardLayouts.LineFit(200, true, 2), CardLayouts.Fit(1000, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, true, 2), CardLayouts.Fit(850, 200, 96, 300, 150, tags, 44));   // exactly enough
+        // Not measured yet: nothing is hidden before the width is known.
+        Assert.Equal(new CardLayouts.LineFit(200, true, 2), CardLayouts.Fit(0, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, true, 2), CardLayouts.Fit(double.NaN, 200, 96, 300, 150, tags, 44));
+        // A line without a progress bar never says it shows one.
+        Assert.Equal(new CardLayouts.LineFit(200, false, 2), CardLayouts.Fit(1000, 200, 96, 300, 0, tags, 44));
+    }
+
+    [Fact]
+    public void A_short_line_gives_way_in_order_bar_then_tags_then_the_name()
+    {
+        var tags = new double[] { 120, 80 };
+        // 1. The progress bar steps aside; every tag stays.
+        Assert.Equal(new CardLayouts.LineFit(200, false, 2), CardLayouts.Fit(849, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, false, 2), CardLayouts.Fit(700, 200, 96, 300, 150, tags, 44));
+        // 2. Tags fold from the end; the "+n" tag needs its own room.
+        Assert.Equal(new CardLayouts.LineFit(200, false, 1), CardLayouts.Fit(699, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, false, 1), CardLayouts.Fit(664, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, false, 0), CardLayouts.Fit(663, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(200, false, 0), CardLayouts.Fit(544, 200, 96, 300, 150, tags, 44));
+        // 3. Only then the name is trimmed, and never below its least width. The cells in between always stay.
+        Assert.Equal(new CardLayouts.LineFit(199, false, 0), CardLayouts.Fit(543, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(100, false, 0), CardLayouts.Fit(444, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(96, false, 0), CardLayouts.Fit(300, 200, 96, 300, 150, tags, 44));
+        // Without tags there is no "+n" to leave room for.
+        Assert.Equal(new CardLayouts.LineFit(150, false, 0), CardLayouts.Fit(450, 200, 96, 300, 0, Array.Empty<double>(), 44));
+        // A name that is shorter than the least width is not made wider.
+        Assert.Equal(new CardLayouts.LineFit(60, false, 0), CardLayouts.Fit(100, 60, 96, 300, 0, Array.Empty<double>(), 44));
+    }
+
+    [Fact]
+    public void A_folded_line_never_needs_more_room_than_it_has_unless_the_name_is_at_its_least()
+    {
+        var random = new Random(946);
+        for (int run = 0; run < 400; run++)
+        {
+            var tags = Enumerable.Range(0, random.Next(0, 6)).Select(_ => (double)random.Next(30, 260)).ToArray();
+            double name = random.Next(96, 360), cells = random.Next(0, 420), bar = random.Next(0, 2) * 170, width = random.Next(120, 1400);
+            var fit = CardLayouts.Fit(width, name, 96, cells, bar, tags, 44);
+            double used = fit.NameWidth + cells + (fit.Bar ? bar : 0) + tags.Take(fit.Tags).Sum() + (fit.Tags < tags.Length ? 44 : 0);
+            Assert.InRange(fit.Tags, 0, tags.Length);
+            Assert.True(fit.NameWidth <= name);
+            Assert.True(used <= width + 0.001 || fit.NameWidth <= 96, $"run {run}: {used} of {width}");
+            // The name is trimmed only when every tag is folded and the bar is gone.
+            if (fit.NameWidth < name) Assert.True(fit.Tags == 0 && !fit.Bar);
+            // Tags are folded only when the bar is gone.
+            if (fit.Tags < tags.Length) Assert.False(fit.Bar);
+        }
+    }
+
+    [Fact]
+    public void The_plus_tag_counts_the_folded_tags()
+    {
+        Assert.Equal("", CardLayouts.MoreTags(0));
+        Assert.Equal("+1", CardLayouts.MoreTags(1));
+        Assert.Equal("+3", CardLayouts.MoreTags(3));
+        Assert.Equal("", CardLayouts.MoreTags(-2));
+    }
+
+    [Fact]
+    public void A_column_is_as_wide_as_its_widest_value_within_limits()
+    {
+        Assert.Equal(210, CardLayouts.Column(new double[] { 140, 210, 180 }, 160, 320));
+        Assert.Equal(160, CardLayouts.Column(new double[] { 90, 120 }, 160, 320));   // not narrower than the least
+        Assert.Equal(320, CardLayouts.Column(new double[] { 500 }, 160, 320));       // not wider than the most
+        Assert.Equal(160, CardLayouts.Column(Array.Empty<double>(), 160, 320));
+        // A list one level in starts 24 px further right, so its name column is 24 px narrower and the counts line up.
+        Assert.Equal(186, CardLayouts.Column(new double[] { 210 }, 160, 320, 24));
+        Assert.Equal(CardLayouts.MinName, CardLayouts.Column(new double[] { 170 }, 160, 320, 192));
+    }
+
+    [Fact]
+    public void A_board_card_shows_the_day_added_without_the_time()
+    {
+        Assert.Equal("Added Tue, 08 Dec", CardLayouts.AddedDay("Added Tue, 08 Dec, 19:05"));
+        Assert.Equal("Added 08 Dec 2025", CardLayouts.AddedDay("Added 08 Dec 2025, 07:40"));
+        Assert.Equal("Added Tue, 08 Dec", CardLayouts.AddedDay("Added Tue, 08 Dec"));   // no time: unchanged
+        Assert.Equal("", CardLayouts.AddedDay(""));
     }
 
     [Fact]

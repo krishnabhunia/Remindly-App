@@ -909,26 +909,33 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 
 | SrNo. | Do this | Expect |
 |---|---|---|
-| 1 | PC: update to 2.46.0 and open Tasks | Every list is one slim row (A · Compact rows); the icons of all rows start in one column |
-| 2 | PC: Settings → Appearance → List and task cards | Five choices: A · Compact rows (default), B · Tiles, C · Two panes, D · Board, Classic; a line under them describes the chosen one |
-| 3 | PC: search Settings for "board" or "tiles" | "List and task cards" is found and opens Appearance with it marked |
-| 4 | A: click a list's name, then anywhere else on its row | The name opens the editor; the row opens the list |
-| 5 | A: inside a list | One row per task: tick box, name, icons, date tag (red overdue, amber today, blue later), "Added …" in green at the right |
-| 6 | A: tick a task | "Moving to Done … UNDO" shows on the same row, beside the name |
-| 7 | A: make the window narrow | The tags go to a second line under the name; then the progress bar steps aside, then the counts; names, icons and the active count stay |
-| 8 | B · Tiles | Lists are tiles side by side with a ring, the next two pending tasks and icons along the bottom; a list with lists inside has "Show the lists inside" |
-| 9 | B: inside a list | Tasks are cards side by side |
-| 10 | C · Two panes | The list tree is on the left; the right side says "Choose a list" |
-| 11 | C: click lists in the tree one after another | Each opens on the right at once; the open list is marked; lists inside a list are one step in |
-| 12 | C: type in the search box, then clear it | Results fill the page; the tree is back after clearing |
-| 13 | D · Board | Columns: Today's Pending, Un-grouped, then your lists; each with up to five tasks, "+ n more · n done" and + Add task |
-| 14 | D: + Add task in a column, Save | The task is added to that list and shows in its column |
-| 15 | D: Open › on a column | The whole list opens, tasks as compact rows |
-| 16 | Classic | The cards look as they did in 2.45.0 |
-| 17 | Settings → Appearance → Action icons → When you point at a row; Buttons side → Right | Both work in every layout |
-| 18 | Choose design B, C or D of the app | Their Tasks pages are unchanged; back in design A the chosen layout is still there |
-| 19 | Close and reopen Remindly | The chosen layout is remembered |
-| 20 | Look | Text is not cut off, cards do not overlap, and list colours tint the icon and the active count |
+| 1 | PC: update to 2.46.0 and open Tasks | Every list is one slim card (A · Compact rows): one line — name, "n active", "✓ n done", progress, tags — and the icons on the line below, left aligned |
+| 2 | Look down the list cards | The counts start in one column on every card, also on a list inside a list; a list without tasks reads "No tasks yet"; "0 done" is never shown |
+| 3 | PC: Settings → Appearance → List and task cards | Five choices: A · Compact rows (default), B · Tiles, C · Two panes, D · Board, Classic; a line under them describes the chosen one |
+| 4 | PC: search Settings for "board" or "tiles" | "List and task cards" is found and opens Appearance with it marked |
+| 5 | A: click a list's name, then anywhere else on its card | The name opens the editor; the card opens the list |
+| 6 | A: inside a list | One card per task: box, then one line — name, date tag with a small calendar (red overdue, amber today, blue later), "Added …" in green, other tags — and the icons below. Dates and days added line up down the page |
+| 7 | A: make the window narrow | Nothing goes to a second line: the progress bar steps aside, then tags fold into "+n" (point at it to read them), then names end in "…" |
+| 8 | A: tick the box on a task | The card is tinted, no card moves, and the line above reads "1 selected" with Done, Move to today, Copy to Today's Pending, Move, Delete and Clear |
+| 9 | A: tick another box with Shift held; press Ctrl+A; press Esc | Shift takes every card in between; Ctrl+A takes all; Esc clears |
+| 10 | A: select two tasks, press Done on the line above | "Moving 2 tasks to Done" with one UNDO; each card shows its countdown; UNDO keeps both active; without UNDO both move to Done |
+| 11 | A: select two tasks, press Copy to Today's Pending, then Move, then Delete | Each acts on both; the bar at the bottom offers one Undo for both; Move asks for the list once |
+| 12 | A: press the Done icon of one task | "Moving to Done … UNDO" shows on that card's icon line |
+| 13 | A: open another list and come back | Nothing is selected |
+| 14 | B · Tiles | Lists are tiles side by side (when the window is wide enough for two), each starting with its progress ring; a list with lists inside has "Show the lists inside" after its icons |
+| 15 | B: inside a list | Tasks are cards side by side, with the box, one line and the icons below |
+| 16 | C · Two panes | The list tree is on the left, the active counts in one column after the names; the right side says "Choose a list" |
+| 17 | C: click lists in the tree one after another | Each opens on the right at once; the open list is marked; lists inside a list are one step in |
+| 18 | C: type in the search box, then clear it | Results fill the page; the tree is back after clearing |
+| 19 | D · Board | Columns: Today's Pending, Un-grouped, then your lists; each heading is one line with the icons and Open › below; up to five tasks, "+ n more · n done" and + Add task on the left |
+| 20 | D: tick a task that is also in Today's Pending | It is ticked in both columns; the line above the board reads "1 selected" |
+| 21 | D: + Add task in a column, Save | The task is added to that list and shows in its column |
+| 22 | D: Open › on a column | The whole list opens, tasks as compact rows |
+| 23 | Classic | The cards look as they did in 2.45.0, and the tick box marks Done |
+| 24 | Settings → Appearance → Action icons → When you point at a row; Buttons side → Right | On hover the icon line keeps its place and a selected card shows its icons; Right puts the icon line and the select line at the right edge |
+| 25 | Choose design B, C or D of the app | Their Tasks pages are unchanged; back in design A the chosen layout is still there |
+| 26 | Close and reopen Remindly | The chosen layout is remembered |
+| 27 | Look | Text is not cut off, cards do not overlap, and list colours tint the icon and the active count |
 
 ## R8c. TODAY'S PENDING ALARM (2.45.0) — phone and PC both on 2.45.0, same Google ID
 

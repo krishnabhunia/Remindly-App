@@ -915,7 +915,7 @@ public sealed partial class ItemsView
             cards.Children.Add(heading);
             foreach (var item in found.Tasks) cards.Children.Add(TaskCardFor(item, now, TaskBadge(item, always: true)));
         }
-        ReplaceBody(Ui.Scroll(DeckGrouped(cards)));
+        ReplaceBody(WithSelectBar(Ui.Scroll(DeckGrouped(cards)), null));
     }
 
     // ───────────── Sort and Filter (round 6 icon chips, design A) ─────────────

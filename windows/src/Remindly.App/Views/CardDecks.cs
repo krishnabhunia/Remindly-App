@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Remindly.App.Services;
 using Remindly.Core;
@@ -10,8 +12,10 @@ namespace Remindly.App.Views;
 /// 2.46 (round 9, approved 20 Dec 2026): the list cards and task cards of the Tasks page in four layouts, chosen in
 /// Settings → Appearance → List and task cards (<see cref="CardLayouts"/>). A · Compact rows, B · Tiles,
 /// C · Two panes, D · Board; Classic is the card of 2.45 in <see cref="ListCard"/> and <see cref="ItemCard"/>.
-/// Every layout is built from the same parts as the Classic card — the name that opens its editor, the action
-/// icons, the tick box, the Done countdown — so a rule that holds for one holds for all.
+/// Round 9c (approved 20 Dec 2026), in every layout: a card has one line of facts, left aligned in columns that
+/// line up down the deck (<see cref="DeckAlign"/>), and its action icons on the line below. Done is one of those
+/// icons, so the box on a task card selects it; the line above the cards acts on every selected task
+/// (<see cref="CardSelection"/>).
 /// </summary>
 public sealed partial class ItemsView
 {
@@ -24,20 +28,204 @@ public sealed partial class ItemsView
     private string DeckListStyle => CardLayouts.ListStyle(Deck);
     private string DeckTaskStyle => CardLayouts.TaskStyle(Deck);
 
-    // ───────────── Shared parts ─────────────
+    // ───────────── The line of facts ─────────────
 
-    // Compact rows: a row narrower than this shows its tags on a second line, so they are never squeezed.
-    private const double ListRowWide = 1080, TaskRowWide = 940;
-
-    /// <summary>A row's grid gets a second line, used only while the row is narrow.</summary>
-    private static void TwoLines(Grid row)
+    /// <summary>One card's line of facts: the name, the cells that line up down the deck, the progress bar, the tags.</summary>
+    private sealed class DeckLine
     {
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        public required string Kind;
+        /// <summary>What a card puts in its layout. It is as wide as the room the line has, also while the line needs more.</summary>
+        public required Grid Slot;
+        public required Grid Grid;
+        public required FrameworkElement Name;
+        public required FrameworkElement[] Cells;
+        public FrameworkElement? Bar;
+        public required StackPanel Tags;
+        public required Border More;
+        public required TextBlock MoreText;
+        /// <summary>How far to the right of its deck's edge this card starts (a list inside a list).</summary>
+        public double Indent;
+        public double NameWidth, CellsWidth, BarWidth;
+        public double[] TagWidths = Array.Empty<double>();
+        public CardLayouts.LineFit? Shown;
+        /// <summary>The lines this one lines up with (itself included).</summary>
+        public List<DeckLine> Group = new();
     }
+
+    // The lines and task cards built by this refresh: the lines wait for DeckAlign, the tasks for the select line.
+    private readonly List<DeckLine> _deckLines = new();
+    private readonly List<Item> _deckTasks = new();
+    private const double ColumnGap = 12, MoreWidth = 44;
+
+    /// <summary>The least and the most a name column is wide, by the kind of line.</summary>
+    private static (double Least, double Most) NameLimits(string kind) => kind switch
+    {
+        "list-row" => (160, 320),
+        "list-tile" => (120, 200),
+        "task-" + CardLayouts.Tiles => (140, 220),
+        "task-" + CardLayouts.Panes => (180, 320),
+        "task-mini" => (120, 190),
+        _ when kind.StartsWith("board-head", StringComparison.Ordinal) => (80, 230),
+        _ => (180, 360),
+    };
 
     /// <summary>A fixed width that grows with the text size chosen for the whole app (step 6), so words still fit.</summary>
     private static double DeckWidth(double drawn) => drawn * Math.Clamp(TextLook.Size(100) / 100, 1, 1.5);
+
+    /// <summary>A name on one line: a long one ends in "…" and says the rest when pointed at.</summary>
+    private static T OneLine<T>(T name, string full, bool pencil = true) where T : FrameworkElement
+    {
+        static void Trim(TextBlock text, string tip)
+        {
+            text.TextWrapping = TextWrapping.NoWrap;
+            text.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.ToolTip ??= tip;
+        }
+        switch (name)
+        {
+            case TextBlock text: Trim(text, full); break;
+            case Button { Content: TextBlock label }: Trim(label, full); break;
+            case Button { Content: Grid parts }:
+                var words = parts.Children.OfType<TextBlock>().ToList();
+                if (words.Count > 0) Trim(words[0], full);
+                // A small card has no room for the pencil; a click on the name still edits.
+                if (!pencil) foreach (var mark in words.Skip(1)) mark.Visibility = Visibility.Collapsed;
+                break;
+        }
+        return name;
+    }
+
+    /// <summary>
+    /// Builds a card's line of facts. Until <see cref="DeckAlign"/> sets the widths the columns size to their content.
+    /// </summary>
+    private DeckLine Line(string kind, FrameworkElement name, IReadOnlyList<FrameworkElement?> cells, FrameworkElement? bar,
+        IEnumerable<UIElement> tags, string moreId, double indent = 0)
+    {
+        var grid = new Grid { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        int column = 0;
+        void Put(FrameworkElement element, GridLength width)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            Grid.SetColumn(element, column++);
+            element.HorizontalAlignment = HorizontalAlignment.Left;
+            element.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(element);
+        }
+        name.Margin = new Thickness(0, 0, ColumnGap, 0);
+        Put(name, GridLength.Auto);
+        var filled = cells.Select(cell => cell ?? new Border()).ToArray();
+        foreach (var cell in filled) Put(cell, GridLength.Auto);
+        if (bar != null) Put(bar, GridLength.Auto);
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var tag in tags) host.Children.Add(tag);
+        var moreText = Ui.Text("", 11.5, FontWeights.SemiBold, Ui.Res("InkSubtleBrush"), wrap: false);
+        var more = new Border
+        {
+            Background = Ui.Res("SurfaceBrush"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 2),
+            Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center, Child = moreText, Visibility = Visibility.Collapsed,
+        };
+        WorkspaceUi.Identify(more, moreId, "More tags");
+        host.Children.Add(more);
+        Put(host, new GridLength(1, GridUnitType.Star));
+        // A line that needs more room than it has is drawn at the width it needs and cut off; the slot around it
+        // keeps the width there really is, which is what the fit goes by.
+        var slot = new Grid();
+        slot.Children.Add(grid);
+        var line = new DeckLine { Kind = kind, Slot = slot, Grid = grid, Name = name, Cells = filled, Bar = bar, Tags = host, More = more, MoreText = moreText, Indent = indent };
+        _deckLines.Add(line);
+        slot.SizeChanged += (_, _) => FitLine(line);
+        return line;
+    }
+
+    /// <summary>
+    /// Lines the cards of a deck up: every column is as wide as its widest value on this page (within limits), so
+    /// the same fact starts at the same place on every card. Lines of one kind line up with each other.
+    /// </summary>
+    private void DeckAlign()
+    {
+        static double Wide(FrameworkElement element)
+        {
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return Math.Ceiling(element.DesiredSize.Width);
+        }
+        double cap = DeckWidth(230);
+        foreach (var group in _deckLines.GroupBy(line => line.Kind).ToList())
+        {
+            var lines = group.ToList();
+            var (least, most) = NameLimits(group.Key);
+            double name = lines.Max(line => Wide(line.Name) + line.Indent);
+            int count = lines.Max(line => line.Cells.Length);
+            var cells = new double[count];
+            for (int i = 0; i < count; i++)
+            {
+                double widest = lines.Max(line => i < line.Cells.Length ? Wide(line.Cells[i]) : 0);
+                cells[i] = widest > 0 ? Math.Min(widest, cap) + ColumnGap : 0;
+            }
+            double bar = lines.Max(line => line.Bar == null ? 0 : Wide(line.Bar));
+            if (bar > 0) bar += ColumnGap;
+            foreach (var line in lines)
+            {
+                line.Group = lines;
+                line.NameWidth = CardLayouts.Column(new[] { name }, DeckWidth(least), DeckWidth(most), line.Indent);
+                line.CellsWidth = cells.Take(line.Cells.Length).Sum();
+                line.BarWidth = line.Bar == null ? 0 : bar;
+                line.TagWidths = line.Tags.Children.OfType<FrameworkElement>().Where(tag => tag != line.More).Select(Wide).ToArray();
+                var columns = line.Grid.ColumnDefinitions;
+                columns[0].Width = new GridLength(line.NameWidth);
+                for (int i = 0; i < line.Cells.Length; i++) columns[1 + i].Width = new GridLength(cells[i]);
+                if (line.Bar != null) columns[1 + line.Cells.Length].Width = new GridLength(bar);
+                line.Shown = null;
+                FitLine(line);
+            }
+        }
+        _deckLines.Clear();
+    }
+
+    /// <summary>Shows what the line has room for (<see cref="CardLayouts.Fit"/>): it never wraps to a second line.</summary>
+    private static void FitLine(DeckLine line)
+    {
+        if (line.NameWidth <= 0) return;
+        var fit = CardLayouts.Fit(line.Slot.ActualWidth, line.NameWidth, CardLayouts.MinName, line.CellsWidth, line.BarWidth, line.TagWidths, MoreWidth);
+        if (fit == line.Shown) return;
+        line.Shown = fit;
+        var columns = line.Grid.ColumnDefinitions;
+        // A name is trimmed only as a last resort. When one card has to, the cards it lines up with give the same
+        // room away, so the columns after the name still start at the same place on every card.
+        double cut = 0;
+        foreach (var each in line.Group)
+            if (each.Shown is { } shown) cut = Math.Max(cut, each.NameWidth - shown.NameWidth);
+        foreach (var each in line.Group)
+        {
+            var width = new GridLength(Math.Max(Math.Min(each.NameWidth, 48), each.NameWidth - cut));
+            if (each.Grid.ColumnDefinitions[0].Width != width) each.Grid.ColumnDefinitions[0].Width = width;
+        }
+        if (line.Bar != null)
+        {
+            line.Bar.Visibility = fit.Bar ? Visibility.Visible : Visibility.Collapsed;
+            columns[1 + line.Cells.Length].Width = new GridLength(fit.Bar ? line.BarWidth : 0);
+        }
+        var tags = line.Tags.Children.OfType<FrameworkElement>().Where(tag => tag != line.More).ToList();
+        var folded = new List<string>();
+        for (int i = 0; i < tags.Count; i++)
+        {
+            bool show = i < fit.Tags;
+            tags[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show && TagText(tags[i]) is { Length: > 0 } words) folded.Add(words);
+        }
+        int hidden = tags.Count - Math.Min(fit.Tags, tags.Count);
+        line.More.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        line.MoreText.Text = CardLayouts.MoreTags(hidden);
+        line.More.ToolTip = folded.Count > 0 ? string.Join("\n", folded) : null;
+    }
+
+    private static string TagText(FrameworkElement tag) => tag switch
+    {
+        TextBlock text => text.Text,
+        Border { Child: TextBlock text } => text.Text,
+        _ => AutomationProperties.GetName(tag) ?? "",
+    };
+
+    // ───────────── Shared parts ─────────────
 
     /// <summary>The list's own colour (its name colour), or the accent.</summary>
     private static Brush DeckInk(TaskList? record) => ListBrush(record) ?? Ui.Res("AccentInkBrush");
@@ -58,7 +246,7 @@ public sealed partial class ItemsView
         return new Border
         {
             Width = size, Height = size, CornerRadius = new CornerRadius(8), Background = DeckSoft(record), Child = symbol,
-            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
         };
     }
 
@@ -72,7 +260,7 @@ public sealed partial class ItemsView
         chip.IsHitTestVisible = false;
         if (chip.Child is TextBlock label)
         {
-            // In a narrow row a long tag ends in "…" and says the rest when pointed at, instead of being cut.
+            // In a narrow cell a long tag ends in "…" and says the rest when pointed at, instead of being cut.
             label.TextTrimming = TextTrimming.CharacterEllipsis;
             label.ToolTip = text;
             WorkspaceUi.Identify(label, id, name);
@@ -88,13 +276,11 @@ public sealed partial class ItemsView
             var edit = WorkspaceUi.Link($"edit-task-list-{id}", "Edit list " + name, name, () => TaskListEditor.Edit(record!), size,
                 pencil: true, color: ListBrush(record), part: TextStyleRules.ListName, listHex: record?.Color);
             edit.ToolTip = "Click the name to edit this list";
-            edit.HorizontalAlignment = HorizontalAlignment.Left;
-            edit.VerticalAlignment = VerticalAlignment.Center;
-            return edit;
+            return OneLine(edit, name);
         }
         var text = TextLook.Apply(Ui.Text(name, size, FontWeights.SemiBold, ListBrush(record)), TextStyleRules.ListName, size, record?.Color);
         text.IsHitTestVisible = false;
-        return text;
+        return OneLine(text, name);
     }
 
     private static StackPanel DeckListIcons(long id, string name, TaskList? record) =>
@@ -111,14 +297,35 @@ public sealed partial class ItemsView
             chips.Add(DeckChip("Pinned", $"task-list-pin-{id}", "Pinned", Ui.Res("AmberBrush"), Ui.Res("AmberSoftBrush")));
         if (record != null && pending?.Id == record.Id)
         {
-            chips.Add(DeckChip("Default list · references", "task-list-default-tag", "Default list"));
             chips.Add(DeckChip("🔔 " + PendingAlarm.Head(AppState.Current.Settings.PendingAlarm, AppState.Current.Now), "task-list-alarm-tag", "Alarm"));
+            chips.Add(DeckChip("Default list · references", "task-list-default-tag", "Default list"));
         }
         if (record == null && id == TaskLists.UngroupedId)
             chips.Add(DeckChip("Tasks added without a list", "task-list-ungrouped-tag", "Tasks added without a list"));
         if (!string.IsNullOrEmpty(inside)) chips.Add(DeckChip("📁 " + inside, $"task-list-inside-{id}", inside));
         if (!string.IsNullOrEmpty(path)) chips.Add(DeckChip("in " + path, $"task-list-path-{id}", "Inside " + path));
         return chips;
+    }
+
+    /// <summary>
+    /// Round 9c: the counts as tags, what is left to do first — "4 active" in the list's colour, "✓ 2 done" in green
+    /// (left out while nothing is done), or "No tasks yet".
+    /// </summary>
+    private static StackPanel DeckPills(long id, int done, int total, TaskList? record, Brush? soft = null)
+    {
+        var pills = Ui.Row();
+        pills.IsHitTestVisible = false;
+        if (total <= 0)
+        {
+            pills.Children.Add(DeckChip(CardLayouts.NoTasks, $"task-list-empty-{id}", CardLayouts.NoTasks));
+            return pills;
+        }
+        string active = CardLayouts.ActiveText(done, total);
+        pills.Children.Add(DeckChip(active, $"task-list-active-{id}", active, DeckInk(record), soft ?? DeckSoft(record)));
+        if (CardLayouts.DoneText(done, total) is { Length: > 0 } finished)
+            pills.Children.Add(DeckChip("✓ " + finished, $"task-list-done-{id}", finished,
+                TextLook.Meaning(Ui.Res("SuccessBrush"), Ui.Res("InkSubtleBrush")), TextLook.Meaning(Ui.Res("SuccessSoftBrush"), Ui.Res("SurfaceBrush"))));
+        return pills;
     }
 
     private static ProgressBar DeckBar(int done, int total, Brush ink) => new()
@@ -128,16 +335,18 @@ public sealed partial class ItemsView
         IsHitTestVisible = false,
     };
 
-    /// <summary>How many tasks of the list are still active, in the list's colour.</summary>
-    private static Border DeckCount(long id, int active, TaskList? record)
+    /// <summary>The progress bar with its percentage after it. A list without tasks has an empty cell, so the tags still line up.</summary>
+    private static FrameworkElement DeckProgress(long id, string name, int done, int total, TaskList? record)
     {
-        var pill = Ui.Pill(active.ToString(System.Globalization.CultureInfo.InvariantCulture), DeckInk(record), DeckSoft(record), 12, FontWeights.SemiBold);
-        pill.MinWidth = 30;
-        pill.VerticalAlignment = VerticalAlignment.Center;
-        pill.IsHitTestVisible = false;
-        pill.ToolTip = active == 1 ? "1 active task" : active + " active tasks";
-        if (pill.Child is TextBlock number) number.HorizontalAlignment = HorizontalAlignment.Center;
-        return WorkspaceUi.Identify(pill, $"task-list-active-{id}", active + " active");
+        if (total <= 0) return new Border();
+        var bar = DeckBar(done, total, DeckInk(record));
+        bar.Width = DeckWidth(110);
+        var percent = TextLook.Apply(Ui.Sub(CardLayouts.Percent(done, total)), TextStyleRules.Tag, 12.5);
+        percent.TextWrapping = TextWrapping.NoWrap;
+        percent.Margin = new Thickness(8, 0, 0, 0);
+        var progress = Ui.Row(bar, percent);
+        progress.IsHitTestVisible = false;
+        return WorkspaceUi.Identify(progress, $"task-list-progress-{id}", "Progress of " + name);
     }
 
     /// <summary>
@@ -160,11 +369,12 @@ public sealed partial class ItemsView
     }
 
     /// <summary>
-    /// Tiles sit side by side: the run of tiles between two headings goes into one wrapping row. Other cards stay
-    /// one under the other, so the page is unchanged for every other layout.
+    /// Lines the cards built so far up (<see cref="DeckAlign"/>). Tiles sit side by side: the run of tiles between
+    /// two headings goes into one wrapping row. Other cards stay one under the other.
     /// </summary>
-    private static StackPanel DeckGrouped(StackPanel cards)
+    private StackPanel DeckGrouped(StackPanel cards)
     {
+        DeckAlign();
         var children = cards.Children.Cast<UIElement>().ToList();
         if (!children.Any(IsTile)) return cards;
         cards.Children.Clear();
@@ -187,114 +397,58 @@ public sealed partial class ItemsView
         style == CardLayouts.Tiles ? TileListCard(id, name, icon, record, lists, pending, place)
             : RowListCard(id, name, icon, record, lists, pending, place);
 
-    /// <summary>A: one slim row — icon, name, action icons, tags, then the counts, the progress bar and the active count.</summary>
+    /// <summary>A: the list's icon, then one line — name, counts, progress, tags — and the action icons under it.</summary>
     private FrameworkElement RowListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending, CardPlace? place)
     {
         var members = ListMembers(id);
         int total = members.Count, done = members.Count(i => i.Done);
-        var nameCell = DeckListName(id, name, record, lists, 15);
-        nameCell.MaxWidth = 320;
-        // The names share one width, so the icons of every row start in one column.
-        var nameHost = new Border { Child = nameCell, MinWidth = Math.Max(110, 200 - Math.Min(place?.Depth ?? 0, 3) * 24), Margin = new Thickness(10, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
+        var line = Line("list-row", DeckListName(id, name, record, lists, 15), new FrameworkElement?[] { DeckPills(id, done, total, record) },
+            DeckProgress(id, name, done, total, record), DeckListChips(id, record, pending, place?.Inside, place?.Path),
+            $"task-list-more-{id}", Math.Min(place?.Depth ?? 0, 8) * 24);
         var icons = DeckListIcons(id, name, record);
-        icons.Margin = new Thickness(2, 0, 8, 0);
-        var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var chip in DeckListChips(id, record, pending, place?.Inside, place?.Path)) chips.Children.Add(chip);
-        var counts = TextLook.Apply(Ui.Sub(CardLayouts.Counts(done, total)), TextStyleRules.Tag, 12.5);
-        counts.TextWrapping = TextWrapping.NoWrap;
-        counts.Margin = new Thickness(8, 0, 10, 0);
-        counts.IsHitTestVisible = false;
-        var bar = DeckBar(done, total, DeckInk(record));
-        bar.Width = 110;
-        bar.Margin = new Thickness(0, 0, 10, 0);
-        var progress = WorkspaceUi.Identify(Ui.Row(counts, bar), $"task-list-progress-{id}", "Progress of " + name);
-        var count = DeckCount(id, total - done, record);
-        // Buttons side Right (step 6): the icons leave the name and go to the right edge of the row.
-        var row = WorkspaceUi.ButtonsRight
-            ? Ui.Columns("Auto,Auto,*,Auto,Auto,Auto", DeckIcon(icon, record, 32), nameHost, chips, progress, count, icons)
-            : Ui.Columns("Auto,Auto,Auto,*,Auto,Auto", DeckIcon(icon, record, 32), nameHost, icons, chips, progress, count);
-        int chipsColumn = WorkspaceUi.ButtonsRight ? 2 : 3;
-        TwoLines(row);
-        var card = DeckOpenCard(id, name, row, new Thickness(10, 5, 12, 5), 44);
+        icons.HorizontalAlignment = WorkspaceUi.Side;
+        icons.Margin = new Thickness(0, 4, 0, 0);
+        var body = Ui.Stack(line.Slot, icons);
+        body.Margin = new Thickness(10, 0, 0, 0);
+        var card = DeckOpenCard(id, name, Ui.Columns("Auto,*", DeckIcon(icon, record, 32), body), new Thickness(10, 7, 12, 7), 44);
         card.Margin = new Thickness(0, 0, 0, 4);
         WorkspaceUi.WatchActionVisibility(card, icons);
-        // In a narrow window the tags go to a second line under the name, the bar steps aside, then the counts;
-        // the name, the icons and the active count always stay on the first line.
-        bool? below = null;
-        card.SizeChanged += (_, _) =>
-        {
-            bool showBar = total > 0 && card.ActualWidth >= 900, showCounts = card.ActualWidth >= 720;
-            bar.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
-            counts.Visibility = showCounts ? Visibility.Visible : Visibility.Collapsed;
-            // A long name wraps instead of pushing the icons and the active count out of the row. The room is worked
-            // out from what this width shows (counts about 170 px, bar 120 px), not from the layout of a moment ago.
-            double beside = icons.ActualWidth + (showCounts ? 170 : 0) + (showBar ? 120 : 0) + count.ActualWidth;
-            nameCell.MaxWidth = Math.Clamp(card.ActualWidth - 100 - beside, 110, 320);
-            bool narrow = chips.Children.Count > 0 && card.ActualWidth < ListRowWide;
-            if (narrow == below) return;
-            below = narrow;
-            Grid.SetRow(chips, narrow ? 1 : 0);
-            Grid.SetColumn(chips, narrow ? 1 : chipsColumn);
-            Grid.SetColumnSpan(chips, narrow ? 5 : 1);
-            chips.Margin = narrow ? new Thickness(10, 0, 0, 2) : new Thickness(0);
-        };
-        if (total == 0) bar.Visibility = Visibility.Collapsed;
         return Levelled(card, place, id, name, top: 6);
     }
 
-    /// <summary>B: a tile — icon, name and counts, a progress ring, tags, the next pending tasks, the icons along the bottom.</summary>
+    /// <summary>B: a tile — the progress ring, then one line with the name, the counts and the tags; the icons under it.</summary>
     private FrameworkElement TileListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending, CardPlace? place)
     {
         var members = ListMembers(id);
         int total = members.Count, done = members.Count(i => i.Done);
-        var ink = DeckInk(record);
-        var nameCell = DeckListName(id, name, record, lists, 16);
-        var counts = TextLook.Apply(Ui.Sub(CardLayouts.Counts(done, total)), TextStyleRules.Tag, 12.5);
-        counts.IsHitTestVisible = false;
-        var words = Ui.Stack(nameCell, counts);
-        words.Margin = new Thickness(10, 0, 8, 0);
-        words.VerticalAlignment = VerticalAlignment.Center;
         var percent = Ui.Text(CardLayouts.Percent(done, total), 10.5, FontWeights.SemiBold, wrap: false);
-        var ring = Ui.Ring(CardLayouts.Fraction(done, total), 44, ink, Ui.Res("SurfaceBrush"), percent, 5);
+        var ring = Ui.Ring(CardLayouts.Fraction(done, total), 44, DeckInk(record), Ui.Res("SurfaceBrush"), percent, 5);
         ring.IsHitTestVisible = false;
+        ring.VerticalAlignment = VerticalAlignment.Top;
         WorkspaceUi.Identify(ring, $"task-list-progress-{id}", "Progress of " + name);
-        var head = Ui.Columns("Auto,*,Auto", DeckIcon(icon, record, 40), words, ring);
-
-        var chips = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         // A tile cannot step to the right, so a list inside another list says where it is.
         string? path = place?.Path ?? (place is { Depth: > 0 } ? TaskTree.Of(lists).InsideText(id) : null);
-        foreach (var chip in DeckListChips(id, record, pending, place?.Inside, path)) chips.Children.Add(chip);
+        var line = Line("list-tile", DeckListName(id, name, record, lists, 15), new FrameworkElement?[] { DeckPills(id, done, total, record) }, null,
+            DeckListChips(id, record, pending, place?.Inside, path), $"task-list-more-{id}");
+        line.Slot.MinHeight = 28;
+        var icons = DeckListIcons(id, name, record);
+        var under = Ui.Row(icons);
         if (place?.Open is bool isOpen)
         {
             var arrow = WorkspaceUi.Action($"task-list-toggle-{id}", (isOpen ? "Hide" : "Show") + " the lists inside " + name,
                 Ui.Text(isOpen ? "▾ Hide the lists inside" : "▸ Show the lists inside", 12, FontWeights.SemiBold, Ui.Res("AccentInkBrush"), wrap: false),
                 () => ToggleBranch(id));
-            arrow.Padding = new Thickness(4, 2, 4, 2);
-            chips.Children.Add(arrow);
+            arrow.Padding = new Thickness(6, 2, 6, 2);
+            arrow.Margin = new Thickness(8, 0, 0, 0);
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            under.Children.Add(arrow);
         }
-
-        // The next pending tasks, so a list does not have to be opened to see what is waiting in it.
-        var next = new StackPanel { Margin = new Thickness(0, 8, 0, 0), MinHeight = 40, IsHitTestVisible = false };
-        var active = members.Where(i => !i.Done).ToList();
-        var (shown, more) = CardLayouts.Preview(active.Count, CardLayouts.TilePreview);
-        foreach (var item in active.Take(shown))
-        {
-            var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = ink, Margin = new Thickness(2, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            var title = Ui.Text(item.Title, 12.5, color: Ui.Res("InkSubtleBrush"), wrap: false);
-            next.Children.Add(Ui.Columns("Auto,*", dot, title));
-        }
-        if (more > 0) next.Children.Add(Ui.Sub($"+ {more} more"));
-        WorkspaceUi.Identify(next, $"task-list-next-{id}", "Next pending tasks");
-
-        var icons = DeckListIcons(id, name, record);
-        icons.HorizontalAlignment = WorkspaceUi.Side;
-        var foot = new Border
-        {
-            BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0),
-            Margin = new Thickness(0, 8, 0, 0), Child = icons,
-        };
-        var card = DeckOpenCard(id, name, Ui.Stack(head, chips, next, foot), new Thickness(14, 12, 14, 10), 150);
-        card.Width = DeckWidth(330);
+        under.HorizontalAlignment = WorkspaceUi.Side;
+        under.Margin = new Thickness(0, 4, 0, 0);
+        var body = Ui.Stack(line.Slot, under);
+        body.Margin = new Thickness(10, 0, 0, 0);
+        var card = DeckOpenCard(id, name, Ui.Columns("Auto,*", ring, body), new Thickness(12, 9, 12, 9), 70);
+        card.Width = DeckWidth(560);
         card.Margin = new Thickness(0, 0, 12, 12);
         card.VerticalAlignment = VerticalAlignment.Top;
         card.Tag = TileTag;
@@ -312,7 +466,10 @@ public sealed partial class ItemsView
             : DeckTaskCard(style, item, now, taskBadge, asToday);
     }
 
-    /// <summary>The task's date as a tag whose colour says what it means: overdue red, today amber, later blue.</summary>
+    /// <summary>
+    /// The task's date as a tag whose colour says what it means: overdue red, today amber, later blue. The small
+    /// calendar in front marks it as the due date (round 9c).
+    /// </summary>
     private static Border? DueChip(Item item, long now, bool asToday)
     {
         bool returns = item.Done && item.RepeatMode != "OFF";
@@ -328,151 +485,354 @@ public sealed partial class ItemsView
             _ => ("InkSubtleBrush", "SurfaceBrush"),
         };
         // Coloured text off (step 6) keeps every date plain.
-        return DeckChip((returns ? "Returns " : "") + text, $"task-due-{item.Id}", "Due " + text,
+        var chip = DeckChip((returns ? "Returns " : "") + text, $"task-due-{item.Id}", "Due " + text,
             TextLook.Meaning(Ui.Res(ink), Ui.Res("InkSubtleBrush")), TextLook.Meaning(Ui.Res(soft), Ui.Res("SurfaceBrush")));
+        if (chip.Child is TextBlock label)
+        {
+            chip.Child = null;
+            var mark = Ui.Glyph(Glyphs.Calendar, 11, label.Foreground);
+            mark.Margin = new Thickness(0, 0, 5, 0);
+            mark.VerticalAlignment = VerticalAlignment.Center;
+            chip.Child = Ui.Columns("Auto,*", mark, label);
+        }
+        return chip;
     }
 
     /// <summary>
-    /// A task in one of the new layouts. Rows: one line. Two panes: two lines. Tiles: a card of fixed width.
-    /// <paramref name="mini"/>: the small card of a board column.
+    /// A task in one of the new layouts (round 9c): the box that selects it, one line — name, due date, day added,
+    /// other tags — and the action icons on the line below. <paramref name="mini"/>: the card of a board column.
     /// </summary>
-    private static Border DeckTaskCard(string style, Item item, long now, Button? taskBadge, bool asToday, bool mini = false)
+    private Border DeckTaskCard(string style, Item item, long now, Button? taskBadge, bool asToday, bool mini = false)
     {
         string key = DoneFlow.Key(item);
-        bool right = WorkspaceUi.ButtonsRight;
-        var check = CompletionCheck(item);
-        var title = TitleButton(item, mini ? 14 : 15);
-        title.HorizontalAlignment = HorizontalAlignment.Left;
-        title.VerticalAlignment = VerticalAlignment.Center;
-
-        // Undo and the row's actions sit together, beside the name (round 3).
-        var actions = Ui.Row();
-        if (DoneFlow.Strip(key) is { } strip) actions.Children.Add(strip);
-        var rowActions = RowActions(item, asToday);
-        actions.Children.Add(rowActions);
-
-        var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        if (DueChip(item, now, asToday) is { } due) chips.Children.Add(due);
-        foreach (var tag in TagList(item, now, asToday))
-        {
-            if (tag is FrameworkElement element) element.Margin = new Thickness(0, 2, 6, 2);
-            chips.Children.Add(tag);
-        }
-        if (taskBadge != null && !mini) { taskBadge.Margin = new Thickness(0, 0, 6, 0); chips.Children.Add(taskBadge); }
-        if (!mini && !string.IsNullOrWhiteSpace(item.Notes))
-        {
-            var note = Ui.Sub(item.Notes.Trim().Replace('\n', ' '));
-            note.TextWrapping = TextWrapping.NoWrap;
-            note.TextTrimming = TextTrimming.CharacterEllipsis;
-            note.MaxWidth = style == CardLayouts.Rows ? 260 : 300;
-            note.ToolTip = item.Notes.Trim();
-            TextLook.Apply(note, TextStyleRules.TaskMeta, 12.5, ListHex(item));
-            chips.Children.Add(WorkspaceUi.Identify(note, $"task-meta-{item.Id}", note.Text));
-        }
+        bool picked = _picked.Contains(item.Id);
+        _deckTasks.Add(item);
+        var title = OneLine(TitleButton(item, mini ? 14 : 15), item.Title, pencil: !mini);
 
         // "Added Tue, 08 Dec, 19:05" in green: the day the task was created, never the day it was edited.
         TextBlock? added = null;
         if (AddedText(item, now) is { Length: > 0 } addedOn)
         {
-            added = TextLook.Apply(Ui.Text(addedOn, 12.5, color: TextLook.Meaning(Ui.Res("SuccessBrush"), Ui.Res("InkSubtleBrush")), wrap: false),
+            // A card in a board column has room for the day; the time is said when the day is pointed at.
+            string addedShown = mini ? CardLayouts.AddedDay(addedOn) : addedOn;
+            added = TextLook.Apply(Ui.Text(addedShown, 12.5, color: TextLook.Meaning(Ui.Res("SuccessBrush"), Ui.Res("InkSubtleBrush")), wrap: false),
                 TextStyleRules.TaskMeta, 12.5, ListHex(item));
-            added.Margin = new Thickness(8, 0, 0, 0);
+            added.TextTrimming = TextTrimming.CharacterEllipsis;
+            added.ToolTip = addedOn;
             WorkspaceUi.Identify(added, $"task-added-{item.Id}", addedOn);
         }
-        UIElement Added() => (UIElement?)added ?? new Border();
 
-        FrameworkElement body;
-        Action<Border>? reflow = null;
-        var padding = new Thickness(12, 8, 12, 8);
-        if (mini)
+        // The tags of varying length come last: the list (where tasks of several lists are shown), then the rest.
+        var tags = new List<UIElement>();
+        if (taskBadge != null && !mini) { taskBadge.Margin = new Thickness(0, 0, 8, 0); taskBadge.VerticalAlignment = VerticalAlignment.Center; tags.Add(taskBadge); }
+        foreach (var tag in TagList(item, now, asToday))
         {
-            // Board: tick box and name; the date and tags; the icons.
-            chips.Margin = new Thickness(28, 2, 0, 0);
-            if (added != null) { added.Margin = new Thickness(0, 2, 6, 2); added.FontSize = TextLook.Size(11.5); chips.Children.Add(added); }
-            // The icons use the whole width of the small card: a task can have seven.
-            rowActions.Margin = new Thickness(0);
-            actions.Margin = new Thickness(0, 4, 0, 0);
-            actions.HorizontalAlignment = WorkspaceUi.Side;
-            body = Ui.Stack(Ui.Columns("Auto,*", check, title), chips, actions);
-            padding = new Thickness(10, 8, 8, 6);
+            if (tag is FrameworkElement element) element.Margin = new Thickness(0, 2, 6, 2);
+            tags.Add(tag);
         }
-        else if (style == CardLayouts.Tiles)
+        if (!mini && !string.IsNullOrWhiteSpace(item.Notes))
         {
-            chips.Margin = new Thickness(30, 6, 0, 0);
-            // The day added wraps with the tags, so the last line is free for the icons: a task can have seven,
-            // and they need the whole width of the card.
-            if (added != null) { added.Margin = new Thickness(0, 2, 6, 2); chips.Children.Add(added); }
-            rowActions.Margin = new Thickness(0);
-            actions.Margin = new Thickness(26, 8, 0, 0);
-            actions.HorizontalAlignment = WorkspaceUi.Side;
-            body = Ui.Stack(Ui.Columns("Auto,*", check, title), chips, actions);
-            padding = new Thickness(14, 12, 14, 10);
+            var note = Ui.Sub(item.Notes.Trim().Replace('\n', ' '));
+            note.TextWrapping = TextWrapping.NoWrap;
+            note.TextTrimming = TextTrimming.CharacterEllipsis;
+            note.MaxWidth = 260;
+            note.VerticalAlignment = VerticalAlignment.Center;
+            note.ToolTip = item.Notes.Trim();
+            TextLook.Apply(note, TextStyleRules.TaskMeta, 12.5, ListHex(item));
+            tags.Add(WorkspaceUi.Identify(note, $"task-meta-{item.Id}", note.Text));
         }
-        else if (style == CardLayouts.Panes)
-        {
-            // The name takes the width the pane has and wraps; the icons follow it and move to the next line when
-            // the name is long (as on the Classic card), so they are never pushed out of the card.
-            FrameworkElement first;
-            actions.Margin = new Thickness(6, 0, 0, 0);
-            if (right) first = Ui.Columns("Auto,*,Auto", check, title, actions);
-            else
-            {
-                var nameRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-                nameRow.Children.Add(title);
-                nameRow.Children.Add(actions);
-                first = Ui.Columns("Auto,*", check, nameRow);
-            }
-            var second = Ui.Columns("*,Auto", chips, Added());
-            second.Margin = new Thickness(30, 4, 0, 0);
-            body = Ui.Stack(first, second);
-        }
-        else
-        {
-            // Rows: the names share one width, so the icons of every row start in one column.
-            title.MaxWidth = 380;
-            var nameHost = new Border { Child = title, MinWidth = 210, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
-            actions.Margin = new Thickness(0, 0, 4, 0);
-            var row = right
-                ? Ui.Columns("Auto,Auto,*,Auto,Auto", check, nameHost, chips, Added(), actions)
-                : Ui.Columns("Auto,Auto,Auto,*,Auto", check, nameHost, actions, chips, Added());
-            TwoLines(row);
-            body = row;
-            padding = new Thickness(12, 4, 12, 4);
-            // In a narrow window the tags (and the day added) go to a second line; a task without tags stays one line.
-            bool? below = null;
-            reflow = card =>
-            {
-                bool narrow = chips.Children.Count > 0 && card.ActualWidth < TaskRowWide;
-                if (narrow != below)
-                {
-                    below = narrow;
-                    Grid.SetRow(chips, narrow ? 1 : 0);
-                    Grid.SetColumn(chips, narrow ? 1 : right ? 2 : 3);
-                    Grid.SetColumnSpan(chips, narrow ? (right ? 4 : 3) : 1);
-                    chips.Margin = narrow ? new Thickness(2, 0, 0, 2) : new Thickness(0);
-                    if (!right && added != null) Grid.SetRow(added, narrow ? 1 : 0);
-                }
-                // A long name wraps instead of pushing the icons and the day added out of the row.
-                bool addedBeside = added != null && (right || !narrow);
-                title.MaxWidth = Math.Clamp(card.ActualWidth - 70 - actions.ActualWidth - (addedBeside ? added!.ActualWidth + 8 : 0), 140, 380);
-            };
-        }
+        var line = Line(mini ? "task-mini" : "task-" + style, title, new FrameworkElement?[] { DueChip(item, now, asToday), added }, null, tags, $"task-more-{item.Id}");
+        line.Slot.MinHeight = 26;
 
-        var card = Ui.Card(body);
-        card.Padding = padding;
+        // The icons, on their own line under the facts. While Done counts down, Undo is there instead.
+        var actions = Ui.Row();
+        if (DoneFlow.Strip(key) is { } strip) actions.Children.Add(strip);
+        var rowActions = RowActions(item, asToday);
+        rowActions.Margin = new Thickness(0);
+        actions.Children.Add(rowActions);
+        actions.HorizontalAlignment = WorkspaceUi.Side;
+        actions.Margin = new Thickness(0, 3, 0, 0);
+        WorkspaceUi.Identify(actions, $"task-icon-line-{item.Id}", "Actions for " + item.Title);
+
+        var card = Ui.Card(Ui.Columns("Auto,*", PickBox(item, picked), Ui.Stack(line.Slot, actions)));
+        card.Padding = mini ? new Thickness(10, 7, 8, 6) : style == CardLayouts.Rows ? new Thickness(12, 6, 12, 5) : new Thickness(12, 8, 12, 7);
         card.Margin = new Thickness(0, 0, 0, mini ? 6 : 4);
         if (!mini && style == CardLayouts.Tiles)
         {
-            card.Width = DeckWidth(360);
+            card.Width = DeckWidth(560);
             card.Margin = new Thickness(0, 0, 12, 12);
             card.VerticalAlignment = VerticalAlignment.Top;
             card.Tag = TileTag;
         }
         WorkspaceUi.Identify(card, $"task-card-{item.Id}", item.Title);
-        WorkspaceUi.WatchActionVisibility(card, rowActions);
+        if (picked)
+        {
+            // A selected card is tinted, and its icons show even when icons are set to show on hover.
+            card.Background = Ui.Res("AccentSoftBrush");
+            AutomationProperties.SetItemStatus(card, "Selected");
+        }
+        else WorkspaceUi.WatchActionVisibility(card, rowActions);
         if (item.Personal) card.BorderBrush = Ui.Res("AccentSoftBrush");
-        if (reflow != null) card.SizeChanged += (_, _) => reflow(card);
         return DoneFlow.Track(card, key);
+    }
+
+    // ───────────── Selecting several task cards ─────────────
+
+    // The selected tasks of the page shown, the order its cards are drawn in, and the last box clicked (for Shift).
+    private static HashSet<long> _picked = new();
+    private static List<long> _pickOrder = new();
+    private static long? _pickAnchor, _pickFocus;
+    private static string _pickedAt = "";
+    // Done pressed for several tasks at once: their countdowns, for the one Undo on the line above the cards.
+    private static readonly HashSet<string> _bulkDone = new();
+
+    private static void Repaint() => (App.Current.Main.Page.Content as IPage)?.Refresh();
+
+    /// <summary>
+    /// The start of every refresh: the lines and task cards of the page before are not this page's, and a selection
+    /// belongs to the page it was made on — another list, Active or Done, or a search starts with nothing selected.
+    /// </summary>
+    private void DeckBegin()
+    {
+        _deckLines.Clear();
+        _deckTasks.Clear();
+        if (_tab != Tab.TASKS) return;
+        string place = $"{CurrentLocation}|{_doneView}|{Searching}";
+        if (place == _pickedAt) return;
+        _pickedAt = place;
+        _picked = new HashSet<long>();
+        _pickAnchor = null;
+        _bulkDone.Clear();
+    }
+
+    /// <summary>The selected task ids, for the smoke test.</summary>
+    internal static IReadOnlyCollection<long> Picked => _picked;
+
+    internal static void ClearPicked()
+    {
+        if (_picked.Count == 0) return;
+        _picked = new HashSet<long>();
+        _pickAnchor = null;
+        Repaint();
+    }
+
+    /// <summary>The box on a task card. It selects the card; Done is the first icon on the line below.</summary>
+    private static CheckBox PickBox(Item item, bool picked)
+    {
+        var box = Ui.Check(picked, _ => Pick(item.Id), "Select this task. Shift+click also takes every task from the last one ticked to this one.");
+        WorkspaceUi.Identify(box, $"select-task-{item.Id}", (picked ? "Selected: " : "Select: ") + item.Title);
+        box.Click += (_, e) => e.Handled = true;
+        box.VerticalAlignment = VerticalAlignment.Top;
+        box.Margin = new Thickness(0, 3, 10, 0);
+        // The page is redrawn after a tick; the keyboard stays on the box that was ticked.
+        if (_pickFocus == item.Id)
+            box.Loaded += (_, _) => { if (_pickFocus == item.Id) { _pickFocus = null; box.Focus(); } };
+        return box;
+    }
+
+    private static void Pick(long id)
+    {
+        bool range = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        _picked = range ? CardSelection.Range(_picked, _pickOrder, _pickAnchor, id) : CardSelection.Toggle(_picked, id);
+        _pickAnchor = id;
+        _pickFocus = id;
+        Repaint();
+    }
+
+    /// <summary>
+    /// Puts the select line above the task cards drawn by this refresh. It is always there, so cards do not jump
+    /// when the first one is ticked. Pages without task cards of the new layouts are returned as they are.
+    /// </summary>
+    /// <param name="kind">"active" or "done" inside a list; nothing where both are shown.</param>
+    private UIElement WithSelectBar(ScrollViewer scroll, string? kind)
+    {
+        var tasks = _deckTasks.GroupBy(i => i.Id).Select(g => g.First()).ToList();
+        _deckTasks.Clear();
+        if (tasks.Count == 0) return scroll;
+        _pickOrder = tasks.Select(i => i.Id).ToList();
+        _picked = CardSelection.Prune(_picked, _pickOrder);
+        if (_pickAnchor is long anchor && !_pickOrder.Contains(anchor)) _pickAnchor = null;
+
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        // The cards go in first, so the page's scroll position is still read from and restored to them.
+        Grid.SetRow(scroll, 1);
+        grid.Children.Add(scroll);
+        var bar = SelectBar(tasks, kind);
+        Grid.SetRow(bar, 0);
+        grid.Children.Add(bar);
+        grid.PreviewKeyDown += (_, e) =>
+        {
+            if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase) return;
+            if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _picked = new HashSet<long>(_pickOrder);
+                e.Handled = true;
+                Repaint();
+            }
+            else if (e.Key == Key.Escape && _picked.Count > 0)
+            {
+                e.Handled = true;
+                ClearPicked();
+            }
+        };
+        return WorkspaceUi.Identify(grid, "deck-with-select", "Tasks");
+    }
+
+    /// <summary>
+    /// The line above the cards: the box that selects everything, the count, and — while cards are selected — the
+    /// icons that act on all of them. While Done counts down for them it shows one Undo for all.
+    /// </summary>
+    private static Border SelectBar(List<Item> tasks, string? kind)
+    {
+        var chosen = tasks.Where(i => _picked.Contains(i.Id)).ToList();
+        _bulkDone.RemoveWhere(k => !DoneFlow.IsPending(k));
+        int moving = _bulkDone.Count;
+        bool lit = chosen.Count > 0 || moving > 0;
+
+        var all = Ui.Check(false, _ => { _picked = CardSelection.ToggleAll(_picked, _pickOrder); _pickAnchor = null; Repaint(); }, "Select every task shown (Ctrl+A)");
+        all.IsChecked = CardSelection.AllState(chosen.Count, tasks.Count);
+        WorkspaceUi.Identify(all, "deck-select-all", "Select all tasks shown");
+        all.Click += (_, e) => e.Handled = true;
+        all.Margin = new Thickness(0, 0, 8, 0);
+        var text = Ui.Text(CardSelection.Text(chosen.Count, tasks.Count, kind, moving), 13, FontWeights.SemiBold,
+            lit ? Ui.Res("AccentInkBrush") : Ui.Res("InkBrush"), wrap: false);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.Margin = new Thickness(0, 0, 12, 0);
+        WorkspaceUi.Identify(text, "deck-select-text", text.Text);
+        var row = Ui.Row(all, text);
+        // As tall as the round icons, so the line is the same height with and without them and no card moves.
+        row.MinHeight = 36;
+
+        if (moving > 0)
+        {
+            var undo = WorkspaceUi.Action("deck-bulk-undo", "Undo, keep them active",
+                Ui.Text("UNDO", 12.5, FontWeights.ExtraBold, Ui.Res("SuccessBrush"), wrap: false), () =>
+                {
+                    var keys = _bulkDone.ToList();
+                    _bulkDone.Clear();
+                    DoneFlow.Batch(() => { foreach (var k in keys) DoneFlow.Cancel(k); });
+                });
+            undo.Padding = new Thickness(10, 3, 10, 3);
+            undo.VerticalAlignment = VerticalAlignment.Center;
+            undo.ToolTip = "Undo for all of them: every task stays active";
+            row.Children.Add(undo);
+        }
+        else if (chosen.Count > 0)
+        {
+            var lists = AppState.Current.Settings.TaskLists;
+            int active = chosen.Count(i => !i.Done);
+            var panel = WorkspaceUi.RoundMenu("deck-bulk-panel");
+            foreach (var action in CardSelection.Actions(active, chosen.Count - active, chosen.Count(i => !TaskLists.InPending(i, lists))))
+            {
+                var (name, glyph, tone) = action switch
+                {
+                    CardSelection.Done => ("Done — every selected task", Glyphs.Check, "green"),
+                    CardSelection.Active => ("Back to Active — every selected task", Glyphs.Back, "green"),
+                    CardSelection.Today => ("Move the selected tasks to today", Glyphs.Calendar, "orange"),
+                    CardSelection.ToPending => ($"Copy the selected tasks to {TaskLists.PendingName}", Glyphs.Bell, "green"),
+                    CardSelection.Move => ("Move the selected tasks to another list…", Glyphs.MoveToList, "blue"),
+                    _ => ("Delete the selected tasks (to the Bin)…", Glyphs.Delete, "red"),
+                };
+                string code = action;
+                panel.Items.Add(WorkspaceUi.MenuIconAction("deck-bulk-" + code.ToLowerInvariant(), name, glyph, tone, () => Bulk(code),
+                    separated: code == CardSelection.Delete));
+            }
+            var icons = WorkspaceUi.InlineIcons("deck-bulk-actions", "Actions for the selected tasks", panel, id => id);
+            icons.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(icons);
+            var clear = WorkspaceUi.Action("deck-select-clear", "Clear the selection", Ui.Text("Clear", 12.5, FontWeights.SemiBold, Ui.Res("AccentInkBrush"), wrap: false), ClearPicked);
+            clear.Padding = new Thickness(10, 3, 10, 3);
+            clear.Margin = new Thickness(8, 0, 0, 0);
+            clear.VerticalAlignment = VerticalAlignment.Center;
+            clear.ToolTip = "Clear the selection (Esc)";
+            row.Children.Add(clear);
+        }
+        else
+        {
+            var hint = Ui.Sub(CardSelection.Hint);
+            hint.TextWrapping = TextWrapping.NoWrap;
+            hint.TextTrimming = TextTrimming.CharacterEllipsis;
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(WorkspaceUi.Identify(hint, "deck-select-hint", CardSelection.Hint));
+        }
+        row.HorizontalAlignment = WorkspaceUi.Side;
+        var bar = new Border
+        {
+            Background = lit ? Ui.Res("AccentSoftBrush") : Ui.Res("SurfaceBrush"), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 2, 10, 2), Margin = new Thickness(0, 0, 0, 6), ClipToBounds = true, Child = row,
+        };
+        return WorkspaceUi.Identify(bar, "deck-select-bar", "Select tasks");
+    }
+
+    /// <summary>One action for every selected task, with one Undo for all of them.</summary>
+    private static void Bulk(string action)
+    {
+        var state = AppState.Current;
+        var items = _pickOrder.Where(_picked.Contains).Select(id => state.Item(id))
+            .Where(i => i is { DeletedAt: null, Tab: Tab.TASKS }).Select(i => i!).ToList();
+        if (items.Count == 0) return;
+        void Said(int count, Action undo) => App.Current.Main.Snack(CardSelection.Result(action, count), undo);
+        switch (action)
+        {
+            case CardSelection.Done:
+            {
+                var active = items.Where(i => !i.Done && !DoneFlow.IsBusy(DoneFlow.Key(i))).ToList();
+                if (active.Count == 0) return;
+                if (state.Phone.DelaySec(Tab.TASKS) == 0)
+                {
+                    // No countdown on the phone: done at once, and the bar at the bottom offers the Undo.
+                    var before = state.TakeSnapshot();
+                    foreach (var item in active) state.Complete(item);
+                    Said(active.Count, () => state.Restore(before));
+                    return;
+                }
+                // The phone's Move-to-Done countdown for all of them together; nothing is saved until it ends.
+                _bulkDone.Clear();
+                DoneFlow.Batch(() =>
+                {
+                    foreach (var item in active) { _bulkDone.Add(DoneFlow.Key(item)); Toggle(item, true); }
+                });
+                return;
+            }
+            case CardSelection.Active:
+            {
+                var done = items.Where(i => i.Done).ToList();
+                if (done.Count == 0) return;
+                var before = state.TakeSnapshot();
+                foreach (var item in done) state.Revive(item);
+                Said(done.Count, () => state.Restore(before));
+                return;
+            }
+            case CardSelection.Today:
+            {
+                var active = items.Where(i => !i.Done).ToList();
+                if (active.Count == 0) return;
+                state.UpsertMany(active.Select(i => DesktopViews.MoveToTodayAt(i, state.Now, state.Phone.DueMinuteOfDay)));
+                Said(active.Count, () => state.UpsertMany(active));
+                return;
+            }
+            case CardSelection.ToPending:
+            {
+                PendingListId();
+                var lists = state.Settings.TaskLists;
+                var loose = items.Where(i => !TaskLists.InPending(i, lists)).ToList();
+                if (loose.Count == 0) return;
+                state.UpsertMany(loose.Select(i => TaskLists.AddToPending(i, lists, state.Now)));
+                Said(loose.Count, () => state.UpsertMany(loose));
+                return;
+            }
+            case CardSelection.Move:
+                MoveTaskWindow.OpenMany(items);
+                return;
+            case CardSelection.Delete:
+                // The phone's Delete style (approved S3): Undo in the bar at the bottom, or a question first.
+                if (state.Phone.ConfirmDelete(Tab.TASKS) && !Ui.Confirm($"Move {CardSelection.Tasks(items.Count)} to the Bin?")) return;
+                state.SoftDelete(items);
+                Said(items.Count, () => state.UpsertMany(items));
+                return;
+        }
     }
 
     // ───────────── The Tasks page of C · Two panes and D · Board ─────────────
@@ -553,16 +913,33 @@ public sealed partial class ItemsView
         {
             int active = ListMembers(id).Count(i => !i.Done);
             bool selected = openId == id;
+            int step = Math.Min(depth, 6) * 18;
             var label = TextLook.Apply(Ui.Text(name, 13.5, selected ? FontWeights.Bold : FontWeights.SemiBold, ListBrush(record), wrap: false),
                 TextStyleRules.ListName, 13.5, record?.Color);
-            label.Margin = new Thickness(8, 0, 6, 0);
-            var open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name,
-                Ui.Columns("Auto,*,Auto", DeckIcon(icon, record, 28), label, DeckCount(id, active, record)), () => OpenTaskList(id));
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            label.Margin = new Thickness(8, 0, 8, 0);
+            // Round 9c: the count sits in a column right after the names, the same place for every level.
+            var count = Ui.Pill(active.ToString(System.Globalization.CultureInfo.InvariantCulture), DeckInk(record), DeckSoft(record), 12, FontWeights.SemiBold);
+            count.MinWidth = 30;
+            count.HorizontalAlignment = HorizontalAlignment.Left;
+            count.ToolTip = active == 1 ? "1 active task" : active + " active tasks";
+            if (count.Child is TextBlock number) number.HorizontalAlignment = HorizontalAlignment.Center;
+            WorkspaceUi.Identify(count, $"task-list-count-{id}", active + " active");
+            var cells = new Grid();
+            cells.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(60, DeckWidth(150) - step)) });
+            cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var symbol = DeckIcon(icon, record, 28);
+            symbol.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(symbol, 0); cells.Children.Add(symbol);
+            Grid.SetColumn(label, 1); cells.Children.Add(label);
+            Grid.SetColumn(count, 2); cells.Children.Add(count);
+            var open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name, cells, () => OpenTaskList(id));
             open.Padding = new Thickness(6, 5, 6, 5);
-            open.Margin = new Thickness(Math.Min(depth, 6) * 18, 0, 0, 2);
+            open.Margin = new Thickness(step, 0, 0, 2);
             open.ToolTip = selected ? name + " is open" : "Open " + name;
             if (selected) open.Background = Ui.Res("AccentSoftBrush");
-            System.Windows.Automation.AutomationProperties.SetItemStatus(open, selected ? "Open" : "");
+            AutomationProperties.SetItemStatus(open, selected ? "Open" : "");
             _listButtons[id] = open;
             rows.Children.Add(open);
         }
@@ -574,7 +951,7 @@ public sealed partial class ItemsView
         if (below.Count > 0) Heading("lists-all-heading", "All lists");
         foreach (var (list, depth) in below) Row(list.Id, list.Name, list.Icon, list, depth);
         var create = WorkspaceUi.Identify(Ui.Btn("+ New list", () => TaskListEditor.Create(), "A new list on the top level"), "panes-new-list", "New list");
-        create.HorizontalAlignment = HorizontalAlignment.Stretch;
+        create.HorizontalAlignment = WorkspaceUi.Side;
         create.Margin = new Thickness(0, 10, 0, 2);
         rows.Children.Add(create);
 
@@ -603,12 +980,14 @@ public sealed partial class ItemsView
             columns.Children.Add(BoardColumn(list.Id, list.Name, list.Icon, list, lists, pending,
                 TaskTree.InsideSummary(inside, inside > 0 ? TasksInAll(tree, list.Id) : 0), tree.InsideText(list.Id), now));
         }
+        DeckAlign();
         var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = columns, Padding = new Thickness(0, 0, 6, 6),
         };
-        return WorkspaceUi.Identify(scroll, "board-deck", "Lists as columns");
+        // The same task can stand in two columns (Today's Pending and its own list): it is selected in both.
+        return WithSelectBar(WorkspaceUi.Identify(scroll, "board-deck", "Lists as columns"), null);
     }
 
     private FrameworkElement BoardColumn(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending,
@@ -618,29 +997,36 @@ public sealed partial class ItemsView
         int total = members.Count, done = members.Count(i => i.Done);
         var symbol = Ui.Text(TaskListIcons.Selected(icon), 15, wrap: false);
         symbol.Margin = new Thickness(0, 0, 6, 0);
-        var nameCell = DeckListName(id, name, record, lists, 15);
-        // The heading says what the column is; "Open ›" shows the whole list with Active, Done, Sort and Filter.
+        symbol.VerticalAlignment = VerticalAlignment.Center;
+        symbol.IsHitTestVisible = false;
+        // The heading's own line: the list's symbol and name, the counts, the tags.
+        var line = Line("board-head-" + id, Ui.Columns("Auto,*", symbol, DeckListName(id, name, record, lists, 15)),
+            new FrameworkElement?[] { DeckPills(id, done, total, record, Ui.Res("CardBrush")) }, null,
+            DeckListChips(id, record, pending, inside, path), $"task-list-more-{id}");
+        line.Slot.MinHeight = 28;
+        // Under it the icons, and "Open ›", which shows the whole list with Active, Done, Sort and Filter.
+        var icons = DeckListIcons(id, name, record);
         var open = WorkspaceUi.Action($"open-task-list-{id}", "Open list " + name,
             Ui.Text("Open ›", 12.5, FontWeights.SemiBold, Ui.Res("AccentInkBrush"), wrap: false), () => OpenTaskList(id));
         open.Padding = new Thickness(8, 3, 8, 3);
-        open.Margin = new Thickness(6, 0, 0, 0);
+        open.Margin = new Thickness(8, 0, 0, 0);
+        open.VerticalAlignment = VerticalAlignment.Center;
         open.ToolTip = $"Open {name}: all its tasks, Active and Done";
         _listButtons[id] = open;
-        var bar = DeckBar(done, total, DeckInk(record));
-        bar.Margin = new Thickness(0, 8, 0, 4);
-        var counts = TextLook.Apply(Ui.Sub(CardLayouts.Counts(done, total)), TextStyleRules.Tag, 12.5);
-        var progress = WorkspaceUi.Identify(Ui.Stack(bar, counts), $"task-list-progress-{id}", "Progress of " + name);
-        var chips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        foreach (var chip in DeckListChips(id, record, pending, inside, path)) chips.Children.Add(chip);
-        var icons = DeckListIcons(id, name, record);
-        icons.Margin = new Thickness(0, 6, 0, 0);
-        icons.HorizontalAlignment = WorkspaceUi.Side;
+        var under = Ui.Row(icons, open);
+        under.HorizontalAlignment = WorkspaceUi.Side;
+        under.Margin = new Thickness(0, 4, 0, 0);
         var head = new Border
         {
-            Background = DeckSoft(record), Padding = new Thickness(12, 10, 10, 10), CornerRadius = new CornerRadius(7, 7, 0, 0),
-            Child = Ui.Stack(Ui.Columns("Auto,*,Auto,Auto", symbol, nameCell, DeckCount(id, total - done, record), open), progress, chips, icons),
+            Background = DeckSoft(record), Padding = new Thickness(12, 8, 10, 8), CornerRadius = new CornerRadius(7, 7, 0, 0),
+            Child = Ui.Stack(line.Slot, under),
         };
         WorkspaceUi.WatchActionVisibility(head, icons);
+        // The progress of the list as a thin line under its heading.
+        var bar = DeckBar(done, total, DeckInk(record));
+        bar.Height = 4;
+        WorkspaceUi.Identify(bar, $"task-list-progress-{id}", "Progress of " + name);
+        bar.ToolTip = CardLayouts.Counts(done, total);
 
         var body = new StackPanel { Margin = new Thickness(10, 10, 10, 10) };
         bool asToday = pending != null && pending.Id == id;
@@ -648,7 +1034,7 @@ public sealed partial class ItemsView
         var (shown, more) = CardLayouts.Preview(active.Count, CardLayouts.BoardPreview);
         foreach (var item in active.Take(shown)) body.Children.Add(DeckTaskCard(CardLayouts.Rows, item, now, null, asToday, mini: true));
         if (active.Count == 0)
-            body.Children.Add(WorkspaceUi.Identify(Ui.Sub(total == 0 ? "No tasks yet" : "Nothing active — all done"), $"board-empty-{id}", "No active tasks"));
+            body.Children.Add(WorkspaceUi.Identify(Ui.Sub(total == 0 ? CardLayouts.NoTasks : "Nothing active — all done"), $"board-empty-{id}", "No active tasks"));
         if (CardLayouts.MoreLabel(more, done) is { Length: > 0 } rest)
         {
             var link = WorkspaceUi.Link($"board-more-{id}", "Open list " + name, rest, () => OpenTaskList(id), 12.5, color: Ui.Res("AccentInkBrush"));
@@ -657,13 +1043,13 @@ public sealed partial class ItemsView
             body.Children.Add(link);
         }
         var add = WorkspaceUi.Identify(Ui.Btn("+ Add task", () => ItemEditor.New(Tab.TASKS, listId: id), "New task in " + name), $"board-add-{id}", "Add task to " + name);
-        add.HorizontalAlignment = HorizontalAlignment.Stretch;
+        add.HorizontalAlignment = WorkspaceUi.Side;
         add.Margin = new Thickness(0, 8, 0, 0);
         body.Children.Add(add);
 
-        var column = Ui.Card(Ui.Stack(head, body));
+        var column = Ui.Card(Ui.Stack(head, bar, body));
         column.Padding = new Thickness(0);
-        column.Width = DeckWidth(330);
+        column.Width = DeckWidth(520);
         column.Margin = new Thickness(0, 0, 12, 8);
         column.VerticalAlignment = VerticalAlignment.Top;
         return WorkspaceUi.Identify(column, $"board-column-{id}", name);

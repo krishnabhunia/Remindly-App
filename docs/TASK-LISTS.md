@@ -266,24 +266,35 @@ Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage
 `PendingAlarmEngine`), `AlarmScheduler.kt` (TYPE_PENDING_ALARM), `Receivers.kt`, `Sync.kt`, `ListScreens.kt` (strip), `SettingsScreen.kt`.
 Tests: `PendingAlarmTests.cs`, `PendingAlarmTest.kt`.
 
-## Four layouts for list and task cards (Windows 2.46.0, design A, round 9, approved 20 December 2026)
+## Four layouts for list and task cards (Windows 2.46.0, design A, rounds 9 and 9c, approved 20 December 2026)
 
-Designs: https://claude.ai/artifact/1hFozyXveXcHx2ksMeLh7n (the 2.45 cards, then options A to D). Windows only.
+Designs: round 9 https://claude.ai/artifact/1hFozyXveXcHx2ksMeLh7n (the 2.45 cards, then options A to D); round 9c
+https://claude.ai/artifact/4cq4Ra5qaF7tagRG3k8PL3 (one line of facts, icons below, the box selects, left aligned).
+Windows only.
 
 | SrNo. | Rule | Detail |
 |---|---|---|
 | 1 | The choice | `AppSettings.CardLayout`, one of `CardLayouts`: `ROWS` (A, default), `TILES` (B), `PANES` (C), `BOARD` (D), `CLASSIC`. An unknown value is read as `ROWS` |
 | 2 | Where it is kept | On this PC only: not in the synced settings document, and a backup import keeps the PC's own choice (like Action icons) |
 | 3 | Where it applies | The Tasks page of design A. `CardLayouts.Effective` gives Classic for designs B, C and D, and Learn always draws the Classic card |
-| 4 | A · Compact rows | List: icon, name (min width shared), action icons, tags, counts, bar, active count; below 1080 px the tags go to a second line under the name, the bar hides below 900 px and the counts below 720 px. Task: tick box, name, Undo and action icons, date tag, tags, list badge, note (one line, the rest in the tooltip), Added at the right; below 940 px a task with tags shows them, and Added, on a second line |
-| 5 | B · Tiles | List tile 330 px: icon, name, counts, ring (`CardLayouts.Percent`), tags, the next `TilePreview` = 2 active tasks, icons along the bottom. A list inside a list is a tile with "in {path}"; its parent's tile shows or hides it. Task card 360 px: name, then tags and Added (wrapping), then the icons alone on the last line. Runs of tiles between headings wrap side by side |
-| 6 | C · Two panes | A 270 px tree beside every Tasks page (not beside search results): Always here, then All lists in the order of Sort, every level, one step in per level, every level however deep; the open list is marked. In a task card the name wraps and the icons follow it, moving to the next line when the name is long. The Tasks page itself says "Choose a list". "Lists inside {name}" is not drawn, because the tree shows them |
-| 7 | D · Board | The Tasks page is columns of 330 px (room for the seven icons a task can have): Today's Pending, Un-grouped, then every list in the order of Sort (a list inside a list has "in {path}"). A column shows `BoardPreview` = 5 active tasks, earliest date first, then `CardLayouts.MoreLabel`, then + Add task. Open › shows the list; inside a list the tasks are compact rows |
-| 8 | Sort and Filter | The list-type filter and the list sort of the Tasks page apply to the tree of C and the columns of D as they do to cards |
-| 9 | The date tag | `CardLayouts.DueTone`: overdue (red), today (amber), later (blue), none; a Done task is plain; inside Today's Pending every card reads today (2.38). Coloured text off draws all plain |
-| 10 | Kept from before | Name = edit, card = open, action icons with the Always / on-hover setting and Buttons side, Added in green, Today's Pending references and Carried over, the Done countdown with UNDO beside the name, automation ids of the shared parts |
-| 11 | Other card styles | Search results and "Lists inside" use the row for A, C and D, and the tile for B |
+| 4 | One line of facts (9c) | Every card of the four layouts has one line that never wraps, left aligned. List: name, `ActiveText` ("4 active", the list's colour), `DoneText` ("✓ 2 done", green; nothing for 0), progress, tags; a list without tasks reads `NoTasks` and has no bar. Task: name, due tag, "Added …", then the list badge, the other tags and the note |
+| 5 | Columns (9c) | `DeckAlign` makes every column as wide as its widest value on the page, within limits (`CardLayouts.Column`), so the same fact starts at the same place on every card of a deck. A list one level in starts 24 px further right; its name column is 24 px narrower |
+| 6 | Short of room (9c) | `CardLayouts.Fit`: the progress bar steps aside, then tags fold from the end into "+n" (`MoreTags`; its tooltip names them), then the name is trimmed with "…", not below `MinName` = 96 px. The counts, the due date and the day added always stay. When one card's name is trimmed, the cards it lines up with give the same room away |
+| 7 | Icons (9c) | On the line below the facts, left aligned under the name (Buttons side Right: at the right edge). Action icons › When you point at a row keeps the line's place and hides the icons; a selected card always shows them. While Done counts down the line shows "Moving to Done … UNDO" |
+| 8 | The box selects (9c) | A task card's box (`select-task-{id}`) selects it; Done is the first icon. `CardSelection`: click toggles, Shift+click takes the range from the last box clicked, Ctrl+A all, Esc none. A selection belongs to its page (list, Active or Done, search) and only holds tasks the page shows. Card details › checkbox (phone) does not hide this box |
+| 9 | The select line (9c) | Always above the task cards, so no card moves when the first is ticked: the box for all (empty, in between, ticked), `CardSelection.Text`, then `CardSelection.Actions` as icons — Done (or Back to Active when only done tasks are selected), Move to today, Copy to Today's Pending (while one is not there), Move to another list, Delete — and Clear. Done uses the phone's countdown for all at once, with one UNDO on the line; without a countdown, and for every other action, one Undo in the bar at the bottom restores all |
+| 10 | A · Compact rows | List: icon, the line, the icons. Task: box, the line, the icons |
+| 11 | B · Tiles | List tile 560 px: progress ring (`CardLayouts.Percent`), the line, the icons; "Show the lists inside" stands after the icons. A list inside a list is a tile with "in {path}". Task card 560 px. Runs of tiles between headings wrap side by side |
+| 12 | C · Two panes | A 270 px tree beside every Tasks page (not beside search results): Always here, then All lists in the order of Sort, every level however deep, one step in per level; the active count stands in one column after the names; the open list is marked. The Tasks page itself says "Choose a list". "Lists inside {name}" is not drawn, because the tree shows them |
+| 13 | D · Board | The Tasks page is columns of 520 px: Today's Pending, Un-grouped, then every list in the order of Sort (a list inside a list has "in {path}"). Heading: one line (symbol, name, counts, tags), then the icons and Open ›, then the progress as a thin line. A column shows `BoardPreview` = 5 active tasks, earliest date first, then `CardLayouts.MoreLabel`, then + Add task. Its cards show the day added without the time (`AddedDay`) and no pencil. The select line is above the board; a task in two columns is selected in both. Inside a list the tasks are compact rows |
+| 14 | Sort and Filter | The list-type filter and the list sort of the Tasks page apply to the tree of C and the columns of D as they do to cards |
+| 15 | The date tag | `CardLayouts.DueTone`: overdue (red), today (amber), later (blue), none; a small calendar stands in front; a Done task is plain; inside Today's Pending every card reads today (2.38). Coloured text off draws all plain |
+| 16 | Kept from before | Name = edit, card = open, action icons with the Always / on-hover setting and Buttons side, Added in green, Today's Pending references and Carried over, the Done countdown with UNDO, automation ids of the shared parts |
+| 17 | Other card styles | Search results and "Lists inside" use the row for A, C and D, and the tile for B. Classic keeps the tick box that marks Done |
 
-Automation ids added: `task-list-card-{id}`, `task-list-active-{id}`, `task-list-next-{id}`, `task-due-{id}`, `list-pane`,
-`panes-choose`, `panes-new-list`, `two-panes`, `board-deck`, `board-column-{id}`, `board-more-{id}`, `board-add-{id}`,
-`board-empty-{id}`, `settings-card-layout`, `settings-card-layout-{code}`, `settings-card-layout-about`.
+Automation ids added: `task-list-card-{id}`, `task-list-active-{id}`, `task-list-done-{id}`, `task-list-empty-{id}`,
+`task-list-more-{id}`, `task-list-count-{id}`, `task-due-{id}`, `task-more-{id}`, `task-icon-line-{id}`, `select-task-{id}`,
+`deck-select-bar`, `deck-select-all`, `deck-select-text`, `deck-select-hint`, `deck-select-clear`, `deck-bulk-actions`,
+`deck-bulk-{done|active|today|topending|move|delete}`, `deck-bulk-undo`, `list-pane`, `panes-choose`, `panes-new-list`,
+`two-panes`, `board-deck`, `board-column-{id}`, `board-more-{id}`, `board-add-{id}`, `board-empty-{id}`,
+`settings-card-layout`, `settings-card-layout-{code}`, `settings-card-layout-about`.

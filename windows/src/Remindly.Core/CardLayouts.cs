@@ -7,6 +7,9 @@ public sealed record CardLayoutInfo(string Code, string Letter, string Name, str
 /// Round 9 (approved 20 Dec 2026, "implement everything with options in settings"): four layouts for the list
 /// cards and task cards of the Tasks page in design A, and the cards of 2.45 as "Classic". Pure rules; the Windows
 /// app draws them. The choice is this PC's own: never published to the phone and kept on import.
+/// Round 9c (approved 20 Dec 2026): in every layout a card has one line of facts, left aligned in columns that
+/// line up down the deck, and its action icons on the line below; <see cref="Fit"/> says what gives way when the
+/// line is short of room, so it never wraps.
 /// </summary>
 public static class CardLayouts
 {
@@ -24,10 +27,10 @@ public static class CardLayouts
 
     public static readonly IReadOnlyList<CardLayoutInfo> All = new[]
     {
-        new CardLayoutInfo(Rows, "A", "Compact rows", "One slim row per list and per task. Most on one screen, least mouse travel."),
-        new CardLayoutInfo(Tiles, "B", "Tiles", "A grid of tiles: a progress ring and the next pending tasks on every list."),
+        new CardLayoutInfo(Rows, "A", "Compact rows", "One slim card per list and per task: the facts on one line, the icons under it."),
+        new CardLayoutInfo(Tiles, "B", "Tiles", "A grid of tiles, side by side: every list with its progress ring."),
         new CardLayoutInfo(Panes, "C", "Two panes", "Your lists stay on the left; the open list shows on the right."),
-        new CardLayoutInfo(Board, "D", "Board", "Every list is a column with its tasks as small cards."),
+        new CardLayoutInfo(Board, "D", "Board", "Every list is a column with its tasks as cards."),
         new CardLayoutInfo(Classic, "", "Classic", "The cards as they were before 2.46."),
     };
 
@@ -94,12 +97,76 @@ public static class CardLayouts
         return Math.Clamp((int)Math.Round(done * 100.0 / total), 1, 99) + "%";
     }
 
+    // ── Counts as tags (round 9c): what is left to do first, then what is done ──
+    public const string NoTasks = "No tasks yet";
+
+    /// <summary>"4 active"; nothing for a list without tasks, which reads <see cref="NoTasks"/> instead.</summary>
+    public static string ActiveText(int done, int total) => total <= 0 ? "" : $"{Math.Max(0, total - done)} active";
+
+    /// <summary>"2 done"; nothing while no task is done, so a zero is never shown.</summary>
+    public static string DoneText(int done, int total) => total <= 0 || done <= 0 ? "" : $"{Math.Min(done, total)} done";
+
+    // ── The line of facts (round 9c) ──
+    /// <summary>What a line shows in the room it has: the width of the name, whether the progress bar is there, how many tags.</summary>
+    public sealed record LineFit(double NameWidth, bool Bar, int Tags);
+
+    /// <summary>The narrowest a name is trimmed to before anything else is cut.</summary>
+    public const double MinName = 96;
+
+    /// <summary>
+    /// One line, never two. When the line is short of room the progress bar steps aside first, then the tags fold
+    /// from the end into one "+n" tag, and only then is the name trimmed (not below <paramref name="minName"/>).
+    /// The cells between the name and the tags (counts, due date, day added) always stay.
+    /// </summary>
+    /// <param name="width">The room the line has; 0 or less while it is not measured yet shows everything.</param>
+    /// <param name="name">The width the name column has in this deck.</param>
+    /// <param name="cells">The cells that always stay, together.</param>
+    /// <param name="bar">The progress bar's cell; 0 when the line has none.</param>
+    /// <param name="tags">Each tag's width, in the order drawn.</param>
+    /// <param name="more">The width of the "+n" tag.</param>
+    public static LineFit Fit(double width, double name, double minName, double cells, double bar, IReadOnlyList<double> tags, double more)
+    {
+        int n = tags.Count;
+        bool hasBar = bar > 0;
+        double all = tags.Sum();
+        if (!(width > 0) || name + cells + (hasBar ? bar : 0) + all <= width) return new LineFit(name, hasBar, n);
+        if (hasBar && name + cells + all <= width) return new LineFit(name, false, n);
+        double shown = all;
+        for (int keep = n - 1; keep >= 0; keep--)
+        {
+            shown -= tags[keep];
+            if (name + cells + shown + more <= width) return new LineFit(name, false, keep);
+        }
+        double room = width - cells - (n > 0 ? more : 0);
+        return new LineFit(Math.Max(Math.Min(minName, name), Math.Min(name, room)), false, 0);
+    }
+
+    /// <summary>"Added Tue, 08 Dec, 19:05" without its time, for the narrow card of a board column: "Added Tue, 08 Dec".</summary>
+    public static string AddedDay(string added)
+    {
+        int cut = added.LastIndexOf(", ", StringComparison.Ordinal);
+        return cut > 0 && added.IndexOf(':', cut) > cut ? added[..cut] : added;
+    }
+
+    /// <summary>"+2": the tag that stands for the tags that did not fit; pointing at it names them.</summary>
+    public static string MoreTags(int folded) => folded > 0 ? "+" + folded : "";
+
+    /// <summary>
+    /// The width of a column that lines up down a deck: as wide as its widest value, within limits. A list one
+    /// level in starts further right, so its name column is that much narrower and the next column still lines up.
+    /// </summary>
+    public static double Column(IEnumerable<double> values, double least, double most, double indent = 0)
+    {
+        double widest = values.DefaultIfEmpty(0).Max();
+        return Math.Max(MinName, Math.Clamp(widest, least, Math.Max(least, most)) - Math.Max(0, indent));
+    }
+
     /// <summary>"2 of 6 done · 4 active", or "No tasks yet".</summary>
     public static string Counts(int done, int total) =>
-        total <= 0 ? "No tasks yet" : $"{Math.Min(done, total)} of {total} done · {Math.Max(0, total - done)} active";
+        total <= 0 ? NoTasks : $"{Math.Min(done, total)} of {total} done · {Math.Max(0, total - done)} active";
 
-    // ── Previews: a tile names its next pending tasks, a board column shows its first ones ──
-    public const int TilePreview = 2, BoardPreview = 5;
+    // ── Previews: a board column shows its first active tasks ──
+    public const int BoardPreview = 5;
 
     /// <summary>How many of the active tasks a preview shows, and how many are left for "+ n more".</summary>
     public static (int Shown, int More) Preview(int active, int max)

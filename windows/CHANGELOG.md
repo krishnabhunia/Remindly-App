@@ -6,27 +6,36 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 
 ## 2.46.0 — Four layouts for list and task cards (20-Dec-2026)
 
-Round 9 (designs approved 20 December 2026, "implement everything with options in settings"). Windows, design A.
+Round 9 (designs approved 20 December 2026, "implement everything with options in settings") and round 9c
+(approved 20 December 2026: one line of facts, icons below, the box selects, everything left aligned). Windows, design A.
 
 ### Added
 - **Settings › Appearance › List and task cards** chooses how the Tasks page draws its lists and tasks:
   **A · Compact rows** (the new default), **B · Tiles**, **C · Two panes**, **D · Board**, or **Classic** (the cards
   as they were up to 2.45). The page changes at once. The choice is kept on this PC and found by the Settings search
   ("cards", "tiles", "board", "kanban" …).
-- **A · Compact rows.** A list is one slim row: its icon, its name, the action icons, its tags, then the counts, the
-  progress bar and the number of active tasks. A task is one slim row: tick box, name, action icons, the date and
-  tags, and the day it was added at the right. The names share one width, so the icons of every row start in one
-  column.
-- **B · Tiles.** Lists are tiles side by side, each with a progress ring, the next two pending tasks and the action
-  icons along the bottom. Inside a list the tasks are cards side by side.
+- **One line of facts, the icons under it.** In all four layouts a list card and a task card have one line that
+  never wraps, with everything left aligned, and their action icons on the line below. The columns line up down
+  the page: the same fact starts at the same place on every card. A list reads name, **4 active**, **✓ 2 done**,
+  progress, tags; a list without tasks reads **No tasks yet**, and "0 done" is never shown. A task reads name, due
+  date, **Added …**, then the other tags. When the line is short of room the progress bar steps aside, then the
+  tags fold into **+n** (point at it to read them), and only then is the name shortened with "…".
+- **The box on a task selects it.** Done is the first icon on the line below, so the box now selects the card.
+  The line above the cards is always there: it selects everything, counts what is selected, and offers **Done**,
+  **Move to today**, **Copy to Today's Pending**, **Move to another list** and **Delete** for all selected tasks,
+  and **Clear**. Shift+click takes a range, Ctrl+A takes all, Esc clears. Done for several tasks is one countdown
+  with one **UNDO**; every other action has one Undo for all of them.
+- **A · Compact rows.** One slim card per list and per task, one under the other.
+- **B · Tiles.** Lists are tiles side by side, each starting with its progress ring. Inside a list the tasks are
+  cards side by side.
 - **C · Two panes.** The list tree stays on the left, with the lists inside a list one step in and the number of
-  active tasks on every line. A click opens a list on the right without leaving the page, and the open list is
-  marked. Tasks are two-line cards.
+  active tasks in one column after the names. A click opens a list on the right without leaving the page, and the
+  open list is marked.
 - **D · Board.** Every list is a column: Today's Pending and Un-grouped first, then your lists. A column shows its
-  first five active tasks as small cards, what is not shown ("+ 16 more · 4 done"), and **+ Add task**. **Open ›**
-  shows the whole list.
-- **The date of a task is a coloured tag** in the new layouts: red when overdue, amber for today, blue for later.
-  Coloured text off keeps it plain.
+  first five active tasks as cards, what is not shown ("+ 16 more · 4 done"), and **+ Add task**. **Open ›**
+  shows the whole list. A task that stands in two columns is selected in both.
+- **The date of a task is a coloured tag** in the new layouts, with a small calendar in front: red when overdue,
+  amber for today, blue for later. Coloured text off keeps it plain.
 
 ### Unchanged
 - Every rule from before holds in every layout: click a name to edit it, click anywhere else on a list to open it,
