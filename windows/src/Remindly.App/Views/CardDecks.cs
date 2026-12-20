@@ -435,10 +435,29 @@ public sealed partial class ItemsView
         foreach (var child in children)
         {
             if (!IsTile(child)) { row = null; cards.Children.Add(child); continue; }
-            if (row == null) { row = new WrapPanel(); cards.Children.Add(row); }
+            if (row == null)
+            {
+                var tiles = row = new WrapPanel();
+                tiles.SizeChanged += (_, e) => FitTiles(tiles, e.NewSize.Width);
+                cards.Children.Add(row);
+            }
             row.Children.Add(child);
         }
         return cards;
+    }
+
+    /// <summary>
+    /// A tile is 560 px wide, or as wide as the page when the page is narrower (a small window): no tile is cut
+    /// off at the page's edge, and its line of facts folds to the width that can be seen.
+    /// </summary>
+    private static void FitTiles(WrapPanel row, double room)
+    {
+        if (!(room > 0)) return;
+        foreach (var tile in row.Children.OfType<FrameworkElement>())
+        {
+            double width = Math.Max(160, Math.Min(DeckWidth(560), room - tile.Margin.Left - tile.Margin.Right));
+            if (!(Math.Abs(tile.Width - width) < 0.5)) tile.Width = width;
+        }
     }
 
     private static bool IsTile(UIElement element) => element is FrameworkElement { Tag: string tag } && tag == TileTag;
@@ -854,7 +873,9 @@ public sealed partial class ItemsView
                 {
                     // No countdown on the phone: done at once, and the bar at the bottom offers the Undo. The Undo
                     // writes the tasks again as they were, as a newer change: a sync in between cannot bring Done back.
-                    foreach (var item in active) state.Complete(item);
+                    // One save and one redraw for all of them, however many are selected.
+                    long at = state.Now;
+                    state.UpsertMany(active.Select(i => ItemRules.Complete(i, at).Item));
                     Said(active.Count, () => state.UpsertMany(active));
                     return;
                 }
@@ -870,7 +891,8 @@ public sealed partial class ItemsView
             {
                 var done = items.Where(i => i.Done).ToList();
                 if (done.Count == 0) return;
-                foreach (var item in done) state.Revive(item);
+                long at = state.Now;
+                state.UpsertMany(done.Select(i => ItemRules.Revive(i, at)));
                 Said(done.Count, () => state.UpsertMany(done));
                 return;
             }

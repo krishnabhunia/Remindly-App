@@ -271,15 +271,22 @@ internal static class CardDeckSmoke
             // Without a countdown, Done for the selection is saved at once; its Undo writes a newer change, so a
             // sync in between cannot bring Done back.
             state.UpdateSettingsQuiet(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 0 } });
-            Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
+            Tick(Require<CheckBox>(view, "deck-select-all"));
             await Idle();
+            int saves = 0;
+            void Saved() => saves++;
+            state.Changed += Saved;
             Click(Require<Button>(view, "deck-bulk-done"));
+            state.Changed -= Saved;
             await Idle();
             var doneAtOnce = state.Item(plain.Id);
+            bool allDone = keep.All(i => state.Item(i.Id) is { Done: true });
             if (Find<Button>(view, "message-undo") is { IsVisible: true } undoAll) Click(undoAll);
             await Idle();
             check(doneAtOnce is { Done: true } && state.Item(plain.Id) is { Done: false } undone && undone.UpdatedAt > doneAtOnce.UpdatedAt,
                 p + "with no countdown, Done for the selection is saved at once and its Undo is a newer change");
+            check(allDone && saves == 1 && keep.All(i => state.Item(i.Id) is { Done: false }),
+                p + "Done for three selected tasks is one save, and its Undo brings all three back" + (saves == 1 ? "" : $" [{saves} saves]"));
             state.UpdateSettingsQuiet(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 8 } });
             ItemsView.ClearPicked();
             await Idle();
@@ -386,6 +393,22 @@ internal static class CardDeckSmoke
             check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), busyTile) && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}")
                 && LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}") && Find<Border>(view, "deck-select-bar") != null,
                 p + "a dated task's line and icons fit inside the card, under the select line");
+            // The smallest window is narrower than a tile: the tile takes the width of the page instead of being cut off.
+            double tileWindow = main.Width;
+            main.Width = main.MinWidth;
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            var smallTile = Find<Border>(view, $"task-card-{later.Id}");
+            var smallRow = smallTile == null ? null : VisualTreeHelper.GetParent(smallTile) as WrapPanel;
+            bool tileFits = smallTile != null && smallRow != null && Inside(smallTile, smallRow)
+                && Find<Panel>(view, $"task-row-actions-{later.Id}") is { } smallIcons && Inside(smallIcons, smallTile)
+                && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}");
+            check(tileFits, p + "in the smallest window a tile is as wide as the page, with its line and icons inside it" + (tileFits ? "" :
+                $" [window {Math.Round(main.ActualWidth)}; row {Math.Round(smallRow?.ActualWidth ?? -1)}; tile {Math.Round(smallTile?.ActualWidth ?? -1)}; {fitNote}]"));
+            main.Width = tileWindow;
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            check(Find<Border>(view, $"task-card-{later.Id}") is { Width: 560 }, p + "the tile is 560 px again when the window is wide");
             capture(main, "r9-b-tasks");
 
             // ── C · Two panes ──
