@@ -48,6 +48,8 @@ public sealed partial class ItemsView
         public double NameWidth, CellsWidth, BarWidth;
         public double[] CellWidths = Array.Empty<double>();
         public double[] TagWidths = Array.Empty<double>();
+        /// <summary>What the cells that stepped aside say (a card too narrow for them); the "+n" tag counts them too.</summary>
+        public List<string> Folded = new();
         public CardLayouts.LineFit? Shown;
         /// <summary>The lines this one lines up with (itself included).</summary>
         public List<DeckLine> Group = new();
@@ -193,8 +195,9 @@ public sealed partial class ItemsView
         var columns = line.Grid.ColumnDefinitions;
         // A name is trimmed only as a last resort. When one card has to, the cards it lines up with give the same
         // room away, so the columns after the name still start at the same place on every card.
-        // A line that is still too long with its name at the least gives up the end of its last cell (the day
-        // added, the done count), which is then cut with "…"; the same on every card it lines up with.
+        // A line that is still too long with its name at the least lets its cells give way from the end
+        // (CardLayouts.Squeeze): the day added or the done count is cut with "…", and in a very narrow card steps
+        // aside and is counted by the "+n" tag. The same on every card it lines up with.
         double cut = 0, squeeze = 0;
         foreach (var each in line.Group)
             if (each.Shown is { } shown)
@@ -202,30 +205,47 @@ public sealed partial class ItemsView
                 cut = Math.Max(cut, each.NameWidth - shown.NameWidth);
                 squeeze = Math.Max(squeeze, shown.Short);
             }
-        foreach (var each in line.Group)
-        {
-            var width = new GridLength(Math.Max(Math.Min(each.NameWidth, 48), each.NameWidth - cut));
-            if (each.Grid.ColumnDefinitions[0].Width != width) each.Grid.ColumnDefinitions[0].Width = width;
-            int last = Array.FindLastIndex(each.CellWidths, cell => cell > 0);
-            if (last < 0) continue;
-            double full = each.CellWidths[last];
-            var cell = new GridLength(Math.Max(Math.Min(full, 40), full - Math.Ceiling(squeeze)));
-            if (each.Grid.ColumnDefinitions[1 + last].Width != cell) each.Grid.ColumnDefinitions[1 + last].Width = cell;
-        }
         if (line.Bar != null)
         {
             line.Bar.Visibility = fit.Bar ? Visibility.Visible : Visibility.Collapsed;
             columns[1 + line.Cells.Length].Width = new GridLength(fit.Bar ? line.BarWidth : 0);
         }
+        squeeze = Math.Ceiling(squeeze);
+        static bool Aside(DeckLine each, double[] kept) => kept.Where((width, i) => width <= 0 && each.CellWidths[i] > 0).Any();
+        // A card without tags has kept no room for the "+n" tag: once a cell steps aside it needs that room too.
+        bool roomForMore = squeeze > 0 && line.Group.Any(each => each.TagWidths.Length == 0
+            && Aside(each, CardLayouts.Squeeze(each.NameWidth - cut, each.CellWidths, squeeze).Cells));
+        if (roomForMore) squeeze += MoreWidth;
+        foreach (var each in line.Group)
+        {
+            var (named, kept) = CardLayouts.Squeeze(Math.Max(Math.Min(each.NameWidth, CardLayouts.FloorName), each.NameWidth - cut), each.CellWidths, squeeze);
+            var width = new GridLength(named);
+            if (each.Grid.ColumnDefinitions[0].Width != width) each.Grid.ColumnDefinitions[0].Width = width;
+            var aside = new List<string>();
+            for (int i = 0; i < kept.Length; i++)
+            {
+                var cell = new GridLength(kept[i]);
+                if (each.Grid.ColumnDefinitions[1 + i].Width != cell) each.Grid.ColumnDefinitions[1 + i].Width = cell;
+                if (kept[i] <= 0 && each.CellWidths[i] > 0 && TagText(each.Cells[i]) is { Length: > 0 } words) aside.Add(words);
+            }
+            each.Folded = aside;
+            Chip(each);
+        }
+    }
+
+    /// <summary>Shows the tags the line has room for and the "+n" tag for the rest: the tags and the cells that stepped aside.</summary>
+    private static void Chip(DeckLine line)
+    {
         var tags = line.Tags.Children.OfType<FrameworkElement>().Where(tag => tag != line.More).ToList();
-        var folded = new List<string>();
+        int shown = Math.Min(line.Shown?.Tags ?? tags.Count, tags.Count);
+        var folded = new List<string>(line.Folded);
         for (int i = 0; i < tags.Count; i++)
         {
-            bool show = i < fit.Tags;
+            bool show = i < shown;
             tags[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (!show && TagText(tags[i]) is { Length: > 0 } words) folded.Add(words);
         }
-        int hidden = tags.Count - Math.Min(fit.Tags, tags.Count);
+        int hidden = tags.Count - shown + line.Folded.Count;
         line.More.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
         line.MoreText.Text = CardLayouts.MoreTags(hidden);
         line.More.ToolTip = folded.Count > 0 ? string.Join("\n", folded) : null;
@@ -239,8 +259,24 @@ public sealed partial class ItemsView
         _ when AutomationProperties.GetName(tag) is { Length: > 0 } name => name,
         _ when tag.ToolTip is string { Length: > 0 } tip => tip,
         ContentControl { Content: string words } => words,
+        Panel panel => string.Join(" · ", panel.Children.OfType<FrameworkElement>().Where(part => part.Visibility == Visibility.Visible).Select(TagText).Where(words => words.Length > 0)),
         _ => "",
     };
+
+    /// <summary>
+    /// The same icons in a row that goes on to the next line when the card is too narrow for them (Two panes in a
+    /// small window), so none is cut off.
+    /// </summary>
+    private static WrapPanel Wrapping(StackPanel row)
+    {
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal, Margin = row.Margin, HorizontalAlignment = row.HorizontalAlignment, VerticalAlignment = row.VerticalAlignment };
+        foreach (var icon in row.Children.OfType<UIElement>().ToList())
+        {
+            row.Children.Remove(icon);
+            wrap.Children.Add(icon);
+        }
+        return WorkspaceUi.Identify(wrap, AutomationProperties.GetAutomationId(row), AutomationProperties.GetName(row));
+    }
 
     // ───────────── Shared parts ─────────────
 
@@ -300,8 +336,8 @@ public sealed partial class ItemsView
         return OneLine(text, name);
     }
 
-    private static StackPanel DeckListIcons(long id, string name, TaskList? record) =>
-        WorkspaceUi.InlineIcons($"task-list-icons-{id}", "Actions for " + name, ListMenu(record, id), action => $"{action}-{id}");
+    private static WrapPanel DeckListIcons(long id, string name, TaskList? record) =>
+        Wrapping(WorkspaceUi.InlineIcons($"task-list-icons-{id}", "Actions for " + name, ListMenu(record, id), action => $"{action}-{id}"));
 
     /// <summary>What the card says about the list: Recursive, Pinned, the default list and its alarm, what is inside, where it is.</summary>
     private static List<Border> DeckListChips(long id, TaskList? record, TaskList? pending, string? inside, string? path)
@@ -507,6 +543,7 @@ public sealed partial class ItemsView
         if (chip.Child is TextBlock label)
         {
             chip.Child = null;
+            chip.ToolTip = returns ? "Returns " + text : "Due " + text;
             var mark = Ui.Glyph(Glyphs.Calendar, 11, label.Foreground);
             mark.Margin = new Thickness(0, 0, 5, 0);
             mark.VerticalAlignment = VerticalAlignment.Center;
@@ -562,9 +599,9 @@ public sealed partial class ItemsView
         line.Slot.MinHeight = 26;
 
         // The icons, on their own line under the facts. While Done counts down, Undo is there instead.
-        var actions = Ui.Row();
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         if (DoneFlow.Strip(key) is { } strip) actions.Children.Add(strip);
-        var rowActions = RowActions(item, asToday);
+        var rowActions = Wrapping(RowActions(item, asToday));
         rowActions.Margin = new Thickness(0);
         actions.Children.Add(rowActions);
         actions.HorizontalAlignment = WorkspaceUi.Side;

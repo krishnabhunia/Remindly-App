@@ -135,7 +135,7 @@ internal static class CardDeckSmoke
             p = "R9 A: ";
             await Use(CardLayouts.Rows);
             var card = Require<Border>(view, ListCardId(list.Id));
-            var icons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            var icons = Require<Panel>(view, $"task-list-icons-{list.Id}");
             var listName = Require<Button>(view, $"edit-task-list-{list.Id}");
             var activeTag = Require<TextBlock>(view, $"task-list-active-{list.Id}");
             var doneTag = Require<TextBlock>(view, $"task-list-done-{list.Id}");
@@ -183,7 +183,7 @@ internal static class CardDeckSmoke
             check(view.CurrentLocation.ListId == list.Id, p + "a click anywhere else on the card opens the list");
 
             var plainName = Require<Button>(view, $"edit-task-{plain.Id}");
-            var plainActions = Require<StackPanel>(view, $"task-row-actions-{plain.Id}");
+            var plainActions = Require<Panel>(view, $"task-row-actions-{plain.Id}");
             var plainAdded = Find<TextBlock>(view, $"task-added-{plain.Id}");
             var laterName = Require<Button>(view, $"edit-task-{later.Id}");
             var laterDue = Find<TextBlock>(view, $"task-due-{later.Id}");
@@ -309,7 +309,7 @@ internal static class CardDeckSmoke
             Require<TextBox>(view, "workspace-search").Text = "R9 Later";
             await Idle();
             check(Find<TextBlock>(view, "search-tasks-heading") != null && Find<Border>(view, $"task-card-{later.Id}") is { } found && double.IsNaN(found.Width)
-                && Under(Require<StackPanel>(view, $"task-row-actions-{later.Id}"), Require<Button>(view, $"edit-task-{later.Id}"))
+                && Under(Require<Panel>(view, $"task-row-actions-{later.Id}"), Require<Button>(view, $"edit-task-{later.Id}"))
                 && Find<Button>(view, $"task-list-badge-{later.Id}") != null && Find<TextBlock>(view, "deck-select-text")?.Text == "1 task",
                 p + "a search shows its tasks the same way, each with its list, under the select line");
             Require<TextBox>(view, "workspace-search").Text = "";
@@ -318,14 +318,14 @@ internal static class CardDeckSmoke
             // Buttons side Right and icons on hover follow the same settings as before.
             state.UpdateSettingsQuiet(s => s with { ButtonsSide = ButtonSides.Right });
             await Use(CardLayouts.Rows);
-            icons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            icons = Require<Panel>(view, $"task-list-icons-{list.Id}");
             listName = Require<Button>(view, $"edit-task-list-{list.Id}");
             card = Require<Border>(view, ListCardId(list.Id));
             check(Under(icons, listName) && At(icons).X > At(listName).X + 80 && Inside(icons, card),
                 p + "Buttons side Right: the icon line goes to the right edge of the card; the facts stay on the left");
             state.UpdateSettingsQuiet(s => s with { ButtonsSide = ButtonSides.Left, ActionIcons = ActionIconModes.OnHover });
             await Use(CardLayouts.Rows);
-            icons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            icons = Require<Panel>(view, $"task-list-icons-{list.Id}");
             card = Require<Border>(view, ListCardId(list.Id));
             Require<TextBox>(view, "workspace-search").Focus();
             await Idle();
@@ -336,8 +336,8 @@ internal static class CardDeckSmoke
             Tick(Require<CheckBox>(view, $"select-task-{later.Id}"));
             await Idle();
             var hovered = Require<Border>(view, $"task-card-{plain.Id}");
-            check(Require<StackPanel>(view, $"task-row-actions-{later.Id}").Opacity == 1
-                && Require<StackPanel>(view, $"task-row-actions-{plain.Id}").Opacity == (hovered.IsMouseOver || hovered.IsKeyboardFocusWithin ? 1 : 0),
+            check(Require<Panel>(view, $"task-row-actions-{later.Id}").Opacity == 1
+                && Require<Panel>(view, $"task-row-actions-{plain.Id}").Opacity == (hovered.IsMouseOver || hovered.IsKeyboardFocusWithin ? 1 : 0),
                 p + "with icons on hover, a selected card still shows its icons");
             ItemsView.ClearPicked();
             state.UpdateSettingsQuiet(s => s with { ActionIcons = ActionIconModes.Always });
@@ -360,7 +360,7 @@ internal static class CardDeckSmoke
             check(ring != null && Descendants(ring!).OfType<TextBlock>().Any(t => t.Text == "25%") && At(ring!).X < At(listName).X
                 && At(activeTag).X > At(listName).X && SameLine(listName, activeTag) && activeTag.Text == "3 active",
                 p + "the tile starts with the progress ring (25%), then one line: name, active, done");
-            icons = Require<StackPanel>(view, $"task-list-icons-{list.Id}");
+            icons = Require<Panel>(view, $"task-list-icons-{list.Id}");
             check(Under(icons, listName) && Math.Abs(At(icons).X - At(listName).X) < 4 && Inside(icons, tile)
                 && Find<StackPanel>(view, $"task-list-next-{list.Id}") == null,
                 p + "the action icons are on the line below, left aligned under the name; the tile has no other lines");
@@ -378,12 +378,12 @@ internal static class CardDeckSmoke
             plainName = Require<Button>(view, $"edit-task-{plain.Id}");
             check(view.CurrentLocation.ListId == list.Id && taskTile.Width == 560 && VisualTreeHelper.GetParent(taskTile) is WrapPanel,
                 p + "inside a list every task is a card in a wrapping row");
-            var tileActions = Require<StackPanel>(view, $"task-row-actions-{plain.Id}");
+            var tileActions = Require<Panel>(view, $"task-row-actions-{plain.Id}");
             check(plainAdded != null && SameLine(plainName, plainAdded) && Under(tileActions, plainName) && Inside(tileActions, taskTile)
                 && Find<CheckBox>(view, $"select-task-{plain.Id}") != null,
                 p + "the task card has the box, one line with the name and the day added, and the icons on the line below");
             var busyTile = Require<Border>(view, $"task-card-{later.Id}");
-            check(Inside(Require<StackPanel>(view, $"task-row-actions-{later.Id}"), busyTile) && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}")
+            check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), busyTile) && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}")
                 && LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}") && Find<Border>(view, "deck-select-bar") != null,
                 p + "a dated task's line and icons fit inside the card, under the select line");
             capture(main, "r9-b-tasks");
@@ -414,10 +414,10 @@ internal static class CardDeckSmoke
             plainAdded = Find<TextBlock>(view, $"task-added-{plain.Id}");
             plainName = Require<Button>(view, $"edit-task-{plain.Id}");
             check(pane != null && At(paneCard).X >= pane!.ActualWidth && plainAdded != null && SameLine(plainName, plainAdded)
-                && Under(Require<StackPanel>(view, $"task-row-actions-{plain.Id}"), plainName),
+                && Under(Require<Panel>(view, $"task-row-actions-{plain.Id}"), plainName),
                 p + "the tasks are cards on the right: one line of facts, then the icons");
             var paneBusy = Require<Border>(view, $"task-card-{later.Id}");
-            check(Inside(Require<StackPanel>(view, $"task-row-actions-{later.Id}"), paneBusy), p + "a dated task's icons stay inside its card beside the tree");
+            check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), paneBusy), p + "a dated task's icons stay inside its card beside the tree");
             bool laterFits = LineFits($"task-card-{later.Id}", $"task-more-{later.Id}");
             check(laterFits, p + "a dated task's line stays inside its card beside the tree" + Measured(laterFits));
             bool overdueFits = LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}");
@@ -444,6 +444,18 @@ internal static class CardDeckSmoke
                 $" [window {Math.Round(main.ActualWidth)}; line {Math.Round(narrowBar?.ActualWidth ?? -1)}×{Math.Round(narrowBar?.ActualHeight ?? -1)}; ends "
                 + string.Join(", ", reach.Select(b => b == null || narrowBar == null ? "none" : Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).X) + "/"
                     + Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).Y))) + "]"));
+            // The same window: a card's icons go on to a second line, and its line of facts ends in "+n" inside the card.
+            var narrowCard = Find<Border>(view, $"task-card-{later.Id}");
+            var narrowIcons = Find<Panel>(view, $"task-row-actions-{later.Id}")?.Children.OfType<FrameworkElement>().ToList() ?? new();
+            var narrowMore = Find<Border>(view, $"task-more-{later.Id}");
+            var narrowName = Find<Button>(view, $"edit-task-{later.Id}");
+            bool cardHolds = narrowCard != null && narrowIcons.Count > 0 && narrowIcons.All(icon => Inside(icon, narrowCard))
+                && narrowMore is { IsVisible: true } && Inside(narrowMore, narrowCard) && narrowName is { ActualWidth: > 0 } && Inside(narrowName, narrowCard);
+            check(cardHolds, p + "in the smallest window a task card keeps its icons, its name and its +n tag inside the card" + (cardHolds ? "" :
+                $" [card {Math.Round(narrowCard?.ActualWidth ?? -1)} wide; icons end at "
+                + string.Join(", ", narrowIcons.Select(icon => narrowCard == null ? "?" : Math.Round(icon.TranslatePoint(new Point(icon.ActualWidth, 0), narrowCard).X).ToString()))
+                + $"; +n {(narrowMore is { IsVisible: true } && narrowCard != null ? "ends at " + Math.Round(narrowMore.TranslatePoint(new Point(narrowMore.ActualWidth, 0), narrowCard).X) : "not shown")}"
+                + $"; name {Math.Round(narrowName?.ActualWidth ?? -1)} wide]"));
             main.Width = wide;
             ItemsView.ClearPicked();
             await Idle();
@@ -483,7 +495,7 @@ internal static class CardDeckSmoke
                 p + "a column shows its own active tasks as cards");
             var headName = Within<Button>(column, $"edit-task-list-{list.Id}");
             var headActive = Within<TextBlock>(column, $"task-list-active-{list.Id}");
-            var headIcons = Within<StackPanel>(column, $"task-list-icons-{list.Id}");
+            var headIcons = Within<Panel>(column, $"task-list-icons-{list.Id}");
             var headOpen = Within<Button>(column, $"open-task-list-{list.Id}");
             check(SameLine(headName, headActive) && At(headActive).X > At(headName).X && headActive.Text == "3 active"
                 && Under(headIcons, headName) && Under(headOpen, headName) && At(headOpen).X > At(headIcons).X && Inside(headOpen, column)
@@ -498,7 +510,7 @@ internal static class CardDeckSmoke
                 p + "under the cards: what is not shown, Add task on the left, and No tasks yet for an empty list");
             var smallCard = Within<Border>(column, $"task-card-{later.Id}");
             var smallName = Within<Button>(smallCard, $"edit-task-{later.Id}");
-            var smallActions = Within<StackPanel>(smallCard, $"task-row-actions-{later.Id}");
+            var smallActions = Within<Panel>(smallCard, $"task-row-actions-{later.Id}");
             var smallDue = Within<TextBlock>(smallCard, $"task-due-{later.Id}");
             check(SameLine(smallName, smallDue) && At(smallDue).X > At(smallName).X && Under(smallActions, smallName) && Inside(smallActions, smallCard)
                 && Math.Abs(At(smallDue).X - At(Within<TextBlock>(column, $"task-due-{overdue.Id}")).X) < 1.5,
@@ -513,7 +525,7 @@ internal static class CardDeckSmoke
             await Idle();
             check(Find<Border>(view, $"board-column-{inner.Id}") is { } innerColumn && InColumn(innerColumn, deep.Id)
                 && Find<TextBlock>(view, $"task-list-path-{inner.Id}")?.Text.Contains(list.Name) == true
-                && Find<StackPanel>(view, $"task-list-icons-{list.Id}") != null && Find<Button>(view, $"edit-task-list-{list.Id}") != null,
+                && Find<Panel>(view, $"task-list-icons-{list.Id}") != null && Find<Button>(view, $"edit-task-list-{list.Id}") != null,
                 p + "a list inside another list is a column that says where it is; every column has the name to edit and the icons");
             capture(main, "r9-d-lists");
             Click(Require<Button>(view, $"open-task-list-{list.Id}"));

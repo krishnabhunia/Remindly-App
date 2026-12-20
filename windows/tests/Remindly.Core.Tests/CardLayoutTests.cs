@@ -199,6 +199,53 @@ public class CardLayoutTests
     }
 
     [Fact]
+    public void A_line_still_too_long_lets_its_cells_give_way_from_the_end_then_the_name()
+    {
+        var cells = new double[] { 120, 170 };
+        // Nothing short: nothing changes.
+        Same(96, new double[] { 120, 170 }, CardLayouts.Squeeze(96, cells, 0));
+        Same(96, new double[] { 120, 170 }, CardLayouts.Squeeze(96, cells, -5));
+        // The last cell is trimmed while at least 40 px of it stays.
+        Same(96, new double[] { 120, 140 }, CardLayouts.Squeeze(96, cells, 30));
+        Same(96, new double[] { 120, 40 }, CardLayouts.Squeeze(96, cells, 130));
+        // Less than that left: it steps aside whole, and the cell before it keeps its width.
+        Same(96, new double[] { 120, 0 }, CardLayouts.Squeeze(96, cells, 131));
+        Same(96, new double[] { 120, 0 }, CardLayouts.Squeeze(96, cells, 170));
+        // Then the cell before it, by the same rule.
+        Same(96, new double[] { 90, 0 }, CardLayouts.Squeeze(96, cells, 200));
+        Same(96, new double[] { 0, 0 }, CardLayouts.Squeeze(96, cells, 264));
+        // Only with every cell gone does the name give more, never below 48 px.
+        Same(86, new double[] { 0, 0 }, CardLayouts.Squeeze(96, cells, 300));
+        Same(48, new double[] { 0, 0 }, CardLayouts.Squeeze(96, cells, 900));
+        // An empty cell (a task without a date) is passed over; a short name is not made wider.
+        Same(30, new double[] { 0, 130 }, CardLayouts.Squeeze(30, new double[] { 0, 170 }, 40));
+        Same(96, Array.Empty<double>(), CardLayouts.Squeeze(96, Array.Empty<double>(), 0));
+
+        static void Same(double name, double[] cells, (double Name, double[] Cells) fit)
+        {
+            Assert.Equal(name, fit.Name);
+            Assert.Equal(cells, fit.Cells);
+        }
+    }
+
+    [Fact]
+    public void A_squeezed_line_gives_back_exactly_what_was_short_or_more()
+    {
+        var random = new Random(2046);
+        for (int run = 0; run < 300; run++)
+        {
+            var cells = Enumerable.Range(0, random.Next(0, 4)).Select(_ => (double)random.Next(0, 3) * random.Next(40, 200)).ToArray();
+            double name = random.Next(48, 200), shortBy = random.Next(0, 700);
+            var (shown, kept) = CardLayouts.Squeeze(name, cells, shortBy);
+            double freed = name - shown + cells.Sum() - kept.Sum();
+            // Enough is freed unless everything is already at its floor.
+            Assert.True(freed >= shortBy - 0.001 || (kept.All(cell => cell == 0) && shown <= 48), $"run {run}");
+            for (int i = 0; i < cells.Length; i++) Assert.True(kept[i] == 0 || (kept[i] >= Math.Min(cells[i], 40) && kept[i] <= cells[i]), $"run {run}, cell {i}");
+            Assert.InRange(shown, Math.Min(name, 48), name);
+        }
+    }
+
+    [Fact]
     public void The_plus_tag_counts_the_folded_tags()
     {
         Assert.Equal("", CardLayouts.MoreTags(0));

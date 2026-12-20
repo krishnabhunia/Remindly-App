@@ -116,6 +116,34 @@ public static class CardLayouts
     /// <summary>The narrowest a name is trimmed to before anything else is cut.</summary>
     public const double MinName = 96;
 
+    /// <summary>A cell with less room than this left steps aside instead of showing a stub.</summary>
+    public const double MinCell = 40;
+
+    /// <summary>The narrowest a name is ever drawn, in a card too narrow for anything else.</summary>
+    public const double FloorName = 48;
+
+    /// <summary>
+    /// A line that is still <paramref name="shortBy"/> too long with its name at <see cref="MinName"/> (see
+    /// <see cref="LineFit.Short"/>): the cells give way from the end. A cell is trimmed while at least
+    /// <see cref="MinCell"/> of it stays, else it steps aside (width 0, counted by the "+n" tag); what is then still
+    /// missing comes off the name, never below <see cref="FloorName"/>.
+    /// </summary>
+    public static (double Name, double[] Cells) Squeeze(double name, IReadOnlyList<double> cells, double shortBy)
+    {
+        var kept = cells.ToArray();
+        double left = Math.Max(0, shortBy);
+        for (int i = kept.Length - 1; i >= 0 && left > 0; i--)
+        {
+            double full = kept[i];
+            if (full <= 0) continue;
+            double keep = full - Math.Min(full, left);
+            if (keep < Math.Min(full, MinCell)) keep = 0;
+            left -= full - keep;
+            kept[i] = keep;
+        }
+        return (Math.Max(Math.Min(name, FloorName), name - Math.Max(0, left)), kept);
+    }
+
     /// <summary>
     /// One line, never two. When the line is short of room the progress bar steps aside first, then the tags fold
     /// from the end into one "+n" tag, and only then is the name trimmed (not below <paramref name="minName"/>).
