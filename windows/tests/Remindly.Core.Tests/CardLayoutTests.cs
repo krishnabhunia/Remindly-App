@@ -161,18 +161,22 @@ public class CardLayoutTests
         Assert.Equal(new CardLayouts.LineFit(200, false, 1), CardLayouts.Fit(664, 200, 96, 300, 150, tags, 44));
         Assert.Equal(new CardLayouts.LineFit(200, false, 0), CardLayouts.Fit(663, 200, 96, 300, 150, tags, 44));
         Assert.Equal(new CardLayouts.LineFit(200, false, 0), CardLayouts.Fit(544, 200, 96, 300, 150, tags, 44));
-        // 3. Only then the name is trimmed, and never below its least width. The cells in between always stay.
+        // 3. Only then the name is trimmed, and never below its least width.
         Assert.Equal(new CardLayouts.LineFit(199, false, 0), CardLayouts.Fit(543, 200, 96, 300, 150, tags, 44));
         Assert.Equal(new CardLayouts.LineFit(100, false, 0), CardLayouts.Fit(444, 200, 96, 300, 150, tags, 44));
-        Assert.Equal(new CardLayouts.LineFit(96, false, 0), CardLayouts.Fit(300, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(96, false, 0), CardLayouts.Fit(440, 200, 96, 300, 150, tags, 44));
+        // 4. With the name at its least the line says how much it is still short of: the last cell gives that up.
+        Assert.Equal(new CardLayouts.LineFit(96, false, 0, 1), CardLayouts.Fit(439, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(new CardLayouts.LineFit(96, false, 0, 140), CardLayouts.Fit(300, 200, 96, 300, 150, tags, 44));
+        Assert.Equal(0, CardLayouts.Fit(444, 200, 96, 300, 150, tags, 44).Short);
         // Without tags there is no "+n" to leave room for.
         Assert.Equal(new CardLayouts.LineFit(150, false, 0), CardLayouts.Fit(450, 200, 96, 300, 0, Array.Empty<double>(), 44));
         // A name that is shorter than the least width is not made wider.
-        Assert.Equal(new CardLayouts.LineFit(60, false, 0), CardLayouts.Fit(100, 60, 96, 300, 0, Array.Empty<double>(), 44));
+        Assert.Equal(new CardLayouts.LineFit(60, false, 0, 260), CardLayouts.Fit(100, 60, 96, 300, 0, Array.Empty<double>(), 44));
     }
 
     [Fact]
-    public void A_folded_line_never_needs_more_room_than_it_has_unless_the_name_is_at_its_least()
+    public void A_folded_line_never_needs_more_room_than_it_has_once_the_last_cell_gave_up_what_is_short()
     {
         var random = new Random(946);
         for (int run = 0; run < 400; run++)
@@ -183,7 +187,10 @@ public class CardLayoutTests
             double used = fit.NameWidth + cells + (fit.Bar ? bar : 0) + tags.Take(fit.Tags).Sum() + (fit.Tags < tags.Length ? 44 : 0);
             Assert.InRange(fit.Tags, 0, tags.Length);
             Assert.True(fit.NameWidth <= name);
-            Assert.True(used <= width + 0.001 || fit.NameWidth <= 96, $"run {run}: {used} of {width}");
+            Assert.True(used - fit.Short <= width + 0.001, $"run {run}: {used} of {width}");
+            // Nothing is taken from the cells while the name still has width to give, or while the line fits.
+            if (fit.Short > 0) Assert.True(fit.NameWidth <= 96 && fit.Tags == 0 && !fit.Bar && used > width);
+            Assert.True(fit.Short >= 0);
             // The name is trimmed only when every tag is folded and the bar is gone.
             if (fit.NameWidth < name) Assert.True(fit.Tags == 0 && !fit.Bar);
             // Tags are folded only when the bar is gone.

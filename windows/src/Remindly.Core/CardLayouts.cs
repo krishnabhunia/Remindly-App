@@ -107,8 +107,11 @@ public static class CardLayouts
     public static string DoneText(int done, int total) => total <= 0 || done <= 0 ? "" : $"{Math.Min(done, total)} done";
 
     // ── The line of facts (round 9c) ──
-    /// <summary>What a line shows in the room it has: the width of the name, whether the progress bar is there, how many tags.</summary>
-    public sealed record LineFit(double NameWidth, bool Bar, int Tags);
+    /// <summary>
+    /// What a line shows in the room it has: the width of the name, whether the progress bar is there, how many tags,
+    /// and how much the line is still <paramref name="Short"/> of (the last cell before the tags gives that up).
+    /// </summary>
+    public sealed record LineFit(double NameWidth, bool Bar, int Tags, double Short = 0);
 
     /// <summary>The narrowest a name is trimmed to before anything else is cut.</summary>
     public const double MinName = 96;
@@ -116,7 +119,8 @@ public static class CardLayouts
     /// <summary>
     /// One line, never two. When the line is short of room the progress bar steps aside first, then the tags fold
     /// from the end into one "+n" tag, and only then is the name trimmed (not below <paramref name="minName"/>).
-    /// The cells between the name and the tags (counts, due date, day added) always stay.
+    /// The cells between the name and the tags (counts, due date, day added) stay; in a line that is still too long
+    /// with the name at its least, the last of them is trimmed by <see cref="LineFit.Short"/>.
     /// </summary>
     /// <param name="width">The room the line has; 0 or less while it is not measured yet shows everything.</param>
     /// <param name="name">The width the name column has in this deck.</param>
@@ -138,7 +142,8 @@ public static class CardLayouts
             if (name + cells + shown + more <= width) return new LineFit(name, false, keep);
         }
         double room = width - cells - (n > 0 ? more : 0);
-        return new LineFit(Math.Max(Math.Min(minName, name), Math.Min(name, room)), false, 0);
+        double least = Math.Max(Math.Min(minName, name), Math.Min(name, room));
+        return new LineFit(least, false, 0, Math.Max(0, least - room));
     }
 
     /// <summary>"Added Tue, 08 Dec, 19:05" without its time, for the narrow card of a board column: "Added Tue, 08 Dec".</summary>

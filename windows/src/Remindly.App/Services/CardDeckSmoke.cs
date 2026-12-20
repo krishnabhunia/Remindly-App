@@ -79,14 +79,21 @@ internal static class CardDeckSmoke
         bool Inside(FrameworkElement part, FrameworkElement host) =>
             part.TranslatePoint(new Point(0, 0), host).X >= -0.5 && part.TranslatePoint(new Point(part.ActualWidth, 0), host).X <= host.ActualWidth + 0.5;
         // One line that fits: every tag that is shown ends inside the card, and the "+n" tag counts exactly the tags that are not.
+        string fitNote = "";
+        string Measured(bool ok) => ok ? "" : $" [{fitNote}]";
         bool LineFits(string cardId, string moreId)
         {
+            fitNote = "the card or its +n tag was not found";
             var host = Find<Border>(view, cardId);
             var more = Find<Border>(view, moreId);
             if (host == null || more == null || VisualTreeHelper.GetParent(more) is not StackPanel tags) return false;
             var others = tags.Children.OfType<FrameworkElement>().Where(tag => tag != more).ToList();
             int hidden = others.Count(tag => tag.Visibility != Visibility.Visible);
             string count = (more.Child as TextBlock)?.Text ?? "";
+            // What was measured, said beside a failed check: the run cannot be looked at.
+            double End(FrameworkElement part) => Math.Round(part.TranslatePoint(new Point(part.ActualWidth, 0), host).X);
+            fitNote = $"card {Math.Round(host.ActualWidth)} wide; tags end at {string.Join(", ", others.Where(tag => tag.IsVisible).Select(End))}; "
+                + $"{hidden} folded; +n {(more.IsVisible ? $"\"{count}\" ends at {End(more)}" : "not shown")}; tooltip {(more.ToolTip is string { Length: > 0 } ? "yes" : "no")}";
             return others.Where(tag => tag.IsVisible).All(tag => Inside(tag, host))
                 && (hidden == 0 ? !more.IsVisible : more.IsVisible && count == "+" + hidden && Inside(more, host) && more.ToolTip is string { Length: > 0 });
         }
@@ -387,10 +394,15 @@ internal static class CardDeckSmoke
                 && Under(Require<StackPanel>(view, $"task-row-actions-{plain.Id}"), plainName),
                 p + "the tasks are cards on the right: one line of facts, then the icons");
             var paneBusy = Require<Border>(view, $"task-card-{later.Id}");
-            check(Inside(Require<StackPanel>(view, $"task-row-actions-{later.Id}"), paneBusy) && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}")
-                && LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}")
-                && Find<Border>(view, "deck-select-bar") is { } paneBar && At(paneBar).X >= pane!.ActualWidth,
-                p + "a dated task's line and icons stay inside its card beside the tree; the select line is above the cards");
+            check(Inside(Require<StackPanel>(view, $"task-row-actions-{later.Id}"), paneBusy), p + "a dated task's icons stay inside its card beside the tree");
+            bool laterFits = LineFits($"task-card-{later.Id}", $"task-more-{later.Id}");
+            check(laterFits, p + "a dated task's line stays inside its card beside the tree" + Measured(laterFits));
+            bool overdueFits = LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}");
+            check(overdueFits, p + "an overdue task with a note keeps its line inside its card beside the tree" + Measured(overdueFits));
+            check(Find<TextBlock>(view, $"task-due-{later.Id}") is { } paneDue && Inside(paneDue, paneBusy)
+                && Find<TextBlock>(view, $"task-added-{later.Id}") is { } paneAdded && Shown(paneAdded) && Inside(paneAdded, paneBusy),
+                p + "the due date and the day added are still on the line of a card beside the tree");
+            check(Find<Border>(view, "deck-select-bar") is { } paneBar && At(paneBar).X >= pane!.ActualWidth, p + "the select line is above the cards, beside the tree");
             check(Find<TextBlock>(view, "lists-inside-heading") == null && Find<TextBlock>(view, "lists-all-heading") != null,
                 p + "the lists inside are in the tree, so they are not repeated above the tasks");
             Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));

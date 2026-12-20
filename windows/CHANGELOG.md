@@ -19,7 +19,8 @@ Round 9 (designs approved 20 December 2026, "implement everything with options i
   the page: the same fact starts at the same place on every card. A list reads name, **4 active**, **✓ 2 done**,
   progress, tags; a list without tasks reads **No tasks yet**, and "0 done" is never shown. A task reads name, due
   date, **Added …**, then the other tags. When the line is short of room the progress bar steps aside, then the
-  tags fold into **+n** (point at it to read them), and only then is the name shortened with "…".
+  tags fold into **+n** (point at it to read them), and only then is the name shortened with "…". In a very narrow card the
+  last value before the tags (the day added, the done count) is shortened too.
 - **The box on a task selects it.** Done is the first icon on the line below, so the box now selects the card.
   The line above the cards is always there: it selects everything, counts what is selected, and offers **Done**,
   **Move to today**, **Copy to Today's Pending**, **Move to another list** and **Delete** for all selected tasks,

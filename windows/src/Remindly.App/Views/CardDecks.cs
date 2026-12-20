@@ -46,6 +46,7 @@ public sealed partial class ItemsView
         /// <summary>How far to the right of its deck's edge this card starts (a list inside a list).</summary>
         public double Indent;
         public double NameWidth, CellsWidth, BarWidth;
+        public double[] CellWidths = Array.Empty<double>();
         public double[] TagWidths = Array.Empty<double>();
         public CardLayouts.LineFit? Shown;
         /// <summary>The lines this one lines up with (itself included).</summary>
@@ -167,7 +168,8 @@ public sealed partial class ItemsView
             {
                 line.Group = lines;
                 line.NameWidth = CardLayouts.Column(new[] { name }, DeckWidth(least), DeckWidth(most), line.Indent);
-                line.CellsWidth = cells.Take(line.Cells.Length).Sum();
+                line.CellWidths = cells.Take(line.Cells.Length).ToArray();
+                line.CellsWidth = line.CellWidths.Sum();
                 line.BarWidth = line.Bar == null ? 0 : bar;
                 line.TagWidths = line.Tags.Children.OfType<FrameworkElement>().Where(tag => tag != line.More).Select(Wide).ToArray();
                 var columns = line.Grid.ColumnDefinitions;
@@ -191,13 +193,24 @@ public sealed partial class ItemsView
         var columns = line.Grid.ColumnDefinitions;
         // A name is trimmed only as a last resort. When one card has to, the cards it lines up with give the same
         // room away, so the columns after the name still start at the same place on every card.
-        double cut = 0;
+        // A line that is still too long with its name at the least gives up the end of its last cell (the day
+        // added, the done count), which is then cut with "…"; the same on every card it lines up with.
+        double cut = 0, squeeze = 0;
         foreach (var each in line.Group)
-            if (each.Shown is { } shown) cut = Math.Max(cut, each.NameWidth - shown.NameWidth);
+            if (each.Shown is { } shown)
+            {
+                cut = Math.Max(cut, each.NameWidth - shown.NameWidth);
+                squeeze = Math.Max(squeeze, shown.Short);
+            }
         foreach (var each in line.Group)
         {
             var width = new GridLength(Math.Max(Math.Min(each.NameWidth, 48), each.NameWidth - cut));
             if (each.Grid.ColumnDefinitions[0].Width != width) each.Grid.ColumnDefinitions[0].Width = width;
+            int last = Array.FindLastIndex(each.CellWidths, cell => cell > 0);
+            if (last < 0) continue;
+            double full = each.CellWidths[last];
+            var cell = new GridLength(Math.Max(Math.Min(full, 40), full - Math.Ceiling(squeeze)));
+            if (each.Grid.ColumnDefinitions[1 + last].Width != cell) each.Grid.ColumnDefinitions[1 + last].Width = cell;
         }
         if (line.Bar != null)
         {
@@ -218,11 +231,15 @@ public sealed partial class ItemsView
         line.More.ToolTip = folded.Count > 0 ? string.Join("\n", folded) : null;
     }
 
+    /// <summary>What a folded tag says, for the "+n" tag's tooltip: its text, else its name or its own tooltip.</summary>
     private static string TagText(FrameworkElement tag) => tag switch
     {
         TextBlock text => text.Text,
         Border { Child: TextBlock text } => text.Text,
-        _ => AutomationProperties.GetName(tag) ?? "",
+        _ when AutomationProperties.GetName(tag) is { Length: > 0 } name => name,
+        _ when tag.ToolTip is string { Length: > 0 } tip => tip,
+        ContentControl { Content: string words } => words,
+        _ => "",
     };
 
     // ───────────── Shared parts ─────────────
