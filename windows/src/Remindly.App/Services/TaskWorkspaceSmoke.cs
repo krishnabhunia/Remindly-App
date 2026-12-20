@@ -208,6 +208,7 @@ internal static class TaskWorkspaceSmoke
             await SettingsSearchAndText(main, check, capture);
             await VoiceAddAndSearch(main, check, list);
             await CheckBeforeAdding(main, check, capture, list);
+            await CardLayouts(main, check, capture);
 
             // Simulate a list disappearing from synchronized settings; the page must recover without deleting tasks.
             main.Go(main.TasksTab);
@@ -2249,6 +2250,165 @@ internal static class TaskWorkspaceSmoke
             main.ChooseDesign(Designs.Fluent);
             main.Go(main.TasksTab);
             await Idle();
+        }
+    }
+
+    private static async Task CardLayouts(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
+    {
+        static bool AlignedRows(Border card, string dataId, string actionsId)
+        {
+            var data = Require<StackPanel>(card, dataId);
+            var actions = Require<StackPanel>(card, actionsId);
+            var top = data.TranslatePoint(new Point(), card);
+            var below = actions.TranslatePoint(new Point(), card);
+            return data.Orientation == Orientation.Horizontal && actions.Orientation == Orientation.Horizontal
+                && Math.Abs(top.X - below.X) <= 1 && Math.Abs(top.X - card.Padding.Left - card.BorderThickness.Left) <= 2
+                && below.Y >= top.Y + data.ActualHeight - 1 && actions.IsVisible && actions.Opacity == 1;
+        }
+
+        static void Select(CheckBox box)
+        {
+            box.IsChecked = true;
+            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        }
+
+        var state = AppState.Current;
+        var snapshot = state.TakeSnapshot();
+        long now = state.Now;
+        var project = new TaskList { Id = Ids.Next(), Name = "Card layout project", Pinned = true, CreatedAt = now, UpdatedAt = now };
+        var child = new TaskList { Id = Ids.Next(), Name = "Inside project", ParentId = project.Id, CreatedAt = now, UpdatedAt = now };
+        try
+        {
+            ItemsView.CommandView = ItemsView.AllView;
+            ItemsView.ResetSortAndFilter();
+            main.ChooseDesign(Designs.Fluent);
+            state.UpdateSettings(s => TaskLists.Mirror(s with { TaskLists = s.TaskLists.Append(project).Append(child).ToList() }));
+            long pending = ItemsView.PendingListId();
+            var task = state.NewItem(Tab.TASKS, "Check card layouts") with
+            {
+                ListId = project.Id, Group = project.Name, InPending = true, DueAt = now + 86400000,
+                Notes = "Keep the original task and date when opening a reference.", AlertType = "OFF",
+            };
+            var done = state.NewItem(Tab.TASKS, "Completed sample") with
+            { ListId = project.Id, Group = project.Name, Done = true, DoneAt = now, AlertType = "OFF" };
+            state.Upsert(task);
+            state.Upsert(done);
+            foreach (string code in new[] { TaskCardLayouts.Split, TaskCardLayouts.Gallery, TaskCardLayouts.Compact, TaskCardLayouts.Board })
+            {
+                await OpenSettings(main, SettingsTabs.Tasks);
+                Require<RadioButton>(main, "settings-task-card-layout-" + code).IsChecked = true;
+                check(state.Settings.TaskCardLayout == code, $"Deck {code}: Settings selects the layout");
+                var colourful = Require<CheckBox>(main, "settings-split-gallery");
+                check(colourful.IsEnabled == (code == TaskCardLayouts.Split), $"Deck {code}: tile option applies to Split only");
+                if (code == TaskCardLayouts.Split)
+                {
+                    colourful.IsChecked = true;
+                    colourful.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    check(state.Settings.SplitGalleryCards, "Split view accepts Gallery list cards");
+                }
+                main.Go(main.TasksTab);
+                await Idle();
+                var view = (ItemsView)main.Page.Content;
+                Require<TextBox>(view, "workspace-search").Clear();
+                view.ShowTaskLists();
+                await Idle();
+                check(Require<FrameworkElement>(view, "task-deck-" + code).IsVisible, $"Deck {code}: overview rendered");
+                var listCard = Require<Border>(view, $"deck-list-{project.Id}");
+                check(AlignedRows(listCard, $"deck-list-data-{project.Id}", $"deck-list-actions-{project.Id}"),
+                    $"Deck {code}: list details and visible actions occupy separate left-aligned rows");
+                if (code == TaskCardLayouts.Board)
+                {
+                    check(Find<Border>(view, $"deck-lane-{project.Id}") != null && Find<Button>(view, $"deck-add-{project.Id}") != null,
+                        "Board: list column and scoped add action");
+                    capture(main, "deck-board");
+                }
+                Click(Require<Button>(view, $"open-task-list-{project.Id}"));
+                await Idle();
+                check(view.CurrentLocation.ListId == project.Id && Find<Border>(view, $"task-card-{task.Id}") != null &&
+                    Find<Button>(view, $"edit-task-{task.Id}") != null, $"Deck {code}: real list and task editor action");
+                var card = Require<Border>(view, $"task-card-{task.Id}");
+                var actions = Require<StackPanel>(card, $"task-row-actions-{task.Id}");
+                check(AlignedRows(card, $"task-data-{task.Id}", $"task-row-actions-{task.Id}")
+                    && Require<Button>(actions, $"task-done-{task.Id}").IsEnabled
+                    && Require<Button>(actions, $"task-pencil-{task.Id}").IsEnabled
+                    && Find<CheckBox>(card, $"complete-task-{task.Id}") == null,
+                    $"Deck {code}: task details sit above always-visible Done and Edit actions");
+                var before = state.Item(task.Id);
+                var beforeDone = state.Item(done.Id);
+                Select(Require<CheckBox>(card, $"select-task-{task.Id}"));
+                await Idle();
+                check(Require<TextBlock>(view, "deck-selected-count").Text == "1 selected"
+                    && state.Item(task.Id) == before && !DoneFlow.IsBusy(DoneFlow.Key(task)),
+                    $"Deck {code}: checking a task selects it without starting completion or changing its data");
+                if (code != TaskCardLayouts.Board)
+                {
+                    var fold = Require<Expander>(view, $"deck-done-{project.Id}");
+                    fold.IsExpanded = true;
+                    await Idle();
+                    check(Find<Border>(view, $"task-card-{done.Id}") != null, $"Deck {code}: expanding Completed reveals the task");
+                    Select(Require<CheckBox>(view, $"select-task-{done.Id}"));
+                    await Idle();
+                    check(Require<TextBlock>(view, "deck-selected-count").Text == "2 selected"
+                        && Require<CheckBox>(view, "deck-select-all").IsChecked == true
+                        && AutomationProperties.GetName(Require<Button>(view, "deck-bulk-done")) == "Done (1)"
+                        && AutomationProperties.GetName(Require<Button>(view, "deck-bulk-reopen")) == "Reopen (1)"
+                        && state.Item(done.Id) == beforeDone && !DoneFlow.IsBusy(DoneFlow.Key(done)),
+                        $"Deck {code}: a mixed selection offers Done and Reopen for one eligible task each");
+                    capture(main, "deck-" + code);
+                    Require<Expander>(view, $"deck-done-{project.Id}").IsExpanded = false;
+                    await Idle();
+                    check(Require<TextBlock>(view, "deck-selected-count").Text == "1 selected"
+                        && Require<CheckBox>(view, $"select-task-{task.Id}").IsChecked == true,
+                        $"Deck {code}: collapsing Completed drops its hidden selection");
+                }
+                Click(Require<Button>(view, "deck-bulk-clear"));
+                await Idle();
+                check(Require<CheckBox>(view, $"select-task-{task.Id}").IsChecked == false
+                    && !view.HandleWorkspaceShortcut(Key.A, ModifierKeys.Control, Require<TextBox>(view, "workspace-search"))
+                    && view.HandleWorkspaceShortcut(Key.A, ModifierKeys.Control, view),
+                    $"Deck {code}: Clear removes selection and Ctrl+A leaves text editing alone");
+                await Idle();
+                check(Require<TextBlock>(view, "deck-selected-count").Text == "1 selected"
+                    && Require<CheckBox>(view, $"select-task-{task.Id}").IsChecked == true
+                    && Require<CheckBox>(view, "deck-select-all").IsChecked == true,
+                    $"Deck {code}: Ctrl+A selects only visible tasks");
+                Click(Require<Button>(view, "deck-bulk-clear"));
+                await Idle();
+                if (code == TaskCardLayouts.Compact)
+                {
+                    Click(Require<Button>(view, $"open-task-list-{project.Id}"));
+                    await Idle();
+                    check(view.CurrentLocation.IsOverview && Find<StackPanel>(view, $"deck-tasks-{project.Id}") == null,
+                        "Compact: a second click collapses the list");
+                    Click(Require<Button>(view, $"task-list-toggle-{project.Id}"));
+                    await Idle();
+                    Click(Require<Button>(view, $"open-task-list-{child.Id}"));
+                    await Idle();
+                    check(view.CurrentLocation.ListId == child.Id && Find<Button>(view, $"deck-add-{child.Id}") != null,
+                        "Compact: a nested empty list has its own add action");
+                }
+                view.OpenTaskList(pending);
+                await Idle();
+                check(Find<Button>(view, $"task-list-badge-{task.Id}") != null &&
+                    state.Item(task.Id)?.DueAt == task.DueAt && state.Item(task.Id)?.ListId == project.Id,
+                    $"Deck {code}: a pending reference retains its home and due time");
+            }
+            await OpenSettings(main, SettingsTabs.Tasks);
+            Require<RadioButton>(main, "settings-task-card-layout-classic").IsChecked = true;
+            main.Go(main.TasksTab);
+            await Idle();
+            var original = (ItemsView)main.Page.Content;
+            original.ShowTaskLists();
+            await Idle();
+            check(Find<Button>(original, $"open-task-list-{project.Id}") != null && Find<Border>(original, $"deck-list-{project.Id}") == null,
+                "Classic restores the original cards");
+        }
+        finally
+        {
+            state.Restore(snapshot);
+            ItemsView.ResetSortAndFilter();
+            ItemsView.CommandView = ItemsView.AllView;
+            main.ChooseDesign(Designs.Fluent);
         }
     }
 

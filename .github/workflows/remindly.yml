@@ -5,22 +5,22 @@ concurrency:
   group: remindly-${{ github.event_name == 'pull_request' && 'beta' || 'stable' }}
   cancel-in-progress: false
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 60
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      DOTNET_NOLOGO: '1'
+      pull-requests: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      data: ${{ steps.plan.outputs.data }}
+      built: ${{ steps.plan.outputs.built }}
     steps:
     - uses: actions/checkout@v5
       with:
         fetch-depth: 0
+        persist-credentials: false
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
     - name: Test version policy and exact ZIP layout
       run: python -m unittest discover -s tools -p 'test_*.py'
@@ -44,6 +44,7 @@ jobs:
         fi
         # A PR build reserves its short beta number as the tag v<x.y.z>-beta<NNN> on the PR head commit (tools/beta_tag.py).
         python tools/release.py plan --event "$GITHUB_EVENT_PATH" --tags tags.txt --run "$GITHUB_RUN_NUMBER" "${ARGS[@]}"
+        echo "data=$(jq -c . release-plan.json)" >> "$GITHUB_OUTPUT"
         echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       shell: bash
     - name: Check docs/FEATURES.md
@@ -60,6 +61,82 @@ jobs:
         fi
         python tools/features.py --version "$VERSION_BASE" "${ARGS[@]}"
       shell: bash
+  macos:
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.dmg.outputs.digest }}
+      cache-key: ${{ steps.dmg.outputs.cache-key }}
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - name: Build and test the macOS app and verify its disk image
+      id: dmg
+      env:
+        PACKAGE_VERSION: ${{ needs.plan.outputs.version }}
+      shell: bash
+      run: |
+        bash macos/build.sh "$PACKAGE_VERSION"
+        image="dist/macOS/Remindly_$PACKAGE_VERSION.dmg"
+        echo "digest=$(shasum -a 256 "$image" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        echo "cache-key=remindly-dmg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$(git rev-parse HEAD)-$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+    # Use only the image from this job. The final ZIP is the sole Actions artifact.
+    - uses: actions/cache/save@v5
+      with:
+        path: dist/macOS/Remindly_${{ needs.plan.outputs.version }}.dmg
+        key: ${{ steps.dmg.outputs.cache-key }}
+        enableCrossOsArchive: true
+  build:
+    needs: [plan, macos]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+    - name: Use the shared release plan
+      id: plan
+      env:
+        PLAN: ${{ needs.plan.outputs.data }}
+        BUILT: ${{ needs.plan.outputs.built }}
+      run: |
+        Set-Content -LiteralPath release-plan.json -Value $env:PLAN -Encoding utf8
+        $plan = $env:PLAN | ConvertFrom-Json
+        foreach ($field in 'base','version','tag','code') {
+          "$field=$($plan.$field)" >> $env:GITHUB_OUTPUT
+        }
+        "built=$env:BUILT" >> $env:GITHUB_OUTPUT
+    - uses: actions/cache/restore@v5
+      id: restore-dmg
+      with:
+        path: dist/macOS/Remindly_${{ needs.plan.outputs.version }}.dmg
+        key: ${{ needs.macos.outputs.cache-key }}
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Verify the image against the macOS job's digest
+      env:
+        EXACT_KEY: ${{ steps.restore-dmg.outputs.cache-hit }}
+        EXPECTED: ${{ needs.macos.outputs.digest }}
+        PACKAGE_VERSION: ${{ needs.plan.outputs.version }}
+      run: |
+        if ($env:EXACT_KEY -ne 'true') { throw 'No exact match for the macOS disk image of this build' }
+        $image = "dist/macOS/Remindly_$env:PACKAGE_VERSION.dmg"
+        if ($env:EXPECTED -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash -ne $env:EXPECTED) {
+          throw 'macOS disk image checksum mismatch'
+        }
     - uses: actions/setup-dotnet@v5
       with:
         dotnet-version: 8.0.x
@@ -251,7 +328,7 @@ jobs:
         BUILD_CODE: ${{ steps.plan.outputs.code }}
     - name: Package and verify the requested folder layout
       run: python tools/release.py package --version "$env:VERSION_NAME" --android "dist/android/Remindly_$env:VERSION_NAME.apk" --portable windows/out/portable/Remindly.exe
-        --installer "windows/out/installer/Remindly_$env:VERSION_NAME.exe" --out dist
+        --installer "windows/out/installer/Remindly_$env:VERSION_NAME.exe" --macos "dist/macOS/Remindly_$env:VERSION_NAME.dmg" --out dist
       env:
         VERSION_NAME: ${{ steps.plan.outputs.version }}
     - name: Upload the ready-to-extract ZIP (no outer ZIP)
@@ -277,6 +354,7 @@ on:
     - docs/FEATURES.md
     - app/**
     - windows/**
+    - macos/**
     - tools/**
     - VERSION
     - '*gradle*'
@@ -288,6 +366,7 @@ on:
     - docs/FEATURES.md
     - app/**
     - windows/**
+    - macos/**
     - tools/**
     - VERSION
     - '*gradle*'

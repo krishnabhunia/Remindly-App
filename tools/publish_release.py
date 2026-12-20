@@ -9,7 +9,7 @@ import tempfile
 
 from beta_tag import GitHubApi, tag_commit
 from changelog import CHANGELOG, notes, section as changelog_section
-from release import verify_package
+from release import release_assets
 from release_notes import load_release_pulls, release_text
 
 
@@ -27,8 +27,7 @@ def main():
         parser.add_argument(f"--{key}", required=True)
     args = parser.parse_args()
     plan = json.loads(Path(args.plan).read_text())
-    archive = Path(args.dist) / plan["zip"]
-    verify_package(archive, plan["version"])
+    archive, dmg, dmg_digest = release_assets(Path(args.dist) / plan["zip"], plan["version"])
     apk = Path(args.apk)
     if apk.name != f"Remindly_{plan['version']}.apk" or not apk.is_file():
         raise ValueError("APK name does not match the verified release plan")
@@ -45,9 +44,11 @@ def main():
     manifest = {"versionCode": plan["code"], "versionName": plan["version"], "apk": apk.name,
                 "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/{apk.name}",
                 "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "sizeBytes": apk.stat().st_size,
+                "macOS": dmg.name, "macOSSha256": dmg_digest,
                 "notes": changelog_notes or user_summary}
     manifest_file = Path(args.dist) / "version.json"
     manifest_file.write_text(json.dumps(manifest, indent=2) + "\n")
+    assets = [str(archive), str(archive) + ".sha256", str(dmg), str(dmg) + ".sha256", str(apk), str(manifest_file)]
     if beta:
         # BT2: the beta tag was reserved on the PR head commit by the plan step; publish ON it.
         # Peel an annotated tag to its commit, exactly as the reservation does.
@@ -60,14 +61,14 @@ def main():
         if existing["targetCommitish"] != sha:
             raise ValueError("Refusing to overwrite a release made from another commit")
         if existing["isDraft"]:
-            gh("release", "upload", tag, str(archive), str(archive) + ".sha256", str(apk), str(manifest_file), "--clobber")
+            gh("release", "upload", tag, *assets, "--clobber")
         else:
-            # Published assets are immutable. A retry must use THEIR hashes, not a rebuilt APK's hash.
+            # A retry must keep the published APK and DMG digests even if rebuilding changed the files.
             gh("release", "download", tag, "--pattern", "version.json", "--dir", args.dist, "--clobber")
             manifest = json.loads(manifest_file.read_text())
     else:
         flags = ["--prerelease"] if beta else []
-        gh("release", "create", tag, str(archive), str(archive) + ".sha256", str(apk), str(manifest_file),
+        gh("release", "create", tag, *assets,
            "--draft", "--latest=false", "--target", sha, "--title", f"Remindly {plan['version']}",
            "--notes-file", str(notes_path), *flags)
     gh("release", "edit", tag, "--draft=false", f"--prerelease={'true' if beta else 'false'}", f"--latest={'false' if beta else 'true'}")

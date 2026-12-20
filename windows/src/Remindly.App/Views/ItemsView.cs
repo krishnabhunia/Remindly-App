@@ -49,6 +49,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         _title = Ui.H1(TabNames.Title(tab));
         if (_design == Designs.Hub) _title.FontSize = 28;
         BuildWorkspaceChrome();
+        if (tab == Tab.TASKS)
+        {
+            SetDock(_deckToolbar, Dock.Top);
+            Children.Add(_deckToolbar);
+        }
         Children.Add(_body);
         _ready = true;
     }
@@ -158,6 +163,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     {
         if (!_ready || _restoring) return;
         ReconcileNavigation();
+        BeginDeckSelection();
         var state = AppState.Current;
         long now = state.Now;
         var query = _search.Text.Trim();
@@ -202,7 +208,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
             ReplaceBody(WithListsInside(Ui.Scroll(empty), listsInside));
             return;
         }
-        ReplaceBody(WithListsInside(_design switch
+        ReplaceBody(WithListsInside(DeckLayout != TaskCardLayouts.Classic ? DeckGroupBody(shown, now) : _design switch
         {
             Designs.Board when !_doneView => BoardBody(shown, now),
             Designs.Command => TableBody(shown, now),
@@ -523,11 +529,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     /// icon on the row — Done · Snooze · Move to today · Open link · Delete — with no ⋯ and no popup. Elsewhere:
     /// Snooze, Delete and ⋯ (round 3). None while the countdown runs — Undo is there instead.
     /// </summary>
-    private static StackPanel RowActions(Item item, bool asToday = false)
+    private static StackPanel RowActions(Item item, bool asToday = false, bool deckActions = false)
     {
-        if (item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft)
+        if (item.Tab == Tab.TASKS && (WorkspaceUi.ButtonsLeft || deckActions))
         {
-            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday),
+            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday, deckActions),
                 action => $"task-{action["task-action-".Length..]}-{item.Id}");
             icons.Margin = new Thickness(2, 0, 8, 0);
             return icons;
@@ -637,10 +643,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         return TaskLists.InPending(item, lists) ? "In " + TaskLists.PendingName : null;
     }
 
-    internal static ContextMenu ItemMenu(Item item, bool asToday = false)
+    internal static ContextMenu ItemMenu(Item item, bool asToday = false, bool deckActions = false)
     {
         var state = AppState.Current;
-        if (WorkspaceUi.ButtonsLeft && item.Tab == Tab.TASKS)
+        if ((WorkspaceUi.ButtonsLeft || deckActions) && item.Tab == Tab.TASKS)
         {
             var panel = WorkspaceUi.RoundMenu("task-action-panel");
             var current = state.Item(item.Id) ?? item;
@@ -713,7 +719,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         menu.Items.Add(new Separator()); Add("Delete (to the Bin)…", () => Delete(item));
         return menu;
     }
-    private static List<UIElement> TagList(Item item, long now, bool pendingView = false)
+    private static List<UIElement> TagList(Item item, long now, bool pendingView = false, bool includePriority = true)
     {
         var tags = new List<UIElement>();
         // 2.43: "In Today's Pending" on a task shown in its own list, "Carried over" inside Today's Pending.
@@ -723,7 +729,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         var phone = AppState.Current.Phone;
         var parts = phone.Card(item.Tab);
         // Priority chip: Medium only when the phone shows it (approved S6); all chips follow Card details (S5).
-        if (parts.Priority && phone.ShowPriority(item.Priority, item.Tab))
+        if (includePriority && parts.Priority && phone.ShowPriority(item.Priority, item.Tab))
         {
             if (Ui.PriorityTag(item.Priority) is Border priority) tags.Add(priority);
             else if (item.Priority == Priority.MEDIUM) tags.Add(Ui.Tag("Medium", Ui.Res("BlueBrush"), Ui.Res("BlueSoftBrush")));

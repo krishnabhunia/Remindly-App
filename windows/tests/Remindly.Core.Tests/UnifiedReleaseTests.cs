@@ -33,6 +33,9 @@ public class UnifiedReleaseTests
         Assert.Equal(entries[0], UpdateLogic.PickZipEntry(entries, installedMode: false));
         Assert.Equal(entries[1], UpdateLogic.PickZipEntry(entries, installedMode: true));
         Assert.NotEmpty(UpdateLogic.ValidateZipLayout(entries.Append("macOS/fake.dmg")));
+        Assert.Empty(UpdateLogic.ValidateZipLayout(entries.Take(3).Append($"macOS/{file}.dmg")));
+        Assert.NotEmpty(UpdateLogic.ValidateZipLayout(entries.Take(3).Append("macOS/Remindly_2.13.0.dmg")));
+        Assert.NotEmpty(UpdateLogic.ValidateZipLayout(entries.Append($"macOS/{file}.dmg")));
         Assert.NotEmpty(UpdateLogic.ValidateZipLayout(entries.Append(entries[0])));
         Assert.NotEmpty(UpdateLogic.ValidateZipLayout(entries.Where(x => !x.StartsWith("Android/"))));
         Assert.Equal("Remindly_2.12.0.zip", UpdateLogic.PickZip(Release("2.12.0"))!.Name);

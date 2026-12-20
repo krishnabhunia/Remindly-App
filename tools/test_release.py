@@ -1,8 +1,13 @@
+import hashlib
+import json
+import os
 import tempfile
 from pathlib import Path
 import unittest
+from unittest import mock
 import zipfile
-from release import android_code, change_kind, expected_entries, next_beta_serial, package, plan, verify_package
+import publish_release
+from release import android_code, change_kind, expected_entries, next_beta_serial, package, plan, release_assets, verify_package
 
 
 class ReleaseTests(unittest.TestCase):
@@ -70,22 +75,98 @@ class ReleaseTests(unittest.TestCase):
         result = plan({}, ["v2.12.0"], "feat: unified releases", "2.12.0", 20, already_released="v2.12.0")
         self.assertEqual("2.12.0", result["version"])
 
-    def test_zip_opens_directly_to_requested_folders_and_empty_mac(self):
+    def test_actions_zip_and_backwards_compatible_updater_downloads(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as tmp:
             root = Path(tmp)
             self.assertEqual(Path(__file__).resolve().parent, root.resolve().parent)
-            binaries = [root / name for name in ("app.apk", "portable.exe", "setup.exe")]
+            binaries = [root / name for name in ("app.apk", "portable.exe", "setup.exe", "mac.dmg")]
             for source in binaries:
-                source.write_bytes(b"test build")
+                source.write_bytes(source.name.encode())
             archive = package("2.12.0-beta001", *binaries, root / "dist")
+            compat, image, digest = release_assets(archive, "2.12.0-beta001")
             with zipfile.ZipFile(archive) as z:
                 self.assertEqual(expected_entries("2.12.0-beta001"), set(z.namelist()))
-                self.assertTrue(z.getinfo("macOS/").is_dir())
-                self.assertEqual(b"test build", z.read("portable/Remindly_2.12.0-beta001.exe"))
+                self.assertEqual(b"mac.dmg", z.read("macOS/Remindly_2.12.0-beta001.dmg"))
+                self.assertEqual(b"portable.exe", z.read("portable/Remindly_2.12.0-beta001.exe"))
+                with zipfile.ZipFile(compat) as old:
+                    self.assertTrue(old.getinfo("macOS/").is_dir())
+                    for app in old.namelist():
+                        if app != "macOS/":
+                            self.assertEqual(z.read(app), old.read(app))
+            self.assertEqual("Remindly_2.12.0-beta001.dmg", image.name)
+            self.assertEqual(b"mac.dmg", image.read_bytes())
+            self.assertEqual(hashlib.sha256(image.read_bytes()).hexdigest(), digest)
+            for path in archive, compat, image:
+                expected = hashlib.sha256(path.read_bytes()).hexdigest()
+                self.assertEqual(f"{expected}  {path.name}\n", Path(str(path) + ".sha256").read_text())
+            with self.assertRaises(ValueError):
+                verify_package(compat, "2.12.0-beta001")
             with zipfile.ZipFile(archive, "a") as z:
                 z.writestr("macOS/fake.dmg", "not a Mac app")
             with self.assertRaises(ValueError):
-                verify_package(archive, "2.12.0-beta001")
+                release_assets(archive, "2.12.0-beta001")
+
+    def test_stable_zip_requires_a_matching_nonempty_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "Remindly_2.46.0.zip"
+            for name, content in [("macOS/Remindly_2.46.0.dmg", b""), ("macOS/Remindly_2.45.0.dmg", b"wrong version")]:
+                with self.subTest(name=name):
+                    with zipfile.ZipFile(archive, "w") as z:
+                        for entry in expected_entries("2.46.0"):
+                            if entry.startswith("macOS/"):
+                                z.writestr(name, content)
+                            else:
+                                z.writestr(entry, b"binary")
+                    with self.assertRaises(ValueError):
+                        verify_package(archive, "2.46.0")
+
+    def test_beta_publisher_includes_raw_dmg_and_keeps_published_hash_on_retry(self):
+        event = {"pull_request": {"title": "feat: card decks"}}
+        build = plan(event, ["v2.45.0"], "", "2.45.0", 7, beta_number=9)
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            plan_file = dist / "plan.json"
+            plan_file.write_text(json.dumps(build))
+            apk = dist / "Remindly_2.46.0-beta009.apk"
+            dmg = dist / "from-mac.dmg"
+            apk.write_bytes(b"apk")
+            dmg.write_bytes(b"exact Mac build")
+            exe = dist / "app.exe"
+            exe.write_bytes(b"exe")
+            args = ["publish_release.py", "--plan", str(plan_file), "--dist", str(dist), "--apk", str(apk)]
+            env = {"GITHUB_REPOSITORY": "sample/repo", "RELEASE_SHA": "abc"}
+            pulls = [{"number": 7, "body": "- Choose and update several task cards at once."}]
+            with mock.patch.dict(os.environ, env), mock.patch("sys.argv", args), \
+                    mock.patch.object(publish_release, "tag_commit", return_value="abc"), \
+                    mock.patch.object(publish_release, "load_release_pulls", return_value=pulls), \
+                    mock.patch.object(publish_release, "gh") as gh:
+                package(build["version"], apk, exe, exe, dmg, dist)
+                gh.return_value.returncode = 1  # no existing release or beta pointer
+                publish_release.main()
+                manifest_file = dist / "version.json"
+                manifest = json.loads(manifest_file.read_text())
+                self.assertEqual("Remindly_2.46.0-beta009.dmg", manifest["macOS"])
+                self.assertEqual(hashlib.sha256(dmg.read_bytes()).hexdigest(), manifest["macOSSha256"])
+                self.assertEqual(hashlib.sha256(apk.read_bytes()).hexdigest(), manifest["sha256"])
+                create = next(c.args for c in gh.call_args_list if c.args[:3] == ("release", "create", build["tag"]))
+                self.assertIn(str(dist / "release" / manifest["macOS"]), create)
+                self.assertIn(str(dist / "release" / manifest["macOS"]) + ".sha256", create)
+                self.assertIn(str(dist / "release" / build["zip"]), create)
+
+                def retry(*cmd, **kwargs):
+                    if cmd[:3] == ("release", "view", build["tag"]):
+                        return mock.Mock(returncode=0, stdout='{"isDraft":false,"targetCommitish":"abc"}')
+                    if cmd[:3] == ("release", "download", build["tag"]):
+                        manifest_file.write_text(json.dumps(manifest))
+                    return mock.Mock(returncode=1)
+
+                dmg.write_bytes(b"different local rebuild")
+                package(build["version"], apk, exe, exe, dmg, dist)
+                gh.reset_mock()
+                gh.side_effect = retry
+                publish_release.main()
+                self.assertEqual(manifest, json.loads(manifest_file.read_text()))
+                self.assertFalse(any(c.args[:3] == ("release", "upload", build["tag"]) for c in gh.call_args_list))
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ def implementations(pr_body):
     return list(dict.fromkeys(entries))
 
 
-def release_text(version, pull_requests, platforms="Windows and Android"):
+def release_text(version, pull_requests, platforms="Windows, macOS and Android"):
     notes = []
     for pr in pull_requests:
         changes = implementations(pr.get("body", ""))
