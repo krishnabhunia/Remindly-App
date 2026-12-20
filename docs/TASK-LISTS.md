@@ -265,3 +265,35 @@ Code: `PendingAlarm.cs` (rules and words), `Sync/CloudListSettings.cs`, `Storage
 `Views/PendingAlarmWindow.cs`, `TaskListNavigation.cs` (strip), `SettingsView.cs` (PendingAlarmSection); Android `PendingAlarm.kt` (rules and
 `PendingAlarmEngine`), `AlarmScheduler.kt` (TYPE_PENDING_ALARM), `Receivers.kt`, `Sync.kt`, `ListScreens.kt` (strip), `SettingsScreen.kt`.
 Tests: `PendingAlarmTests.cs`, `PendingAlarmTest.kt`.
+
+## Windows task card layouts (2.46.0)
+
+Choose **Settings → Tasks & lists → Task card layout**. This preference belongs to the Windows profile.
+It works alongside the app design and colour theme. Classic preserves the existing layout on upgrade.
+
+| Layout | Lists | Tasks |
+|---|---|---|
+| A · Split view | Keep the list chooser beside the selected list. | Work through one list, with completion progress and a collapsible Done section. |
+| B · Gallery | Select a coloured tile with counts and progress. | Read larger cards with notes and reminders in a responsive grid. |
+| C · Compact | Expand a list in place. Select it again to collapse it. | Scan dense rows and use the coloured task actions. |
+| D · Board | Keep Today's Pending and Un-grouped above the project columns. | Add tasks to a particular list and open its header for the full list. |
+
+To combine A and B, select **Split view** and turn on **Use Gallery list cards in Split view**.
+The option affects the list chooser only. Board previews up to six active tasks and six completed tasks per list.
+Select the list heading to open the complete list.
+
+The cards use the original tasks. Completing a reference in Today's Pending also completes the task in its home list.
+A list's active count covers its direct tasks. The nested-list summary includes descendants. Switching layouts leaves the task data and reminder schedule intact.
+
+### Selecting and changing tasks
+
+In the desktop card layouts, the first row holds the task name, priority, date, other details and notes.
+The second row holds the actions. Both rows start on the left and long rows scroll independently.
+Select a checkbox to include the task in a group. Use Done or Reopen to change its status.
+Shift+click selects a range. Ctrl+A on Windows or Command+A on macOS selects the visible tasks.
+Escape clears the selection. A linked task is counted once, and collapsed cards are excluded.
+
+The toolbar shows actions for the eligible tasks. Done applies to active tasks and Reopen to completed
+tasks. Today changes the due date. Link and Unlink manage references in Today's Pending.
+Move changes a task's home list. Deleting a selection asks for confirmation and offers Undo.
+On Windows these controls apply to the new layouts only. Classic retains its original behaviour.

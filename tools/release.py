@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import zipfile
 
@@ -103,15 +104,19 @@ def plan(event, tags, messages, floor, run_number, already_released=None, beta_n
             "kind": change_kind(event, messages), "beta": f"{serial:03d}" if beta else ""}
 
 
-def expected_entries(version):
+def mac_image(version):
+    return f"macOS/Remindly_{version}.dmg"
+
+
+def expected_entries(version, *, legacy_windows=False):
     return {f"portable/Remindly_{version}.exe", f"windows-x64/Remindly_{version}.exe",
-            f"Android/Remindly_{version}.apk", "macOS/"}
+            f"Android/Remindly_{version}.apk", "macOS/" if legacy_windows else mac_image(version)}
 
 
-def verify_package(path, version):
+def verify_package(path, version, *, legacy_windows=False):
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
-        if len(names) != len(set(names)) or set(names) != expected_entries(version):
+        if len(names) != len(set(names)) or set(names) != expected_entries(version, legacy_windows=legacy_windows):
             raise ValueError(f"Unexpected ZIP layout: {names}")
         for info in z.infolist():
             if not info.is_dir() and info.file_size == 0:
@@ -120,23 +125,58 @@ def verify_package(path, version):
             raise ValueError("ZIP integrity check failed")
 
 
-def package(version, android, portable, installer, out):
+def checksum(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            sha.update(chunk)
+    digest = sha.hexdigest()
+    path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n", encoding="ascii")
+    return digest
+
+
+def package(version, android, portable, installer, macos, out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"Remindly_{version}.zip"
     inputs = [(Path(android), f"Android/Remindly_{version}.apk"),
               (Path(portable), f"portable/Remindly_{version}.exe"),
+              (Path(macos), mac_image(version)),
               (Path(installer), f"windows-x64/Remindly_{version}.exe")]
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for source, name in inputs:
             if not source.is_file() or source.stat().st_size == 0:
                 raise ValueError(f"Missing build: {source}")
             z.write(source, name)
-        z.writestr("macOS/", "")  # Reserved, empty: no macOS app has been requested yet.
     verify_package(archive, version)
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+    checksum(archive)
     return archive
+
+
+def release_assets(archive, version):
+    """Preserve updates from Windows clients through 2.45 that reject a nonempty macOS/ folder.
+
+    Actions delivers the complete ZIP. GitHub Releases serves a compatible ZIP plus the same
+    disk image separately. Both downloads come from the verified single build artifact.
+    """
+    verify_package(archive, version)
+    out = archive.parent / "release"
+    out.mkdir(exist_ok=True)
+    compatible = out / archive.name
+    image = out / Path(mac_image(version)).name
+    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(compatible, "w", zipfile.ZIP_DEFLATED) as target:
+        for entry in source.namelist():
+            with source.open(entry) as data:
+                if entry == mac_image(version):
+                    with image.open("wb") as destination:
+                        shutil.copyfileobj(data, destination)
+                    target.writestr("macOS/", "")
+                else:
+                    with target.open(entry, "w") as destination:
+                        shutil.copyfileobj(data, destination)
+    verify_package(compatible, version, legacy_windows=True)
+    checksum(compatible)
+    return compatible, image, checksum(image)
 
 
 def main():
@@ -151,7 +191,7 @@ def main():
     v.add_argument("--already-released")
     v.add_argument("--beta-number", type=int, help="Use this beta number instead of reserving one (local dry runs)")
     q = sub.add_parser("package")
-    for key in ("version", "android", "portable", "installer", "out"):
+    for key in ("version", "android", "portable", "installer", "macos", "out"):
         q.add_argument(f"--{key}", required=True)
     a = p.parse_args()
     if a.action == "plan":
@@ -187,7 +227,7 @@ def main():
                     f.write(f"{key}={value}\n")
         print(json.dumps(result))
     else:
-        print(package(a.version, a.android, a.portable, a.installer, a.out))
+        print(package(a.version, a.android, a.portable, a.installer, a.macos, a.out))
 
 
 if __name__ == "__main__":

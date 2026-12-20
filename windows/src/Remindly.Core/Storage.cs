@@ -281,6 +281,7 @@ public static class DataStore
             DefaultDueHour = Math.Clamp(s.DefaultDueHour, 0, 23),
             DeviceTag = s.DeviceTag is > 0 and <= 0xFFF ? s.DeviceTag : Ids.NewDeviceTag(),
             Design = Designs.Normalize(s.Design),
+            TaskCardLayout = TaskCardLayouts.Normalize(s.TaskCardLayout),
             StartupPopupMode = StartupAlerts.NormalizeMode(s.StartupPopupMode),
             StartupDelayMinutes = StartupAlerts.NormalizeDelay(s.StartupDelayMinutes),
             StartupMaxPopups = StartupAlerts.NormalizeMax(s.StartupMaxPopups),

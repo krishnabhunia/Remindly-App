@@ -352,9 +352,10 @@ public static class UpdateLogic
             var portableEntry = names.FirstOrDefault(x => Regex.IsMatch(x, @"^portable/Remindly_\d+\.\d+\.\d+(?:-" + BetaSuffix + @")?\.exe$"));
             if (portableEntry == null) return new() { "portable/Remindly_<version>.exe is missing" };
             var file = portableEntry["portable/".Length..];
-            var allowed = new HashSet<string> { portableEntry, $"windows-x64/{file}", $"Android/{file[..^4]}.apk", "macOS/" };
+            var mac = names.Contains("macOS/") ? "macOS/" : $"macOS/{file[..^4]}.dmg";
+            var allowed = new HashSet<string> { portableEntry, $"windows-x64/{file}", $"Android/{file[..^4]}.apk", mac };
             if (names.Distinct().Count() != names.Count || !allowed.SetEquals(names))
-                layoutProblems.Add("The unified ZIP must contain matching portable, windows-x64 and Android builds, and an empty macOS/ folder.");
+                layoutProblems.Add("Expected matching portable, windows-x64 and Android builds plus a matching macOS disk image or an empty macOS/ folder.");
             return layoutProblems;
         }
         var problems = new List<string>();

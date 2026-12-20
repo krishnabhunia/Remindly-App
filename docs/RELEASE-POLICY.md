@@ -1,8 +1,8 @@
 # Unified versions, builds and updates
 
-Krishna approved applying the supplied `versions_management.md` and `workflows.md` rules across Remindly on 8 October 2026. macOS is explicitly reserved and empty for now; no macOS application or DMG is claimed.
+Krishna approved applying the supplied `versions_management.md` and `workflows.md` rules across Remindly on 8 October 2026. The approved desktop task layouts now include a local macOS workspace.
 
-One workflow, **Remindly build and release** (`.github/workflows/remindly.yml`), tests Android and Windows, checks the Windows UI and install/update/uninstall flow, signs and verifies the APK, then packages all supported platforms. The former independent workflows are retired.
+One workflow, **Remindly build and release** (`.github/workflows/remindly.yml`), tests Android, macOS and Windows, checks the Windows UI and install/update/uninstall flow, signs and verifies the APK, then packages all supported platforms. The former independent workflows are retired.
 
 ## Version policy
 
@@ -21,12 +21,12 @@ portable/
   Remindly_<full version>.exe       Windows portable app
 windows-x64/
   Remindly_<full version>.exe       Windows installer
-macOS/                            Empty, reserved as requested
+macOS/                            Remindly_<full version>.dmg   Mac task workspace
 Android/
   Remindly_<full version>.apk
 ```
 
-GitHub's artifact upload uses direct-file mode so the download is this ZIP itself; one extraction reveals the folders. No outer ZIP is added. Release assets also include its SHA-256 and an APK/manifest for existing Android update clients.
+GitHub's artifact upload uses direct-file mode so the download is this ZIP itself; one extraction reveals the folders. No outer ZIP is added. The release ZIP retains the original empty macOS folder so older Windows updaters can validate it. The matching Mac disk image is a separate release asset with a checksum. Release assets also include its SHA-256 and an APK/manifest for existing Android update clients.
 
 ## Update behavior
 
@@ -35,27 +35,27 @@ GitHub's artifact upload uses direct-file mode so the download is this ZIP itsel
 - Windows downloads and validates the release ZIP and checksum. Installed copies run the new installer silently; portable copies replace their executable. Automatic installation waits for a quiet moment so open editors/reminders are not interrupted. Legacy Windows release ZIPs remain supported.
 - Windows downgrades the same way in both copies (issue #12): the chosen older version's own installer runs silently for an installed copy, and a portable copy has its executable replaced. Every downgrade asks first, saves a data backup, and switches automatic checks off before the older copy starts, so that copy cannot update itself straight back; **Resume updates** turns them on again. A chosen version with automatic checks still on (an ordinary update) is not a pause and shows no "Pinned" line. A downgrade that does not arrive gets its automatic checks back at the next start. The install test of every build downgrades the fresh build to the newest published release with that release's own installer, checks the version, the restart and the data file, and updates back.
 - Android downloads and verifies the APK from Settings, then hands installation to Android. A normal Android app cannot silently approve the system installation dialog. Stable/beta feeds are separate; publishing a PR never changes the stable feed or commits to main.
-- macOS is a packaging reservation, with no update or installation implementation until its app exists.
+- macOS checks for new versions at startup and from Settings. The app verifies the DMG against the release manifest before asking the user to install it.
 
 Update-channel controls are inherently global to an installation, rather than per task tab. A tab cannot install a different app version.
 
 ## Validation before release
 
-Automated gates cover semantic bumps, PR/stable ordering, exact archive layout (including empty macOS), Android beta exclusion, Windows channel selection/promotion and legacy/unified ZIP extraction. The existing Android and desktop suites, Windows UI smoke test, and installed-app upgrade test remain required.
+Automated gates cover semantic bumps, PR/stable ordering, exact archive layout (including the Mac disk image and the compatibility ZIP), Android beta exclusion, Windows channel selection/promotion and legacy/unified ZIP extraction. The existing Android and desktop suites, Windows UI smoke test, and installed-app upgrade test remain required.
 
-Device pass: change channel/automatic checking â†’ verify â†’ close/reopen â†’ verify â†’ reboot â†’ verify. Check a stable update, opt into a beta, turn beta off during a check, verify no beta is offered/queued, and verify a beta promotes to stable at the same version. Windows: test both installed and portable copies while an editor/reminder is open. Android: confirm the installer keeps existing tasks, lists, reminders and data. Also verify that one ZIP extraction gives exactly the displayed folders and that macOS is empty.
+Device pass: change channel/automatic checking â†’ verify â†’ close/reopen â†’ verify â†’ reboot â†’ verify. Check a stable update, opt into a beta, turn beta off during a check, verify no beta is offered/queued, and verify a beta promotes to stable at the same version. Windows: test both installed and portable copies while an editor/reminder is open. Android: confirm the installer keeps existing tasks, lists, reminders and data. Also verify that one ZIP extraction gives exactly the displayed folders and the versioned disk image under macOS.
 
 ## Adopted app and chat policy — 9 October 2026
 
-The three original supplied instruction documents are saved under `.github/instructions/`, with `AGENTS.md` applying them to future work in this repository. Direct user instructions override those documents; macOS remains empty. The desktop main app window shows its installed version. A top-right `Update to v<version>` action is visible only for a newer eligible update found from GitHub. Windows starts the verified download/install flow. The updated software app.md explicitly excludes Android APKs from these header rules; Android retains its existing UI.
+The three original supplied instruction documents are saved under `.github/instructions/`, with `AGENTS.md` applying them to future work in this repository. Direct user instructions override those documents. The desktop main app window shows its installed version. A top-right `Update to v<version>` action is visible only for a newer eligible update found from GitHub. Windows starts the verified download/install flow. The updated software app.md explicitly excludes Android APKs from these header rules; Android retains its existing UI.
 
 ## Compliance review � 9 October 2026
 
-Main's desktop version display, conditional top-right `Update to v<version>` action, startup/manual update checks, optional beta channel, PR beta/main stable releases, semantic version automation, and exact ZIP folder layout satisfy the supplied instructions. Android's header is excluded; its installer still requires normal system confirmation. macOS remains empty under the user's explicit exception.
+Main's desktop version display, conditional top-right `Update to v<version>` action, startup/manual update checks, optional beta channel, PR beta/main stable releases, semantic version automation, and exact ZIP folder layout satisfy the supplied instructions. Android's header is excluded; its installer still requires normal system confirmation.
 
 The gap was the Actions Artifacts box: main published release-plan, two build payloads and two test reports alongside the requested ZIP. The unified workflow now builds/tests/signs/packages on one Windows runner, retaining intermediate files locally and publishing exactly one direct ZIP artifact. Unit/UI/installer/signature/package gates remain required; test results are visible in job logs without additional downloadable report artifacts. Existing completed runs retain their historical artifacts; the new rule applies to runs using this workflow.
 
-The source instruction copies now use the current names `software app.md`, `versions_management.md`, and `workflows.md`. AGENTS.md points to those copies. ZIP integrity and empty macOS are checked before upload. Release APK/checksum/manifest assets continue supporting app updates; those assets are separate from the Actions Artifacts group.
+The source instruction copies now use the current names `software app.md`, `versions_management.md`, and `workflows.md`. AGENTS.md points to those copies. ZIP integrity and the macOS build are checked before upload. Release APK/checksum/manifest assets continue supporting app updates; those assets are separate from the Actions Artifacts group.
 
 ## Info window and docs/FEATURES.md (5 November 2026)
 
