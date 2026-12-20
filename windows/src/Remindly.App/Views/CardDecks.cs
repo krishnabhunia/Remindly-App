@@ -718,9 +718,13 @@ public sealed partial class ItemsView
         text.VerticalAlignment = VerticalAlignment.Center;
         text.Margin = new Thickness(0, 0, 12, 0);
         WorkspaceUi.Identify(text, "deck-select-text", text.Text);
-        var row = Ui.Row(all, text);
         // As tall as the round icons, so the line is the same height with and without them and no card moves.
-        row.MinHeight = 36;
+        // In a pane too narrow for one line (Two panes in a small window) the icons go on to the next line: every
+        // action stays in reach.
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, MinHeight = 36 };
+        row.Children.Add(all);
+        row.Children.Add(text);
+        FrameworkElement line = row;
 
         if (moving > 0)
         {
@@ -756,8 +760,14 @@ public sealed partial class ItemsView
                 panel.Items.Add(WorkspaceUi.MenuIconAction("deck-bulk-" + code.ToLowerInvariant(), name, glyph, tone, () => Bulk(code),
                     separated: code == CardSelection.Delete));
             }
-            var icons = WorkspaceUi.InlineIcons("deck-bulk-actions", "Actions for the selected tasks", panel, id => id);
-            icons.VerticalAlignment = VerticalAlignment.Center;
+            var buttons = WorkspaceUi.InlineIcons("deck-bulk-actions-row", "Actions for the selected tasks", panel, id => id);
+            var icons = WorkspaceUi.Identify(new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center },
+                "deck-bulk-actions", "Actions for the selected tasks");
+            foreach (var button in buttons.Children.OfType<UIElement>().ToList())
+            {
+                buttons.Children.Remove(button);
+                icons.Children.Add(button);
+            }
             row.Children.Add(icons);
             var clear = WorkspaceUi.Action("deck-select-clear", "Clear the selection", Ui.Text("Clear", 12.5, FontWeights.SemiBold, Ui.Res("AccentInkBrush"), wrap: false), ClearPicked);
             clear.Padding = new Thickness(10, 3, 10, 3);
@@ -768,17 +778,23 @@ public sealed partial class ItemsView
         }
         else
         {
+            // Nothing selected: one line, and the hint is the part that is cut short in a narrow pane.
             var hint = Ui.Sub(CardSelection.Hint);
             hint.TextWrapping = TextWrapping.NoWrap;
             hint.TextTrimming = TextTrimming.CharacterEllipsis;
             hint.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(WorkspaceUi.Identify(hint, "deck-select-hint", CardSelection.Hint));
+            hint.ToolTip = CardSelection.Hint;
+            WorkspaceUi.Identify(hint, "deck-select-hint", CardSelection.Hint);
+            row.Children.Clear();
+            var still = Ui.Columns("Auto,Auto,*", all, text, hint);
+            still.MinHeight = 36;
+            line = still;
         }
-        row.HorizontalAlignment = WorkspaceUi.Side;
+        line.HorizontalAlignment = WorkspaceUi.Side;
         var bar = new Border
         {
             Background = lit ? Ui.Res("AccentSoftBrush") : Ui.Res("SurfaceBrush"), CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 2, 10, 2), Margin = new Thickness(0, 0, 0, 6), ClipToBounds = true, Child = row,
+            Padding = new Thickness(12, 2, 10, 2), Margin = new Thickness(0, 0, 0, 6), ClipToBounds = true, Child = line,
         };
         return WorkspaceUi.Identify(bar, "deck-select-bar", "Select tasks");
     }
@@ -799,10 +815,10 @@ public sealed partial class ItemsView
                 if (active.Count == 0) return;
                 if (state.Phone.DelaySec(Tab.TASKS) == 0)
                 {
-                    // No countdown on the phone: done at once, and the bar at the bottom offers the Undo.
-                    var before = state.TakeSnapshot();
+                    // No countdown on the phone: done at once, and the bar at the bottom offers the Undo. The Undo
+                    // writes the tasks again as they were, as a newer change: a sync in between cannot bring Done back.
                     foreach (var item in active) state.Complete(item);
-                    Said(active.Count, () => state.Restore(before));
+                    Said(active.Count, () => state.UpsertMany(active));
                     return;
                 }
                 // The phone's Move-to-Done countdown for all of them together; nothing is saved until it ends.
@@ -817,9 +833,8 @@ public sealed partial class ItemsView
             {
                 var done = items.Where(i => i.Done).ToList();
                 if (done.Count == 0) return;
-                var before = state.TakeSnapshot();
                 foreach (var item in done) state.Revive(item);
-                Said(done.Count, () => state.Restore(before));
+                Said(done.Count, () => state.UpsertMany(done));
                 return;
             }
             case CardSelection.Today:

@@ -212,7 +212,7 @@ internal static class CardDeckSmoke
                 p + "the box on a task selects it; Done is the first icon on the line below");
             var bar = Find<Border>(view, "deck-select-bar");
             check(bar != null && At(bar!).Y < At(Require<Border>(view, $"task-card-{overdue.Id}")).Y && Find<TextBlock>(view, "deck-select-text")?.Text == "3 active tasks"
-                && Find<TextBlock>(view, "deck-select-hint") != null && Find<StackPanel>(view, "deck-bulk-actions") == null
+                && Find<TextBlock>(view, "deck-select-hint") != null && Find<Panel>(view, "deck-bulk-actions") == null
                 && Find<CheckBox>(view, "deck-select-all") is { IsChecked: false },
                 p + "the line above the cards is there before anything is ticked: 3 active tasks and how to select");
             double before = At(Require<Border>(view, $"task-card-{plain.Id}")).Y;
@@ -226,7 +226,7 @@ internal static class CardDeckSmoke
             check(Math.Abs(At(picked).Y - before) < 1.5, p + "the cards do not jump when the first one is ticked");
             check(new[] { "done", "today", "topending", "move", "delete" }.All(a => Find<Button>(view, "deck-bulk-" + a) != null)
                 && Find<Button>(view, "deck-select-clear") != null && Find<TextBlock>(view, "deck-select-hint") == null
-                && Find<CheckBox>(view, "deck-select-all")?.IsChecked == null,
+                && Find<Panel>(view, "deck-bulk-actions") != null && Find<CheckBox>(view, "deck-select-all")?.IsChecked == null,
                 p + "with a card selected the line offers Done, Move to today, Copy to Today's Pending, Move, Delete and Clear");
             Tick(Require<CheckBox>(view, "deck-select-all"));
             await Idle();
@@ -237,7 +237,7 @@ internal static class CardDeckSmoke
             Click(Require<Button>(view, "deck-bulk-done"));
             await Idle();
             check(keep.All(i => DoneFlow.IsPending(DoneFlow.Key(i))) && Find<TextBlock>(view, "deck-select-text")?.Text == "Moving 3 tasks to Done"
-                && Find<Button>(view, "deck-bulk-undo") != null && Find<StackPanel>(view, "deck-bulk-actions") == null,
+                && Find<Button>(view, "deck-bulk-undo") != null && Find<Panel>(view, "deck-bulk-actions") == null,
                 p + "Done for the selected tasks starts one countdown for all: Moving 3 tasks to Done, with one UNDO");
             var countdown = Find<Border>(view, $"done-countdown-item-{plain.Id}");
             check(countdown != null && Ancestors(countdown!).Contains(Require<Border>(view, $"task-card-{plain.Id}"))
@@ -260,6 +260,29 @@ internal static class CardDeckSmoke
             Click(Require<Button>(view, "deck-select-clear"));
             await Idle();
             check(ItemsView.Picked.Count == 0 && Find<TextBlock>(view, "deck-select-text")?.Text == "3 active tasks", p + "Clear empties the selection");
+            // Esc inside an open list: the selection goes first, the step back only with the next Esc.
+            Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
+            await Idle();
+            bool escaped = view.HandleWorkspaceShortcut(System.Windows.Input.Key.Escape, System.Windows.Input.ModifierKeys.None, view);
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            check(escaped && ItemsView.Picked.Count == 0 && view.CurrentLocation.ListId == list.Id && Find<Border>(view, $"task-card-{plain.Id}") != null,
+                p + "Esc clears the selection and stays in the open list");
+            // Without a countdown, Done for the selection is saved at once; its Undo writes a newer change, so a
+            // sync in between cannot bring Done back.
+            state.UpdateSettingsQuiet(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 0 } });
+            Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
+            await Idle();
+            Click(Require<Button>(view, "deck-bulk-done"));
+            await Idle();
+            var doneAtOnce = state.Item(plain.Id);
+            if (Find<Button>(view, "message-undo") is { IsVisible: true } undoAll) Click(undoAll);
+            await Idle();
+            check(doneAtOnce is { Done: true } && state.Item(plain.Id) is { Done: false } undone && undone.UpdatedAt > doneAtOnce.UpdatedAt,
+                p + "with no countdown, Done for the selection is saved at once and its Undo is a newer change");
+            state.UpdateSettingsQuiet(s => s with { Phone = s.Phone with { TasksMoveDelaySec = 8 } });
+            ItemsView.ClearPicked();
+            await Idle();
             Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
             await Idle();
             Click(Require<Button>(view, "deck-bulk-delete"));
@@ -405,6 +428,26 @@ internal static class CardDeckSmoke
             check(Find<Border>(view, "deck-select-bar") is { } paneBar && At(paneBar).X >= pane!.ActualWidth, p + "the select line is above the cards, beside the tree");
             check(Find<TextBlock>(view, "lists-inside-heading") == null && Find<TextBlock>(view, "lists-all-heading") != null,
                 p + "the lists inside are in the tree, so they are not repeated above the tasks");
+            // The smallest window: the select line goes on to a second line, so every action stays in reach.
+            double wide = main.Width;
+            main.Width = main.MinWidth;
+            await Idle();
+            view = (ItemsView)main.Page.Content;
+            Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
+            await Idle();
+            var narrowBar = Find<Border>(view, "deck-select-bar");
+            var reach = new[] { "deck-bulk-done", "deck-bulk-today", "deck-bulk-move", "deck-bulk-delete", "deck-select-clear" }
+                .Select(id => Find<Button>(view, id)).ToList();
+            bool reachable = narrowBar != null && reach.All(b => b is { IsVisible: true } && Inside(b, narrowBar)
+                && b.TranslatePoint(new Point(0, b.ActualHeight), narrowBar).Y <= narrowBar.ActualHeight + 0.5);
+            check(reachable, p + "in the smallest window every action for a selection is inside the select line" + (reachable ? "" :
+                $" [window {Math.Round(main.ActualWidth)}; line {Math.Round(narrowBar?.ActualWidth ?? -1)}×{Math.Round(narrowBar?.ActualHeight ?? -1)}; ends "
+                + string.Join(", ", reach.Select(b => b == null || narrowBar == null ? "none" : Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).X) + "/"
+                    + Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).Y))) + "]"));
+            main.Width = wide;
+            ItemsView.ClearPicked();
+            await Idle();
+            view = (ItemsView)main.Page.Content;
             Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
             await Idle();
             Click(Require<Button>(view, $"open-task-list-{weekly.Id}"));

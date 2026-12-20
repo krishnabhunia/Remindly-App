@@ -917,7 +917,7 @@ Code- and unit-test-verified (Windows Core tests + gate, Android unit test, UI s
 | 6 | A: inside a list | One card per task: box, then one line — name, date tag with a small calendar (red overdue, amber today, blue later), "Added …" in green, other tags — and the icons below. Dates and days added line up down the page |
 | 7 | A: make the window narrow | Nothing goes to a second line: the progress bar steps aside, then tags fold into "+n" (point at it to read them), then names end in "…"; in a very narrow card the last value before the tags (the day added, the done count) ends in "…" too |
 | 8 | A: tick the box on a task | The card is tinted, no card moves, and the line above reads "1 selected" with Done, Move to today, Copy to Today's Pending, Move, Delete and Clear |
-| 9 | A: tick another box with Shift held; press Ctrl+A; press Esc | Shift takes every card in between; Ctrl+A takes all; Esc clears |
+| 9 | A: tick another box with Shift held; press Ctrl+A; press Esc | Shift takes every card in between; Ctrl+A takes all; Esc clears and stays in the list (the next Esc goes back). C in the smallest window: the icons for a selection go on to a second line, none is cut off |
 | 10 | A: select two tasks, press Done on the line above | "Moving 2 tasks to Done" with one UNDO; each card shows its countdown; UNDO keeps both active; without UNDO both move to Done |
 | 11 | A: select two tasks, press Copy to Today's Pending, then Move, then Delete | Each acts on both; the bar at the bottom offers one Undo for both; Move asks for the list once |
 | 12 | A: press the Done icon of one task | "Moving to Done … UNDO" shows on that card's icon line |

@@ -671,6 +671,10 @@ public sealed partial class ItemsView
         if (_tab != Tab.TASKS) return false;
         if (modifiers == ModifierKeys.Control && key == Key.N) { CreateInScope(); return true; }
         if (modifiers == ModifierKeys.Alt && key == Key.Left && !CurrentLocation.IsOverview) { BackInTasks(); return true; }
+        // Esc first clears the selected task cards (round 9c), so the selection is never lost to a step back.
+        if (modifiers == ModifierKeys.None && key == Key.Escape && Picked.Count > 0 &&
+            focused is not (TextBoxBase or ComboBox or ComboBoxItem or PasswordBox))
+        { ClearPicked(); return true; }
         // Esc also goes back, except while typing or choosing in a box (those keep their own Esc).
         if (modifiers == ModifierKeys.None && key == Key.Escape && !CurrentLocation.IsOverview &&
             focused is not (TextBoxBase or ComboBox or ComboBoxItem or PasswordBox))
