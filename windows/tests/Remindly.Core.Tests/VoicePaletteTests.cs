@@ -112,6 +112,18 @@ public class VoicePaletteTests
     }
 
     [Fact]
+    public void Add_takes_its_command_word_off_once()
+    {
+        var add = VoicePalette.Suggest("add Add salt", Lists, Tasks, max: 10).First(c => c.Kind == PaletteKind.Add);
+        Assert.Equal("Add salt", add.Text);
+        var listed = VoicePalette.Suggest("add Add salt to groceries", Lists, Tasks, max: 10).First(c => c.Kind == PaletteKind.Add);
+        Assert.Equal("Add salt", listed.Text);
+        Assert.Equal(12, listed.ListId);
+        // The voice bar's Add mic still takes a spoken "add" off, as before.
+        Assert.Equal("Call the office", VoiceCommands.Parse("add call the office", VoiceMode.Add, Lists).Text);
+    }
+
+    [Fact]
     public void Without_a_command_word_the_closest_names_are_offered_and_Add_and_Search_stay_possible()
     {
         var found = VoicePalette.Suggest("buy milk", Lists, Tasks, max: 10);

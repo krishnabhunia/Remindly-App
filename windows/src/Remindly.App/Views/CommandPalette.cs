@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -47,7 +48,9 @@ public sealed partial class ItemsView
         _paletteBox.VerticalContentAlignment = VerticalAlignment.Center;
         _paletteBox.ToolTip = "What was heard. Type here to fix a word, or to type a command.";
         WorkspaceUi.Identify(_paletteBox, "voice-palette-box", "Command");
-        _paletteBox.TextChanged += (_, _) => { if (!_paletteSetting) { StopPaletteListen(); PaletteRefresh(); } };
+        // Typing ends any listen, and a result already on its way is dropped (the round moves on) so it cannot
+        // overwrite the typed words or pick from the new suggestions.
+        _paletteBox.TextChanged += (_, _) => { if (!_paletteSetting) { _paletteRound++; StopPaletteListen(); PaletteRefresh(); } };
         _paletteBox.PreviewKeyDown += PaletteKeys;
 
         var head = Ui.Columns("Auto,*", _paletteMic, _paletteBox);
@@ -240,6 +243,15 @@ public sealed partial class ItemsView
         switch (key)
         {
             case Key.Enter:
+                // Enter on an option the keyboard moved to runs that option; on the mic it presses the mic.
+                if (e.OriginalSource is ButtonBase focused)
+                {
+                    int at = _paletteOptions.Children.IndexOf(focused);
+                    if (at < 0) return;
+                    e.Handled = true;
+                    PaletteRun(at);
+                    break;
+                }
                 e.Handled = true;
                 PaletteRun(_paletteChosen);
                 break;

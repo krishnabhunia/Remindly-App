@@ -352,6 +352,27 @@ internal static class TaskWorkspaceSmoke
         Click(Require<Button>(view, "task-back"));
         await Idle();
 
+        // Enter on an option the keyboard moved to runs that option, not the first one.
+        view.OpenPalette(listen: false);
+        await Idle();
+        box.Text = "open " + name;
+        await Idle();
+        var searchOption = Descendants(palette).OfType<Button>()
+            .FirstOrDefault(b => AutomationProperties.GetName(b).Contains(": Search · ") && AutomationProperties.GetAutomationId(b) != "voice-palette-option-1");
+        bool searchShown = searchOption != null;
+        if (searchOption != null)
+        {
+            searchOption.Focus();
+            searchOption.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(searchOption), 0, Key.Enter)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            await Idle();
+        }
+        var searchBox = Require<TextBox>(view, "workspace-search");
+        check(searchShown && !palette.IsVisible && searchBox.Text == "open " + name && view.CurrentLocation.ListId != list.Id,
+            p + "Enter on an option the keyboard moved to runs that option, not the first" + $" [{searchBox.Text}]");
+        searchBox.Text = "";
+        await Idle();
+
         int before = state.LiveItems(Tab.TASKS).Count();
         view.VoiceHeardForTest("hello there", VoiceMode.Command);
         await Idle();

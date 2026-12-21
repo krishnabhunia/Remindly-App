@@ -94,7 +94,7 @@ public static class VoicePalette
                 case PaletteKind.Add:
                 {
                     if (target.Count == 0) break;
-                    var add = VoiceCommands.Parse(AsSaid(target), VoiceMode.Add, lists);
+                    var add = VoiceCommands.ParseTask(AsSaid(target), lists);
                     if (add.Kind != VoiceKind.Add) break;
                     string where = add.ListName is { } listName ? " → " + listName : "";
                     found.Add(new PaletteCommand(kind, verb, add.Text + where, named ? 0.4 * weight + 0.45 : 0.3,
