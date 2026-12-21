@@ -336,6 +336,45 @@ public sealed partial class ItemsView
         return OneLine(text, name);
     }
 
+    /// <summary>
+    /// Design 12.2 B (approved 21 Dec 2026, "match the task cards"): the list's name fills the card's width, up to two
+    /// lines and then "…"; its counts, progress and tags follow right after the last word and go on to the next line
+    /// when there is no room. Nothing is folded into "+n" and nothing lines up in columns any more.
+    /// </summary>
+    private static NameFlow ListFlow(long id, string name, TaskList? record, List<TaskList> lists, int done, int total,
+        IEnumerable<Border> chips, bool withBar)
+    {
+        var labels = new List<FrameworkElement>();
+        FrameworkElement shown;
+        TextBlock words;
+        if (TaskWorkspaceRules.ListNameEditable(record, lists))
+        {
+            var edit = WorkspaceUi.Link($"edit-task-list-{id}", "Edit list " + name, name, () => TaskListEditor.Edit(record!), 15,
+                color: ListBrush(record), part: TextStyleRules.ListName, listHex: record?.Color);
+            edit.ToolTip = "Click the name to edit this list";
+            words = (TextBlock)edit.Content;
+            shown = edit;
+            // The pencil follows the last word of the name, as on a task card; a click on it reaches the card.
+            var pencil = Ui.Glyph(Glyphs.Edit, 12, Ui.Res("InkHintBrush"));
+            pencil.IsHitTestVisible = false;
+            labels.Add(WorkspaceUi.Identify(pencil, $"edit-task-list-pencil-{id}", "Click the name to edit"));
+        }
+        else
+        {
+            shown = words = TextLook.Apply(Ui.Text(name, 15, FontWeights.SemiBold, ListBrush(record)), TextStyleRules.ListName, 15, record?.Color);
+            words.IsHitTestVisible = false;
+        }
+        words.ToolTip = name;
+        var pills = DeckPills(id, done, total, record);
+        var counts = pills.Children.OfType<FrameworkElement>().ToList();
+        pills.Children.Clear();
+        labels.AddRange(counts);
+        if (withBar && total > 0) labels.Add(DeckProgress(id, name, done, total, record, 80));
+        labels.AddRange(chips);
+        var flow = new NameFlow(shown, words, labels) { VerticalAlignment = VerticalAlignment.Center };
+        return WorkspaceUi.Identify(flow, $"task-list-line-{id}", name);
+    }
+
     private static WrapPanel DeckListIcons(long id, string name, TaskList? record) =>
         Wrapping(WorkspaceUi.InlineIcons($"task-list-icons-{id}", "Actions for " + name, ListMenu(record, id), action => $"{action}-{id}"));
 
@@ -389,11 +428,11 @@ public sealed partial class ItemsView
     };
 
     /// <summary>The progress bar with its percentage after it. A list without tasks has an empty cell, so the tags still line up.</summary>
-    private static FrameworkElement DeckProgress(long id, string name, int done, int total, TaskList? record)
+    private static FrameworkElement DeckProgress(long id, string name, int done, int total, TaskList? record, double width = 110)
     {
         if (total <= 0) return new Border();
         var bar = DeckBar(done, total, DeckInk(record));
-        bar.Width = DeckWidth(110);
+        bar.Width = DeckWidth(width);
         var percent = TextLook.Apply(Ui.Sub(CardLayouts.Percent(done, total)), TextStyleRules.Tag, 12.5);
         percent.TextWrapping = TextWrapping.NoWrap;
         percent.Margin = new Thickness(8, 0, 0, 0);
@@ -469,18 +508,19 @@ public sealed partial class ItemsView
         style == CardLayouts.Tiles ? TileListCard(id, name, icon, record, lists, pending, place)
             : RowListCard(id, name, icon, record, lists, pending, place);
 
-    /// <summary>A: the list's icon, then one line — name, counts, progress, tags — and the action icons under it.</summary>
+    /// <summary>
+    /// A: the list's icon, then its name across the card's width (up to two lines, then "…") with the counts,
+    /// progress and tags right after it (design 12.2 B, approved 21 Dec 2026), and the action icons under it.
+    /// </summary>
     private FrameworkElement RowListCard(long id, string name, string? icon, TaskList? record, List<TaskList> lists, TaskList? pending, CardPlace? place)
     {
         var members = ListMembers(id);
         int total = members.Count, done = members.Count(i => i.Done);
-        var line = Line("list-row", DeckListName(id, name, record, lists, 15), new FrameworkElement?[] { DeckPills(id, done, total, record) },
-            DeckProgress(id, name, done, total, record), DeckListChips(id, record, pending, place?.Inside, place?.Path),
-            $"task-list-more-{id}", Math.Min(place?.Depth ?? 0, 8) * 24);
+        var line = ListFlow(id, name, record, lists, done, total, DeckListChips(id, record, pending, place?.Inside, place?.Path), withBar: true);
         var icons = DeckListIcons(id, name, record);
         icons.HorizontalAlignment = WorkspaceUi.Side;
         icons.Margin = new Thickness(0, 4, 0, 0);
-        var body = Ui.Stack(line.Slot, icons);
+        var body = Ui.Stack(line, icons);
         body.Margin = new Thickness(10, 0, 0, 0);
         var card = DeckOpenCard(id, name, Ui.Columns("Auto,*", DeckIcon(icon, record, 32), body), new Thickness(10, 7, 12, 7), 44);
         card.Margin = new Thickness(0, 0, 0, 4);
@@ -500,9 +540,9 @@ public sealed partial class ItemsView
         WorkspaceUi.Identify(ring, $"task-list-progress-{id}", "Progress of " + name);
         // A tile cannot step to the right, so a list inside another list says where it is.
         string? path = place?.Path ?? (place is { Depth: > 0 } ? TaskTree.Of(lists).InsideText(id) : null);
-        var line = Line("list-tile", DeckListName(id, name, record, lists, 15), new FrameworkElement?[] { DeckPills(id, done, total, record) }, null,
-            DeckListChips(id, record, pending, place?.Inside, path), $"task-list-more-{id}");
-        line.Slot.MinHeight = 28;
+        // Design 12.2 B: the name across the tile, up to two lines, the counts and tags right after it.
+        var line = ListFlow(id, name, record, lists, done, total, DeckListChips(id, record, pending, place?.Inside, path), withBar: false);
+        line.MinHeight = 28;
         var icons = DeckListIcons(id, name, record);
         // A wrap panel: in a tile narrowed by a small window the icons, then "Show the lists inside", go on to the next line.
         var under = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -519,7 +559,7 @@ public sealed partial class ItemsView
         }
         under.HorizontalAlignment = WorkspaceUi.Side;
         under.Margin = new Thickness(0, 4, 0, 0);
-        var body = Ui.Stack(line.Slot, under);
+        var body = Ui.Stack(line, under);
         body.Margin = new Thickness(10, 0, 0, 0);
         var card = DeckOpenCard(id, name, Ui.Columns("Auto,*", ring, body), new Thickness(12, 9, 12, 9), 70);
         card.Width = DeckWidth(560);
@@ -858,10 +898,14 @@ public sealed partial class ItemsView
     }
 
     /// <summary>One action for every selected task, with one Undo for all of them.</summary>
-    private static void Bulk(string action)
+    /// <param name="only">
+    /// Design 12.3: the tasks a palette command or a keyboard shortcut names, in place of the selected ones. Done then
+    /// happens at once, with Undo in the message, also for a task that is not on the page.
+    /// </param>
+    private static void Bulk(string action, IReadOnlyList<Item>? only = null)
     {
         var state = AppState.Current;
-        var items = _pickOrder.Where(_picked.Contains).Select(id => state.Item(id))
+        var items = (only?.Select(i => i.Id) ?? _pickOrder.Where(_picked.Contains)).Select(id => state.Item(id))
             .Where(i => i is { DeletedAt: null, Tab: Tab.TASKS }).Select(i => i!).ToList();
         if (items.Count == 0) return;
         void Said(int count, Action undo) => App.Current.Main.Snack(CardSelection.Result(action, count), undo);
@@ -871,7 +915,7 @@ public sealed partial class ItemsView
             {
                 var active = items.Where(i => !i.Done && !DoneFlow.IsBusy(DoneFlow.Key(i))).ToList();
                 if (active.Count == 0) return;
-                if (state.Phone.DelaySec(Tab.TASKS) == 0)
+                if (only != null || state.Phone.DelaySec(Tab.TASKS) == 0)
                 {
                     // No countdown on the phone: done at once, and the bar at the bottom offers the Undo. The Undo
                     // writes the tasks again as they were, as a newer change: a sync in between cannot bring Done back.

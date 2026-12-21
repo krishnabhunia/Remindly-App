@@ -52,7 +52,22 @@ public static class VoiceCommands
             return new VoiceCommand(query.Length == 0 ? VoiceKind.Unknown : VoiceKind.Search, said, query);
         }
 
-        var title = Clean(addRest ?? said);
+        return AddTask(said, addRest ?? said, lists);
+    }
+
+    /// <summary>
+    /// A task to add from words that are already the task (the command palette has taken "add" off itself):
+    /// only a list named at the end ("… to Home") is taken off, so "Add salt" stays "Add salt".
+    /// </summary>
+    public static VoiceCommand ParseTask(string? text, IEnumerable<TaskList>? lists)
+    {
+        var said = Clean(text);
+        return said.Length == 0 ? new VoiceCommand(VoiceKind.Unknown, "", "") : AddTask(said, said, lists);
+    }
+
+    private static VoiceCommand AddTask(string said, string words, IEnumerable<TaskList>? lists)
+    {
+        var title = Clean(words);
         var (cut, listId, listName) = SplitList(title, lists);
         title = Capitalise(Clean(cut));
         return title.Length == 0

@@ -4,6 +4,29 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.47.0 — List cards like task cards, the command palette and task keys (21-Dec-2026)
+
+Design 12 (approved 21 December 2026): board 12.2 **B** (list cards match the task cards) and board 12.3 **A and C**
+(the command palette, and a key for every task command). Windows, design A. Board 12.1 is PR #101, also 2.47.0: whichever merges second moves to 2.48.0.
+
+### Changed
+- **List cards read like the task cards.** In **A · Compact rows** and **B · Tiles** a list's name fills the card's
+  width, up to two lines and then "…" (point at it for the whole name). The pencil, **4 active**, **✓ 2 done**, the
+  progress bar and the tags follow right after the last word, and go on to the next line when there is no room.
+  The columns of round 9c and the **+n** tag are gone from list cards; the board's column headings keep them.
+- **Voice (and Ctrl+Space) opens the command palette.** Say a command: the words land in a box and the **three
+  closest commands** are shown, matched against your own task and list names, so "dun pay electric bill" still
+  offers **Done · Pay electricity bill**. Nothing runs on a guess: say "one", press 1–3 (Alt+1–3 while typing),
+  click, or press Enter for the first. Type in the box to fix a word, or type a command instead of saying it.
+  Commands: **Done**, **Move to today**, **Move to another list**, **Delete**, **Open list**, **Add** and **Search**.
+  A command that changes a task says so in the message with **Undo**. Recognition stays offline on this PC.
+- The mics beside **Add task** and **Search** are unchanged: any words are fine there.
+
+### Added
+- **Keys for the task commands:** **D** Done, **T** Move to today, **M** Move to another list, **Del** Delete — on
+  the selected task cards, else on the card the keyboard is on. **N** goes to the Add a task box, **Ctrl+Z** is the
+  message's Undo, and **?** opens the keyboard shortcut sheet. A letter typed in a box stays a letter.
+
 ## 2.46.0 — Four layouts for list and task cards (20-Dec-2026)
 
 Round 9 (designs approved 20 December 2026, "implement everything with options in settings") and round 9c
