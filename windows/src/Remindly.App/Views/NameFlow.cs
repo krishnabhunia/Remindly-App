@@ -112,6 +112,18 @@ internal sealed class NameFlow : Panel
         var name = _name.DesiredSize;
         bool wrapped = name.Height > _line + 0.5;
         _name.Arrange(new Rect(0, 0, wrapped ? finalSize.Width : name.Width, name.Height));
+        // A wrapped name is as wide as the card, so its labels sit over the name's own box. Only the words are the
+        // name: clicks on the labels after the last word go through to the card, which opens the list.
+        _name.Clip = wrapped && _labels.Count > 0 && _slots.Length > 0 && _slots[0].Y > 0 && _slots[0].Y < name.Height
+            ? new GeometryGroup
+            {
+                Children =
+                {
+                    new RectangleGeometry(new Rect(0, 0, finalSize.Width, _slots[0].Y)),
+                    new RectangleGeometry(new Rect(0, _slots[0].Y, Math.Max(0, _slots[0].X - LabelGap), name.Height - _slots[0].Y)),
+                },
+            }
+            : null;
         // Every label sits in the middle of its line, so a tag and the progress bar beside it are level.
         for (int i = 0; i < _labels.Count; i++)
         {

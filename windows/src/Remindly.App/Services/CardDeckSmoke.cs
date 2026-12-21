@@ -180,6 +180,10 @@ internal static class CardDeckSmoke
                 && weeklyWords.TextTrimming == TextTrimming.CharacterEllipsis && weeklyName.ActualWidth > Require<Border>(view, ListCardId(weekly.Id)).ActualWidth / 2
                 && (weeklyWords.ToolTip as string) == WeeklyName && At(weeklyEmpty).Y > At(weeklyName).Y + weeklyWords.LineHeight / 2,
                 p + "a long name fills the card's width on two lines, then …, with the full name when pointed at; its tags come after the last word");
+            // The wrapped name's box is as wide as the card; a click on a label after its last word opens the list, not the editor.
+            var emptyMiddle = weeklyEmpty.TranslatePoint(new Point(weeklyEmpty.ActualWidth / 2, weeklyEmpty.ActualHeight / 2), weeklyName);
+            check(weeklyName.InputHitTest(emptyMiddle) == null && weeklyName.InputHitTest(new Point(4, weeklyWords.LineHeight / 2)) != null,
+                p + "a click on the tags after a wrapped name goes to the card, and the name's words still edit it");
             check(Find<TextBlock>(view, $"task-list-empty-{weekly.Id}")?.Text == "No tasks yet" && Find<TextBlock>(view, $"task-list-active-{weekly.Id}") == null
                 && Find<StackPanel>(view, $"task-list-progress-{weekly.Id}") == null && Find<TextBlock>(view, $"task-list-done-{inner.Id}") == null,
                 p + "a list without tasks reads No tasks yet with no bar, and 0 done is never shown");
