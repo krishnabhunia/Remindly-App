@@ -8,7 +8,7 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 
 - **Round checkboxes** show a tick when selected. **Select all** shows a dash for a partial selection.
 - **Task names** use up to two full lines, followed by dates and tags. Point at a name to read it in full.
-- Hover or press **Tab** to reveal actions. Hidden icons leave no empty row.
+- Hover or press **Tab** to reveal actions on task cards and open Fluent list headings. Hidden icons leave no empty row.
 - **Settings → Appearance → Action icons** lets you float the icons, open a row, replace labels or keep actions visible.
   Adjust the delays and fades. Turning off Windows animation effects skips the fade.
 - **Microphone icons** now appear beside Clear and Add task.

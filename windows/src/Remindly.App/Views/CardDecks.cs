@@ -620,11 +620,11 @@ public sealed partial class ItemsView
         var strip = DoneFlow.Strip(key);
         if (strip != null) rowActions.Children.Insert(0, strip);
         var actions = WorkspaceUi.Identify(new Border { Child = rowActions }, $"task-icon-line-{item.Id}", "Actions for " + item.Title);
-        var settings = AppState.Current.Settings;
-        var facts = new TaskCardLayout(title, tags, actions, CardActionSettings.Normalize(settings.CardActions),
-            strip != null || ActionIconModes.Normalize(settings.ActionIcons) == ActionIconModes.Always);
+        var facts = new TaskCardLayout(title, tags);
         WorkspaceUi.Identify(facts, $"task-facts-{item.Id}", item.Title);
-        var card = Ui.Card(Ui.Columns("Auto,*", PickBox(item, picked), facts));
+        var body = new ActionRowLayout(facts, tags, () => facts.LabelOrigin, actions);
+        body.Configure(AppState.Current.Settings, rowActions.Children.Count > 0, forceVisible: strip != null);
+        var card = Ui.Card(Ui.Columns("Auto,*", PickBox(item, picked), body));
         card.Padding = mini ? new Thickness(10, 7, 8, 6) : style == CardLayouts.Rows ? new Thickness(12, 6, 12, 5) : new Thickness(12, 8, 12, 7);
         card.Margin = new Thickness(0, 0, 0, mini ? 6 : 4);
         if (!mini && style == CardLayouts.Tiles)
@@ -641,7 +641,7 @@ public sealed partial class ItemsView
             AutomationProperties.SetItemStatus(card, "Selected");
         }
         if (!WorkspaceUi.ButtonsLeft) card.ContextMenu = ItemMenu(item, asToday);
-        if (rowActions.Children.Count > 0) facts.Watch(card);
+        if (rowActions.Children.Count > 0) body.Watch(card);
         if (item.Personal) card.BorderBrush = Ui.Res("AccentSoftBrush");
         return DoneFlow.Track(card, key);
     }

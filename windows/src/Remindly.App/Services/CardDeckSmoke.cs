@@ -200,6 +200,14 @@ internal static class CardDeckSmoke
             await Idle();
             check(view.CurrentLocation.ListId == list.Id, p + "a click anywhere else on the card opens the list");
 
+            var alwaysHeading = Require<Panel>(view, "current-list-heading");
+            double alwaysHeadingHeight = alwaysHeading.ActualHeight;
+            var alwaysBar = Require<Border>(alwaysHeading, "current-list-icon-line");
+            check(alwaysBar is { Opacity: 1, IsHitTestVisible: true }
+                && Under(alwaysBar, Require<TextBlock>(alwaysHeading, "current-list-count"))
+                && Math.Abs(At(alwaysBar).X - At(Require<Button>(alwaysHeading, "edit-current-list-name")).X) < 4,
+                "Open list: Always shown places the toolbar below the counts, aligned with the title");
+
             var plainName = Require<Button>(view, $"edit-task-{plain.Id}");
             var plainActions = Require<Panel>(view, $"task-row-actions-{plain.Id}");
             var plainAdded = Find<TextBlock>(view, $"task-added-{plain.Id}");
@@ -345,6 +353,9 @@ internal static class CardDeckSmoke
             capture(main, "r9-a-tasks");
             Require<TextBox>(view, "workspace-search").Text = "R9 Later";
             await Idle();
+            check(!Require<StackPanel>(view, "current-list-icons").IsVisible
+                && Require<TextBlock>(view, "current-list-count") is { IsVisible: true, Opacity: 1 },
+                "Open list: search hides list actions and keeps its results summary visible");
             check(Find<TextBlock>(view, "search-tasks-heading") != null && Find<Border>(view, $"task-card-{later.Id}") is { } found && double.IsNaN(found.Width)
                 && Under(Require<Panel>(view, $"task-row-actions-{later.Id}"), Require<Button>(view, $"edit-task-{later.Id}"))
                 && Find<Button>(view, $"task-list-badge-{later.Id}") != null && Find<TextBlock>(view, "deck-select-text")?.Text == "1 task",
@@ -418,10 +429,52 @@ internal static class CardDeckSmoke
                 p + "Action icons › When you point at a row hides the icons of the other cards; their line keeps its place");
 
             // Drive the real card's pointer handlers without moving the user's mouse. Use a card away from the cursor.
-            static void Pointer(Border target, RoutedEvent signal) =>
+            static void Pointer(UIElement target, RoutedEvent signal) =>
                 target.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = signal });
             static bool Painted(FrameworkElement element) => element.IsVisible && element.Opacity == 1
                 && Ancestors(element).OfType<UIElement>().All(e => e.Opacity == 1);
+            async Task CheckHeading(CardActionSettings choice, TextBox searchBox)
+            {
+                string label = "Open list " + choice.Style + (choice.Above ? " above" : "") + ": ";
+                var heading = Require<Panel>(view, "current-list-heading");
+                var line = Require<Border>(heading, "current-list-icon-line");
+                var share = Require<Button>(line, "current-list-share");
+                var title = Require<Button>(heading, "edit-current-list-name");
+                var count = Require<TextBlock>(heading, "current-list-count");
+                var commands = Require<WrapPanel>(view, "workspace-actions");
+                Pointer(heading, Mouse.MouseLeaveEvent);
+                await Idle();
+                double idleHeight = heading.ActualHeight, top = At(commands).Y;
+                bool Compact() => line.Opacity == 0 && !share.IsHitTestVisible && Painted(count)
+                    && Math.Abs(heading.ActualHeight - idleHeight) < 1.5 && Math.Abs(At(commands).Y - top) < 1.5;
+                check(Compact() && idleHeight < alwaysHeadingHeight - 15, label + "no space is reserved for the hidden toolbar");
+                Pointer(heading, Mouse.MouseEnterEvent);
+                await Idle();
+                bool expand = choice.Style == CardActionSettings.Expanding;
+                bool swap = choice.Style == CardActionSettings.ReplaceLabels;
+                check(Painted(title) && Painted(share) && share.IsHitTestVisible && Painted(count) != swap
+                    && Math.Abs(At(line).X - At(title).X) < 4
+                    && (swap ? SameLine(line, count) && At(line).Y + line.ActualHeight < top
+                        : choice.Above ? Under(title, line) : Under(line, count))
+                    && (expand ? At(commands).Y > top + 15 : Math.Abs(At(commands).Y - top) < 1.5),
+                    label + $"hover uses the chosen placement and keeps the title visible [title {At(title).Y:0}, counts {At(count).Y:0}, toolbar {At(line).Y:0}, commands {top:0} → {At(commands).Y:0}]");
+                var centre = share.TranslatePoint(new Point(share.ActualWidth / 2, share.ActualHeight / 2), main);
+                var hit = main.InputHitTest(centre);
+                check(hit == share || hit is Visual visual && Ancestors(visual).Contains(share),
+                    label + $"Share receives pointer input [hit {hit?.GetType().Name}]");
+                Pointer(heading, Mouse.MouseLeaveEvent);
+                await Idle();
+                check(Compact(), label + "leaving restores the counts and compact header");
+                title.Focus();
+                await Idle();
+                check(title.IsKeyboardFocused && Painted(share) && share.IsTabStop, label + "keyboard focus reveals the toolbar");
+                share.Focus();
+                await Idle();
+                check(share.IsKeyboardFocused && Painted(share), label + "tabbing into the toolbar keeps it visible");
+                searchBox.Focus();
+                await Idle();
+                check(Compact(), label + "moving focus away hides the toolbar");
+            }
             foreach (var option in new[]
             {
                 instant, instant with { Above = true }, instant with { Style = CardActionSettings.Expanding },
@@ -435,6 +488,7 @@ internal static class CardDeckSmoke
                 var search = Require<TextBox>(view, "workspace-search");
                 search.Focus();
                 await Idle();
+                await CheckHeading(option, search);
                 long id = Require<Border>(view, $"task-card-{later.Id}").IsMouseOver ? overdue.Id : later.Id;
                 string mode = "#100 " + option.Style + (option.Above ? " above" : "") + ": ";
                 var idle = Require<Border>(view, $"task-card-{id}");
@@ -531,18 +585,28 @@ internal static class CardDeckSmoke
             await Idle();
             var delayed = new[] { later.Id, overdue.Id }.Select(id => Require<Border>(view, $"task-card-{id}")).First(card => !card.IsMouseOver);
             var delayedBar = Descendants(delayed).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b).StartsWith("task-icon-line-"));
+            var delayedHeading = Require<Panel>(view, "current-list-heading");
+            var headerBar = Require<Border>(delayedHeading, "current-list-icon-line");
             Pointer(delayed, Mouse.MouseEnterEvent);
             Pointer(delayed, Mouse.MouseLeaveEvent);
+            Pointer(delayedHeading, Mouse.MouseEnterEvent);
+            Pointer(delayedHeading, Mouse.MouseLeaveEvent);
             await Task.Delay(350);
             check(delayedBar is { Opacity: 0, IsHitTestVisible: false }, "#100: crossing a card briefly cancels its pending popup");
             Pointer(delayed, Mouse.MouseEnterEvent);
+            Pointer(delayedHeading, Mouse.MouseEnterEvent);
+            check(headerBar.Opacity == 0, "Open list: a brief hover cancels and a new entry observes the show delay");
             check(delayedBar.Opacity == 0, "#100: pointer entry observes the configured wait");
             await Task.Delay(450);
+            check(headerBar is { Opacity: 1, IsHitTestVisible: true }, "Open list: the toolbar appears after the delay and fade");
             check(delayedBar is { Opacity: 1, IsHitTestVisible: true }, "#100: the popup opens after the delay and fade");
             Pointer(delayed, Mouse.MouseLeaveEvent);
+            Pointer(delayedHeading, Mouse.MouseLeaveEvent);
+            check(headerBar.Opacity == 1, "Open list: the toolbar stays visible during the hide delay");
             check(delayedBar.Opacity == 1, "#100: the popup stays visible during the hide delay");
             Pointer(delayed, Mouse.MouseEnterEvent);
             await Task.Delay(600);
+            check(headerBar is { Opacity: 0, IsHitTestVisible: false }, "Open list: the toolbar fades out and releases pointer input");
             check(delayedBar is { Opacity: 1, IsHitTestVisible: true }, "#100: re-entering during the hide delay cancels the pending dismissal");
             Pointer(delayed, Mouse.MouseLeaveEvent);
             await Task.Delay(600);

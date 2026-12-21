@@ -311,6 +311,9 @@ Fluent Classic keeps its earlier layout and checkbox completion behaviour. List 
 - In **Settings → Appearance → Action icons**, choose **Popup on hover** (default) or **Always shown**.
   The first reveals actions on hover or keyboard focus and leaves no space for a hidden row.
   The second keeps the icons under the text. These preferences stay on this PC.
+- In Fluent, the open list heading follows the same action settings. The toolbar aligns with the
+  list name. In **Icons in place of the labels**, the actions temporarily replace the task counts.
+  The name and edit pencil stay visible. Search hides list actions.
 
 | Icon popup style | What happens when the actions appear |
 |---|---|

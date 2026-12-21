@@ -2,41 +2,27 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Threading;
-using Remindly.App.Services;
-using Remindly.Core;
 
 namespace Remindly.App.Views;
 
 /// <summary>
 /// The title owns two lines at the full text width. Labels flow independently from its last word.
-/// Only the expanding and always-visible rows participate in the card's height. The other popups
-/// stay in the same visual tree so hover, tab order, scaling and scrolling all follow the task.
 /// </summary>
 internal sealed class TaskCardLayout : Panel
 {
     private readonly Button _title;
     private readonly TextBlock _text;
     private readonly IReadOnlyList<UIElement> _labels;
-    private readonly Border _actions;
-    private readonly CardActionSettings _options;
-    private readonly bool _always;
     private readonly Rect[] _slots;
     private Point _anchor;
-    private double _height;
-    private bool Row => _always || _options.Style == CardActionSettings.Expanding;
-    private bool Swap => !_always && _options.Style == CardActionSettings.ReplaceLabels;
+    internal Point LabelOrigin => _anchor;
 
-    internal TaskCardLayout(Button title, IReadOnlyList<UIElement> labels, Border actions, CardActionSettings options, bool always)
+    internal TaskCardLayout(Button title, IReadOnlyList<UIElement> labels)
     {
         _title = title;
         _text = (TextBlock)title.Content;
         _labels = labels;
         _slots = new Rect[labels.Count];
-        _actions = actions;
-        _options = options;
-        _always = always;
 
         _text.TextWrapping = TextWrapping.Wrap;
         _text.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -47,20 +33,6 @@ internal sealed class TaskCardLayout : Panel
         _title.ToolTip = _text.ToolTip = _text.Text;
         Children.Add(title);
         foreach (var label in labels) Children.Add(label);
-        Children.Add(actions);
-        if (!Row)
-        {
-            actions.Background = Ui.Res("CardBrush");
-            if (!Swap)
-            {
-                actions.CornerRadius = new CornerRadius(10);
-                actions.Padding = new Thickness(4, 3, 4, 3);
-                actions.BorderBrush = Ui.Res("BorderBrush");
-                actions.BorderThickness = new Thickness(1);
-            }
-        }
-        actions.Opacity = always ? 1 : 0;
-        actions.IsHitTestVisible = always;
     }
 
     // For a wrapped title use the final glyph's edge, never the width of the longest line. Bound
@@ -112,13 +84,9 @@ internal sealed class TaskCardLayout : Panel
             used = Math.Max(used, x + label.Width);
             x += label.Width + 6;
         }
-        _height = y + line;
-        // In a narrow pane let the icons wrap from the exact spot where the labels started.
-        // With less than two buttons of space, use the full width just below the title instead.
-        if (Swap && width - _anchor.X < 90) _anchor = new Point(0, Math.Max(32, size.Height));
-        _actions.Measure(Swap ? new Size(width - _anchor.X, double.PositiveInfinity) : limit);
-        double rowHeight = Row && _actions.DesiredSize.Height > 0 ? (_actions.DesiredSize.Height + 3) * Reveal : 0;
-        return new Size(double.IsInfinity(width) ? Math.Max(used, _actions.DesiredSize.Width) : width, _height + rowHeight);
+        // If less than two buttons fit, replacement icons start below the title.
+        if (width - _anchor.X < 90) _anchor = new Point(0, Math.Max(32, size.Height));
+        return new Size(double.IsInfinity(width) ? used : width, y + line);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -131,7 +99,7 @@ internal sealed class TaskCardLayout : Panel
         {
             int bottom = i + 1;
             while (bottom < _slots.Length && _slots[bottom].Y == _slots[i].Y) bottom++;
-            double next = bottom == _slots.Length ? _height : _slots[bottom].Y;
+            double next = bottom == _slots.Length ? finalSize.Height : _slots[bottom].Y;
             for (; i < bottom; i++)
             {
                 var rect = _slots[i];
@@ -139,99 +107,6 @@ internal sealed class TaskCardLayout : Panel
                 _labels[i].Arrange(rect);
             }
         }
-        var bar = _actions.DesiredSize;
-        var origin = new Point(0, _height + 3);
-        if (!Row)
-        {
-            origin = Swap ? _anchor : new Point(0, _height);
-            if (Reveal > 0 && PreferAbove(bar.Height, origin.Y)) origin.Y = -bar.Height;
-        }
-        _actions.Arrange(new Rect(origin, bar));
-        if (Row && !_always)
-            _actions.Clip = Reveal >= 1 ? null : new RectangleGeometry(new Rect(0, 0, bar.Width, Math.Max(0, finalSize.Height - origin.Y)));
         return finalSize;
-    }
-
-    // Keep the last card's floating toolbar reachable at the scroll viewport edge.
-    private bool PreferAbove(double barHeight, double offset)
-    {
-        bool above = !Swap && _options.Above;
-        for (DependencyObject? p = VisualTreeHelper.GetParent(this); p != null; p = VisualTreeHelper.GetParent(p))
-        {
-            if (p is not ScrollContentPresenter viewport || viewport.ActualHeight <= 0) continue;
-            double top = TranslatePoint(new Point(), viewport).Y;
-            double below = viewport.ActualHeight - top - offset;
-            if (above ? top < barHeight && below > top : below < barHeight && top > below) return !above;
-            break;
-        }
-        return above;
-    }
-
-    private Border? _card;
-    private DispatcherTimer? _wait;
-    private bool _over;
-    private static readonly DependencyProperty RevealProperty = DependencyProperty.Register(
-        "Reveal", typeof(double), typeof(TaskCardLayout),
-        new PropertyMetadata(0d, (d, e) => ((TaskCardLayout)d).ShowFraction((double)e.NewValue)));
-    private double Reveal => _always ? 1 : (double)GetValue(RevealProperty);
-
-    internal void Watch(Border card)
-    {
-        if (_always) return;
-        _card = card;
-        card.MouseEnter += (_, _) => { _over = true; Update(); };
-        card.MouseLeave += (_, _) => { _over = false; Update(); };
-        card.IsKeyboardFocusWithinChanged += (_, _) => Update();
-        card.Unloaded += (_, _) =>
-        {
-            _wait?.Stop();
-            _over = false;
-            Change(false, immediate: true);
-        };
-    }
-
-    private void Update()
-    {
-        _wait?.Stop();
-        bool focused = _card!.IsKeyboardFocusWithin;
-        bool show = focused || _over;
-        // A keyboard user can tab straight to the next button without waiting for the hover delay.
-        int delay = focused ? 0 : show ? _options.ShowDelayMs : _options.HideDelayMs;
-        if (delay == 0) { Change(show, focused); return; }
-        if (_wait == null)
-        {
-            _wait = new DispatcherTimer();
-            _wait.Tick += (_, _) => { _wait.Stop(); Change(_over || _card.IsKeyboardFocusWithin, immediate: false); };
-        }
-        _wait.Interval = TimeSpan.FromMilliseconds(delay);
-        _wait.Start();
-    }
-
-    private void Change(bool show, bool immediate)
-    {
-        double from = Reveal, to = show ? 1 : 0;
-        _actions.IsHitTestVisible = show;
-        if (show)
-        {
-            SetZIndex(_card!, 1);
-            InvalidateArrange();
-        }
-        BeginAnimation(RevealProperty, null);
-        SetValue(RevealProperty, to);
-        if (!immediate && _options.Fade && SystemParameters.ClientAreaAnimation && from != to)
-        {
-            double ms = (show ? _options.FadeInMs : _options.FadeOutMs) * Math.Abs(to - from);
-            BeginAnimation(RevealProperty, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.Stop });
-        }
-        else ShowFraction(to);
-    }
-
-    private void ShowFraction(double value)
-    {
-        _actions.Opacity = value;
-        if (Swap) foreach (var label in _labels) label.Opacity = 1 - value;
-        if (Row) InvalidateMeasure();
-        else if (value > 0) InvalidateArrange();
-        if (_card != null) SetZIndex(_card, value > 0 ? 1 : 0);
     }
 }

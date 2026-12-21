@@ -63,9 +63,9 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "inside list cannot create a list");
                 Check(Require<Button>(view, "crumb-lists").IsVisible, "Lists breadcrumb is visible");
                 Check(Require<Button>(view, "task-back").IsVisible, "Back is visible");
-                // 2.38: design A shows the list's actions as icons beside its name; B, C and D keep the ⋯ menu.
+                // Fluent exposes the list's actions in its heading. B, C and D keep the ⋯ menu.
                 Check(Designs.ButtonsLeft(design.Code) ? Require<StackPanel>(view, "current-list-icons").IsVisible && Find<Button>(view, "current-list-menu") == null
-                    : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are visible inside the list");
+                    : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are available inside the list");
                 Check(Require<RadioButton>(view, "filter-active").IsChecked == true, "Active initially selected");
                 Click(Require<Button>(view, $"edit-task-{item.Id}"));
                 await Idle();
@@ -1079,7 +1079,9 @@ internal static class TaskWorkspaceSmoke
             if (left && bar != null)
             {
                 var title = Require<Button>(view, "edit-current-list-name");
-                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-share")), p + "the action icons sit beside the open list's name");
+                var heading = Require<Panel>(view, "current-list-heading");
+                check(title.IsHitTestVisible && Ancestors(title).Contains(heading)
+                    && Find<Button>(heading, "current-list-share") != null, p + "the open list has an editable title and its own actions");
                 Click(title);
                 await Idle();
                 check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, p + "one click on the open list's name opens its editor");
@@ -1813,6 +1815,16 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             card = Require<Border>(view, $"task-card-{task.Id}");
             row = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            Require<TextBox>(view, "workspace-search").Focus();
+            await Idle();
+            // Return to the existing Tasks page after changing Always shown to Replace labels.
+            // The heading must pick up both changes without reopening the app or switching themes.
+            var headingActions = Require<Border>(view, "current-list-icon-line");
+            var headingCounts = Require<TextBlock>(view, "current-list-count");
+            Require<Button>(view, "edit-current-list-name").Focus();
+            await Idle();
+            Check(headingActions is { Opacity: 1, IsHitTestVisible: true } && headingCounts.Opacity == 0,
+                "the open-list heading uses the new label replacement setting on returning from Appearance");
             Require<TextBox>(view, "workspace-search").Focus();
             await Idle();
             Check(row.Opacity == (card.IsMouseOver ? 1 : 0) && row.IsHitTestVisible == card.IsMouseOver,

@@ -54,6 +54,7 @@ public sealed partial class ItemsView
     private readonly Dictionary<long, Button> _listButtons = new();
     // 2.38 (Round 6, option A): the open list's actions as coloured icons beside its name, instead of ⋯.
     private readonly StackPanel _listIcons = WorkspaceUi.Identify(Ui.Row(), "current-list-icons", "Actions for this list");
+    private ActionRowLayout? _listHeading;
     private Button _primaryButton = null!, _editListButton = null!, _listMoreButton = null!, _addButton = null!, _shareButton = null!;
     private RadioButton _listsTab = null!, _allTab = null!, _activeTab = null!, _doneTab = null!;
     private bool _ready, _restoring;
@@ -339,16 +340,14 @@ public sealed partial class ItemsView
     }
 
     /// <summary>
-    /// Round 3, design A: search, then the name (click it to edit the list) with ⋯ beside it, then one row of
+    /// Round 3, design A: search, then the name (click it to edit the list) with its action row, then one row of
     /// buttons on the left, the message strip directly under them, the quick-add box with Add right after it.
     /// </summary>
     private void LayoutLeft(Button clear)
     {
         void Top(FrameworkElement element) { SetDock(element, Dock.Top); Children.Add(element); }
-        // Step 6: Settings → Appearance → Buttons side. Right moves every row of buttons, the message with its
-        // Undo, and the icons beside a name to the right edge; names and text stay where they are.
+        // Buttons side positions the command rows and Undo. List actions stay aligned with the list name.
         var side = WorkspaceUi.Side;
-        bool right = WorkspaceUi.ButtonsRight;
         _messageHost.HorizontalAlignment = side;
         _scopeRow.HorizontalAlignment = side;
         var searchRow = _searchMic != null ? Ui.Row(_search, _searchMic, clear) : Ui.Row(_search, clear);
@@ -364,17 +363,17 @@ public sealed partial class ItemsView
         _titleButton = WorkspaceUi.Action("edit-current-list-name", "Edit this list", Ui.Columns("*,Auto", _title, _titlePencil),
             () => { if (CurrentList is { } list && TaskWorkspaceRules.ListNameEditable(list, AppState.Current.Settings.TaskLists)) TaskListEditor.Edit(list); });
         _titleButton.Padding = new Thickness(0);
-        var nameRow = new DockPanel { LastChildFill = false };
-        SetDock(_titleButton, Dock.Left); nameRow.Children.Add(_titleButton);
-        // 2.38: no ⋯ here — Share, Copy, Pin, Reset now and Delete are icons beside the name.
-        _listIcons.Margin = new Thickness(8, 0, 0, 0);
-        SetDock(_listIcons, right ? Dock.Right : Dock.Left); nameRow.Children.Add(_listIcons);
-        // A long list name is cut with "…" so the icons beside it stay in view.
-        SizeChanged += (_, _) => _titleButton.MaxWidth = Math.Max(160, ActualWidth - 260);
-        var heading = Ui.Stack(nameRow, _count);
-        heading.Margin = new Thickness(0, 0, 0, 12);
-        WorkspaceUi.WatchActionVisibility(heading, _listIcons);
-        Top(heading);
+        _titleButton.HorizontalAlignment = HorizontalAlignment.Left;
+        WorkspaceUi.Identify(_count, "current-list-count", "List counts");
+        var summary = Ui.Stack(_titleButton, _count);
+        summary.Background = Brushes.Transparent;
+        summary.HorizontalAlignment = HorizontalAlignment.Left;
+        var actions = WorkspaceUi.Identify(new Border { Child = _listIcons }, "current-list-icon-line", "List actions");
+        // Keep the title and pencil available while the count line is replaced by icons.
+        _listHeading = new ActionRowLayout(summary, [_count], () => new Point(0, _titleButton.DesiredSize.Height), actions);
+        _listHeading.Margin = new Thickness(0, 0, 0, 12);
+        _listHeading.Watch(_listHeading);
+        Top(WorkspaceUi.Identify(_listHeading, "current-list-heading", "List heading"));
 
         // Step 4: Sort and Filter in the same row (they replace the small A–Z / Recent box of the other designs).
         _sortButton = WorkspaceUi.Identify(Ui.Btn("Sort ▾", () => { }, "Choose the order"), "workspace-sort", "Sort");
@@ -534,12 +533,21 @@ public sealed partial class ItemsView
             _overviewTaskButton.Visibility = tasks && location.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             // Round 6: protected lists keep Share and Copy in Fluent; their names still cannot be edited.
             bool editable = tasks && location.IsInsideList && TaskWorkspaceRules.ListNameEditable(CurrentList, AppState.Current.Settings.TaskLists);
-            // 2.38: design A has no ⋯ beside the open list's name; its actions are the icons of _listIcons.
+            // Fluent uses the same action row as the task cards. Other designs retain their menu.
             _listMoreButton.Visibility = !_left && editable ? Visibility.Visible : Visibility.Collapsed;
-            bool listIcons = _left && tasks && location.IsInsideList && CurrentList != null;
+            bool listIcons = _left && tasks && !Searching && location.IsInsideList && CurrentList != null;
             _listIcons.Visibility = listIcons ? Visibility.Visible : Visibility.Collapsed;
             if (listIcons) WorkspaceUi.FillInlineIcons(_listIcons, ListMenu(CurrentList, CurrentList!.Id), action => "current-" + action);
             else _listIcons.Children.Clear();
+            if (_listHeading != null)
+            {
+                var settings = AppState.Current.Settings;
+                _listHeading.Configure(settings, listIcons && _listIcons.Children.Count > 0);
+                // A 32 px replacement button needs a little more room than a line of small text.
+                // Together with the heading's 12 px margin this leaves 6 px before New task.
+                _count.MinHeight = listIcons && settings.ActionIcons == ActionIconModes.OnHover
+                    && settings.CardActions.Style == CardActionSettings.ReplaceLabels ? 26 : 0;
+            }
             // Design A (round 3): the name itself opens the editor, so there is no separate Edit list… button.
             _editListButton.Visibility = editable && !_left ? Visibility.Visible : Visibility.Collapsed;
             if (_left)
