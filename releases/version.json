@@ -1,9 +1,9 @@
 {
-  "versionCode": 245009999,
-  "versionName": "2.45.0",
-  "apk": "Remindly_2.45.0.apk",
-  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.45.0/Remindly_2.45.0.apk",
-  "sha256": "18516cf92e1f6dd9112cdd900a3fa868a0cb17c22ef3a4e1b6048ebd0a8a9c8b",
+  "versionCode": 246009999,
+  "versionName": "2.46.0",
+  "apk": "Remindly_2.46.0.apk",
+  "apkUrl": "https://github.com/krishnabhunia/Remindly-App/releases/download/v2.46.0/Remindly_2.46.0.apk",
+  "sha256": "a389eda8c0aa8368689264bd2d2eb55b60ab9c89f288fe16aefd6e55c0bad839",
   "sizeBytes": 16779297,
-  "notes": "Round 8, part 3 of 3 (designs approved 19 December 2026, \"Perfect and Build\"). Windows and Android.\nAdded\n\u2022 Today's Pending rings at a regular gap while it has pending tasks: every 15, 30 or 45 minutes, or every 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 or 20 hours. It starts on, every 30 minutes, between 08:00 and 22:00, and it can be turned off. The rings sit on fixed times of the day (08:00, 08:30, 09:00 \u2026), so the phone and the PC ring at the same moments.\n\u2026"
+  "notes": "Round 9 (designs approved 20 December 2026, \"implement everything with options in settings\") and round 9c (approved 20 December 2026: one line of facts, icons below, the box selects, everything left aligned). Windows, design A.\nAdded\n\u2022 Settings \u203a Appearance \u203a List and task cards chooses how the Tasks page draws its lists and tasks: A \u00b7 Compact rows (the new default), B \u00b7 Tiles, C \u00b7 Two panes, D \u00b7 Board, or Classic (the cards as they were up to 2.45). The page changes at once. The choice is kept on this PC and found by the Settings search (\"cards\", \"tiles\", \"board\", \"kanban\" \u2026).\n\u2026"
 }
