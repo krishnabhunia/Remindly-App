@@ -52,6 +52,10 @@ public static class VoicePalette
     {
         var words = Words(said);
         if (words.Count == 0) return Array.Empty<PaletteCommand>();
+        // Matching uses the lower-case words; what Add and Search keep is the text as said or typed after the command
+        // words, so "add Email Alice@example.com at 10:30" keeps its capitals and punctuation.
+        var starts = WordStarts(said);
+        string AsSaid(List<string> target) => said!.Substring(starts[words.Count - target.Count]).Trim();
         var liveLists = TaskLists.Live(lists).ToList();
         var openable = liveLists.Select(l => (Id: l.Id, l.Name))
             .Append((TaskLists.UngroupedId, TaskLists.UngroupedName)).ToList();
@@ -90,7 +94,7 @@ public static class VoicePalette
                 case PaletteKind.Add:
                 {
                     if (target.Count == 0) break;
-                    var add = VoiceCommands.Parse(string.Join(' ', target), VoiceMode.Add, lists);
+                    var add = VoiceCommands.Parse(AsSaid(target), VoiceMode.Add, lists);
                     if (add.Kind != VoiceKind.Add) break;
                     string where = add.ListName is { } listName ? " → " + listName : "";
                     found.Add(new PaletteCommand(kind, verb, add.Text + where, named ? 0.4 * weight + 0.45 : 0.3,
@@ -100,7 +104,7 @@ public static class VoicePalette
                 case PaletteKind.Search:
                 {
                     if (target.Count == 0) break;
-                    string query = string.Join(' ', target);
+                    string query = AsSaid(target);
                     found.Add(new PaletteCommand(kind, verb, "“" + query + "”", named ? 0.4 * weight + 0.42 : 0.28, Text: query));
                     break;
                 }
@@ -220,6 +224,22 @@ public static class VoicePalette
         while (kept.Count > 1 && kept[0] is "the" or "my" or "list") kept.RemoveAt(0);
         if (kept.Count > 1 && kept[^1] == "list") kept.RemoveAt(kept.Count - 1);
         return kept;
+    }
+
+    /// <summary>Where each of <see cref="Words"/> starts in the text, so the text after a word can be kept as it was.</summary>
+    private static List<int> WordStarts(string? text)
+    {
+        var starts = new List<int>();
+        bool inWord = false;
+        string t = text ?? "";
+        for (int i = 0; i < t.Length; i++)
+        {
+            char c = t[i];
+            if (char.IsLetterOrDigit(c)) { if (!inWord) { starts.Add(i); inWord = true; } }
+            else if (c is '\'' or '’') continue;
+            else inWord = false;
+        }
+        return starts;
     }
 
     /// <summary>Lower-case words of letters and digits: "Today's Pending!" → todays, pending.</summary>

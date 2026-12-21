@@ -95,6 +95,23 @@ public class VoicePaletteTests
     }
 
     [Fact]
+    public void Add_and_Search_keep_the_text_as_typed_after_the_command_words()
+    {
+        var add = VoicePalette.Suggest("add Email Alice@example.com at 10:30", Lists, Tasks, max: 10)
+            .First(c => c.Kind == PaletteKind.Add);
+        Assert.Equal("Email Alice@example.com at 10:30", add.Text);
+
+        var search = VoicePalette.Suggest("search for alice@example.com", Lists, Tasks, max: 10)
+            .First(c => c.Kind == PaletteKind.Search);
+        Assert.Equal("alice@example.com", search.Text);
+        Assert.Equal("“alice@example.com”", search.Target);
+
+        // Leading spaces and a word with an apostrophe still split where the words do.
+        var spaced = VoicePalette.Suggest("  search   Today's list!", Lists, Tasks, max: 10).First(c => c.Kind == PaletteKind.Search);
+        Assert.Equal("Today's list!", spaced.Text);
+    }
+
+    [Fact]
     public void Without_a_command_word_the_closest_names_are_offered_and_Add_and_Search_stay_possible()
     {
         var found = VoicePalette.Suggest("buy milk", Lists, Tasks, max: 10);

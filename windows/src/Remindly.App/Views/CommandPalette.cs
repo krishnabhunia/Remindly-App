@@ -128,7 +128,7 @@ public sealed partial class ItemsView
         PaintMic(true);
         _paletteHint.Text = "Listening… say a command, for example “Done pay electricity bill” or “Open Groceries”.";
         var heard = await VoiceInput.ListenOnceAsync(VoicePalette.CommandWords, PaletteNames());
-        if (round != _paletteRound || !PaletteOpen) return;
+        if (!StillListening(round)) return;
         PaintMic(false);
         if (heard.Problem != null) { _paletteHint.Text = heard.Problem; return; }
         if (heard.Text == null) { PaletteRefresh(); return; }
@@ -137,13 +137,25 @@ public sealed partial class ItemsView
         // A second, short listen for the number only. Typing or a key stops it.
         PaintMic(true);
         var choice = await VoiceInput.ListenOnceAsync(onlyWords: VoicePalette.ChoiceWords);
-        if (round != _paletteRound || !PaletteOpen) return;
+        if (!StillListening(round)) return;
         PaintMic(false);
         if (VoicePalette.Choice(choice.Text) is int place)
         {
             if (place < 0) ClosePalette();
             else PaletteRun(place);
         }
+    }
+
+    /// <summary>
+    /// A listen counts only while it is the latest one and the palette is on screen. Leaving the Tasks page keeps this
+    /// view (and the palette's own Visible) for later, so "one" said on another page must not run a command here.
+    /// </summary>
+    private bool StillListening(int round)
+    {
+        if (round != _paletteRound || !PaletteOpen) return false;
+        if (_palette.IsVisible) return true;
+        PaintMic(false);
+        return false;
     }
 
     /// <summary>The words heard go into the box as if typed, and the closest commands are shown.</summary>

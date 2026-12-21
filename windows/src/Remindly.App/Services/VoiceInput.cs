@@ -42,11 +42,14 @@ internal static class VoiceInput
             var info = Pick();
             if (info == null) { done.SetResult(new VoiceHeard(null, NoRecogniser)); return done.Task; }
             engine = new SpeechRecognitionEngine(info);
-            if (onlyWords is { Count: > 0 }) engine.LoadGrammar(new Grammar(new GrammarBuilder(new Choices(onlyWords.ToArray()))) { Name = "choices" });
+            // A grammar is built in the Windows display language unless told otherwise; it must be the recogniser's
+            // own (an English (India) recogniser on an English (US) desktop), or it fails to load.
+            if (onlyWords is { Count: > 0 })
+                engine.LoadGrammar(new Grammar(new GrammarBuilder(new Choices(onlyWords.ToArray())) { Culture = info.Culture }) { Name = "choices" });
             else
             {
                 engine.LoadGrammar(new DictationGrammar { Weight = 0.5f });
-                if (commandWords is { Count: > 0 }) LoadCommands(engine, commandWords, names);
+                if (commandWords is { Count: > 0 }) LoadCommands(engine, info.Culture, commandWords, names);
             }
         }
         catch (Exception) { done.SetResult(new VoiceHeard(null, NoRecogniser)); return done.Task; }
@@ -77,11 +80,12 @@ internal static class VoiceInput
     }
 
     /// <summary>The palette's own phrases: a command word, then (optionally) a task or list name, heard before dictation.</summary>
-    private static void LoadCommands(SpeechRecognitionEngine engine, IReadOnlyList<string> commandWords, IReadOnlyList<string>? names)
+    private static void LoadCommands(SpeechRecognitionEngine engine, System.Globalization.CultureInfo culture,
+        IReadOnlyList<string> commandWords, IReadOnlyList<string>? names)
     {
         try
         {
-            var phrase = new GrammarBuilder(new Choices(commandWords.ToArray()));
+            var phrase = new GrammarBuilder(new Choices(commandWords.ToArray())) { Culture = culture };
             // The recogniser's limit on one list of choices is large, but a very long list makes it slow to load.
             var known = (names ?? Array.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= 120)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(400).ToArray();
