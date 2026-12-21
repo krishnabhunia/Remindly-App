@@ -323,6 +323,11 @@ public sealed record AppSettings
     /// </summary>
     public string ActionIcons { get; init; } = ActionIconModes.Default;
     /// <summary>
+    /// How design A draws the list cards and task cards of the Tasks page: one of <see cref="CardLayouts"/> (2.46,
+    /// round 9). This PC's appearance choice; preserved on import and never published to Android's settings.
+    /// </summary>
+    public string CardLayout { get; init; } = CardLayouts.Default;
+    /// <summary>
     /// The Settings tab used last (<see cref="SettingsTabs"/>, 2.39), so Settings opens there again. Empty: General.
     /// Kept on this PC only: preserved on import and never published to Android's settings.
     /// </summary>

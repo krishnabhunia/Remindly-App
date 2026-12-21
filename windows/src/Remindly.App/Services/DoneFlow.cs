@@ -37,6 +37,26 @@ internal static class DoneFlow
     /// <summary>A countdown started or was cancelled: the visible page should redraw its cards.</summary>
     public static event Action? Changed;
 
+    // Round 9c: Done for several selected tasks starts (or undoes) their countdowns together; the page redraws once.
+    private static int _hold;
+    private static bool _held;
+    private static void Raise()
+    {
+        if (_hold > 0) { _held = true; return; }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Runs <paramref name="work"/>; the countdowns it starts or cancels redraw the page once, at the end.</summary>
+    public static void Batch(Action work)
+    {
+        _hold++;
+        try { work(); }
+        finally
+        {
+            if (--_hold == 0 && _held) { _held = false; Changed?.Invoke(); }
+        }
+    }
+
     public static string Key(Item item) => "item:" + item.Id;
     public static string Key(CallReminder call) => "call:" + call.Id;
 
@@ -67,7 +87,7 @@ internal static class DoneFlow
         _pending[key] = pending;
         timer.Start();
         EnsureTick();
-        Changed?.Invoke();
+        Raise();
     }
 
     /// <summary>UNDO or unticking during the countdown: the item stays active and nothing was saved.</summary>
@@ -75,7 +95,7 @@ internal static class DoneFlow
     {
         if (!_pending.Remove(key, out var p)) return;
         p.Timer.Stop();
-        Changed?.Invoke();
+        Raise();
     }
 
     /// <summary>Stops every countdown without saving (design switch, tests).</summary>
@@ -84,7 +104,7 @@ internal static class DoneFlow
         foreach (var p in _pending.Values) p.Timer.Stop();
         bool any = _pending.Count > 0;
         _pending.Clear();
-        if (any) Changed?.Invoke();
+        if (any) Raise();
     }
 
     /// <summary>Untick in Done: the card slides out, then commit runs and the item glows when it is next shown.</summary>

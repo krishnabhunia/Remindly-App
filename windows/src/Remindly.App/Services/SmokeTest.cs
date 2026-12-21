@@ -39,6 +39,11 @@ public static class SmokeTest
         main.Show(); await Idle();
         var groceries = state.Lists.First(l => l.Name == "Groceries");
         Check(state.Settings.Design == Designs.Fluent, "design A is the default");
+        // 2.46 (round 9): a new profile starts on Compact rows. The checks written for the cards of 2.45 run on the
+        // Classic choice, which stays in Settings; CardDeckSmoke checks the four new layouts after them.
+        Check(state.Settings.CardLayout == CardLayouts.Rows && CardLayouts.Default == CardLayouts.Rows, "list and task cards: Compact rows is the default");
+        state.UpdateSettingsQuiet(s => s with { CardLayout = CardLayouts.Classic });
+        main.Restyle(); await Idle();
         foreach (var design in Designs.All)
         {
             main.ChooseDesign(design.Code); await Idle();
@@ -137,6 +142,7 @@ public static class SmokeTest
         Check(File.Exists(AppPaths.DataFile), "data saved");
 
         await TaskWorkspaceSmoke.Run(main, Check, Capture);
+        await CardDeckSmoke.Run(main, Check, Capture);
     }
 
     /// <summary>Design D3 — Windows profiles: chip, title, Settings → Profiles (once), the dialogs, the cap, the reminder card.</summary>

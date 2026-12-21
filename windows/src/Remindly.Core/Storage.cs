@@ -286,6 +286,7 @@ public static class DataStore
             StartupMaxPopups = StartupAlerts.NormalizeMax(s.StartupMaxPopups),
             PopupLayout = PopupLayouts.Normalize(s.PopupLayout),
             ButtonsSide = ButtonSides.Normalize(s.ButtonsSide),
+            CardLayout = CardLayouts.Normalize(s.CardLayout),
             TextScale = TextStyleRules.NormalizeScale(s.TextScale),
             TextStyles = TextStyleRules.Normalize(s.TextStyles),
             DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),
