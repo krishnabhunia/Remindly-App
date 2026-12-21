@@ -16,18 +16,15 @@ public readonly record struct TaskLocation(long? ListId, string QuickView = "ALL
 public sealed record TaskPageMemory(string Search = "", bool Done = false,
     double Vertical = 0, double Horizontal = 0, string Draft = "", long? Destination = null);
 
-/// <summary>Round 6 appearance preference, stored on this PC only. Keyboard access always reveals the actions.</summary>
+/// <summary>Shared by all task cards and by the Fluent list and header actions.</summary>
 public static class ActionIconModes
 {
-    public const string Always = "ALWAYS", OnHover = "ON_HOVER", Default = Always;
+    public const string Always = "ALWAYS", OnHover = "ON_HOVER", Default = OnHover;
 
     public static string Normalize(string? code) =>
-        string.Equals(code?.Trim(), OnHover, StringComparison.OrdinalIgnoreCase) ? OnHover : Always;
+        string.Equals(code?.Trim(), Always, StringComparison.OrdinalIgnoreCase) ? Always : Default;
 
-    /// <summary>
-    /// Hidden icons retain their place and keyboard access in the view. Designs B, C and D keep their existing
-    /// visibility regardless of the preference selected for Fluent.
-    /// </summary>
+    /// <summary>Visibility for list and header actions. Task cards handle their own popup in every design.</summary>
     public static bool Show(string? design, string? preference, bool pointerOver, bool keyboardFocusWithin) =>
         !Designs.ButtonsLeft(design) || Normalize(preference) == Always || pointerOver || keyboardFocusWithin;
 }

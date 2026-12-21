@@ -487,6 +487,85 @@ public sealed class SettingsView : Grid, IPage
     }
 
     // ── Appearance (Windows; macOS when its app exists — never on Android) ──
+    private static StackPanel ActionIconSettings(AppState state)
+    {
+        var current = CardActionSettings.Normalize(state.Settings.CardActions);
+        var modes = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var panel = Ui.Stack(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"),
+            SettingRow("settings-action-visibility-row", "Show action icons",
+                "In hover mode, Tab also reveals the actions.", modes));
+
+        ComboBox Field<T>(string key, string label, IEnumerable<(T, string)> options, T value,
+            Func<CardActionSettings, T, CardActionSettings> change)
+        {
+            string id = "settings-action-" + key;
+            var box = Choice(id, label, options, value, selected =>
+                state.UpdateSettingsQuiet(s => s with { CardActions = change(s.CardActions, selected) }), 240);
+            panel.Children.Add(SettingRow(id + "-row", label, null, box));
+            return box;
+        }
+
+        static IEnumerable<(int, string)> Times(IReadOnlyList<int> values) =>
+            values.Select(ms => (ms, ms == 0 ? "None" : $"{ms} ms"));
+
+        var style = Field("style", "Icon popup style", new[]
+        {
+            (CardActionSettings.Floating, "Floating bar"),
+            (CardActionSettings.Expanding, "Row opens below the text"),
+            (CardActionSettings.ReplaceLabels, "Icons in place of the labels"),
+        }, current.Style, (s, v) => s with { Style = v });
+        var placement = Field("placement", "Floating bar place",
+            new[] { (false, "Below the task text"), (true, "Above the task text") }, current.Above, (s, v) => s with { Above = v });
+        var animation = Field("animation", "Animation", new[] { (true, "Fade"), (false, "None") },
+            current.Fade, (s, v) => s with { Fade = v });
+        var reducedMotion = Ui.Sub("Windows animation effects are off. Task actions will appear and disappear without fading.");
+        panel.Children.Add(reducedMotion);
+        var fadeIn = Field("fade-in", "Fade-in time", Times(CardActionSettings.FadeTimes),
+            current.FadeInMs, (s, v) => s with { FadeInMs = v });
+        var fadeOut = Field("fade-out", "Fade-out time", Times(CardActionSettings.FadeTimes),
+            current.FadeOutMs, (s, v) => s with { FadeOutMs = v });
+        var showDelay = Field("show-delay", "Wait before showing", Times(CardActionSettings.ShowDelays),
+            current.ShowDelayMs, (s, v) => s with { ShowDelayMs = v });
+        var hideDelay = Field("hide-delay", "Wait before hiding", Times(CardActionSettings.HideDelays),
+            current.HideDelayMs, (s, v) => s with { HideDelayMs = v });
+
+        void UpdateControls()
+        {
+            bool hover = ActionIconModes.Normalize(state.Settings.ActionIcons) == ActionIconModes.OnHover;
+            bool motion = SystemParameters.ClientAreaAnimation;
+            var settings = state.Settings.CardActions;
+            style.IsEnabled = showDelay.IsEnabled = hideDelay.IsEnabled = hover;
+            placement.IsEnabled = hover && settings.Style == CardActionSettings.Floating;
+            animation.IsEnabled = hover && motion;
+            fadeIn.IsEnabled = fadeOut.IsEnabled = hover && motion && settings.Fade;
+            reducedMotion.Visibility = hover && !motion ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        foreach (var (code, label) in new[]
+        {
+            (ActionIconModes.OnHover, "Popup on hover"),
+            (ActionIconModes.Always, "Always shown"),
+        })
+        {
+            var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(state.Settings.ActionIcons) == code, () =>
+            {
+                state.UpdateSettingsQuiet(s => s with { ActionIcons = code });
+                UpdateControls();
+            });
+            modes.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + code.ToLowerInvariant(), label));
+        }
+        style.SelectionChanged += (_, _) => UpdateControls();
+        animation.SelectionChanged += (_, _) => UpdateControls();
+        void MotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdateControls();
+        }
+        panel.Loaded += (_, _) => { SystemParameters.StaticPropertyChanged += MotionChanged; UpdateControls(); };
+        panel.Unloaded += (_, _) => SystemParameters.StaticPropertyChanged -= MotionChanged;
+        UpdateControls();
+        return panel;
+    }
+
     private StackPanel LookSection(AppState state)
     {
         var s = state.Settings;
@@ -513,24 +592,9 @@ public sealed class SettingsView : Grid, IPage
             }
             look.Children.Add(SettingRow("settings-buttons-side", "Buttons side", "Where buttons, Undo and row actions line up. Names and text stay on the left.", sides));
         }
+        look.Children.Add(ActionIconSettings(state));
         if (Designs.ButtonsLeft(s.Design))
         {
-            look.Children.Add(WorkspaceUi.Identify(Ui.Header("Action icons"), "settings-action-icons", "Action icons"));
-            var icons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-            foreach (var (code, label) in new[]
-            {
-                (ActionIconModes.Always, "Always shown (default)"),
-                (ActionIconModes.OnHover, "When you point at a row"),
-            })
-            {
-                var choice = code;
-                var chip = Ui.Chip(label, "actionicons", ActionIconModes.Normalize(s.ActionIcons) == choice,
-                    () => state.UpdateSettingsQuiet(x => x with { ActionIcons = choice }));
-                icons.Children.Add(WorkspaceUi.Identify(chip, "settings-action-icons-" + choice.ToLowerInvariant(), label));
-            }
-            look.Children.Add(icons);
-            look.Children.Add(Ui.Sub("Task and list actions also appear when you reach a row with Tab. This setting changes only this PC."));
-
             // 2.46 (round 9): how the list cards and task cards of the Tasks page are drawn.
             look.Children.Add(WorkspaceUi.Identify(Ui.Header("List and task cards"), "settings-card-layout", "List and task cards"));
             var layouts = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };

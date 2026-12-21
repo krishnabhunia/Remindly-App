@@ -317,11 +317,10 @@ public sealed record AppSettings
     public int DefaultDueHour { get; init; } = 9;
     public int DeviceTag { get; init; }
     public string Design { get; init; } = Designs.Default;
-    /// <summary>
-    /// Design A's task and list action icons: always visible, or revealed by pointer/keyboard focus.
-    /// This PC's appearance choice; preserved on import and never published to Android's settings.
-    /// </summary>
+    /// <summary>Local visibility preference for task actions and for Fluent's list and header actions.</summary>
     public string ActionIcons { get; init; } = ActionIconModes.Default;
+    /// <summary>Only on this PC. Retained when switching to always visible actions or importing a backup.</summary>
+    public CardActionSettings CardActions { get; init; } = new();
     /// <summary>
     /// How design A draws the list cards and task cards of the Tasks page: one of <see cref="CardLayouts"/> (2.46,
     /// round 9). This PC's appearance choice; preserved on import and never published to Android's settings.

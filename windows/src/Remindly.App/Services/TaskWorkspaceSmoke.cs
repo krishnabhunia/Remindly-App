@@ -63,9 +63,9 @@ internal static class TaskWorkspaceSmoke
                 Check(Require<Button>(view, "workspace-new").Content.ToString() == "+ New task", "inside list cannot create a list");
                 Check(Require<Button>(view, "crumb-lists").IsVisible, "Lists breadcrumb is visible");
                 Check(Require<Button>(view, "task-back").IsVisible, "Back is visible");
-                // 2.38: design A shows the list's actions as icons beside its name; B, C and D keep the ⋯ menu.
+                // Fluent exposes the list's actions in its heading. B, C and D keep the ⋯ menu.
                 Check(Designs.ButtonsLeft(design.Code) ? Require<StackPanel>(view, "current-list-icons").IsVisible && Find<Button>(view, "current-list-menu") == null
-                    : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are visible inside the list");
+                    : Require<Button>(view, "current-list-menu").IsVisible, "the list's actions are available inside the list");
                 Check(Require<RadioButton>(view, "filter-active").IsChecked == true, "Active initially selected");
                 Click(Require<Button>(view, $"edit-task-{item.Id}"));
                 await Idle();
@@ -73,22 +73,30 @@ internal static class TaskWorkspaceSmoke
                 var editor = Application.Current.Windows.OfType<ItemEditor>().Single();
                 editor.Close();
                 await Idle();
-                var checkbox = Require<CheckBox>(view, $"complete-task-{item.Id}");
-                checkbox.IsChecked = true;
-                checkbox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                bool classic = design.Code == Designs.Fluent;
+                void StartDone()
+                {
+                    if (classic)
+                    {
+                        var checkbox = Require<CheckBox>(view, $"complete-task-{item.Id}");
+                        checkbox.IsChecked = true;
+                        checkbox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    }
+                    else Click(Require<Button>(view, $"task-done-{item.Id}"));
+                }
+                StartDone();
                 await Idle();
-                Check(!state.Item(item.Id)!.Done && DoneFlow.IsPending(DoneFlow.Key(item)), "tick starts the phone's countdown; nothing saved yet");
+                Check(!state.Item(item.Id)!.Done && DoneFlow.IsPending(DoneFlow.Key(item)), "Done starts the phone's countdown; nothing saved yet");
                 Check(Require<Border>(view, $"done-countdown-item-{item.Id}").IsVisible, "Moving to Done chip is shown on the card");
-                Check(Require<CheckBox>(view, $"complete-task-{item.Id}").IsChecked == true, "checkbox stays ticked during the countdown");
+                if (classic) Check(Require<CheckBox>(view, $"complete-task-{item.Id}").IsChecked == true, "checkbox stays ticked during the countdown");
+                else Check(Require<CheckBox>(view, $"select-task-{item.Id}").IsChecked == false, "Done does not select the card");
                 Click(Require<Button>(view, $"done-undo-item-{item.Id}"));
                 await Idle();
                 Check(!DoneFlow.IsBusy(DoneFlow.Key(item)) && !state.Item(item.Id)!.Done, "UNDO keeps the task active");
                 Check(!Descendants(view).OfType<Border>().Any(b => AutomationProperties.GetAutomationId(b) == $"done-countdown-item-{item.Id}"), "UNDO removes the chip");
-                checkbox = Require<CheckBox>(view, $"complete-task-{item.Id}");
-                checkbox.IsChecked = true;
-                checkbox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                StartDone();
                 Check(await Until(() => state.Item(item.Id)!.Done, 4000), "after the countdown and the green tick the task is Done");
-                Check(!Application.Current.Windows.OfType<ItemEditor>().Any(), "checkbox does not open editor");
+                Check(!Application.Current.Windows.OfType<ItemEditor>().Any(), "Done does not open editor");
                 state.Revive(state.Item(item.Id)!);
                 await Idle();
                 Click(Require<Button>(view, "task-back"));
@@ -248,6 +256,8 @@ internal static class TaskWorkspaceSmoke
         check(Find<Button>(view, "voice-command") is { IsVisible: true } && Find<Button>(view, "voice-add") is { IsVisible: true }
                 && Find<Button>(view, "voice-search") is { IsVisible: true },
             p + "a Voice button in the action bar and a mic beside quick add and beside the search box");
+        check(new[] { "voice-add", "voice-search" }.All(id => Require<Button>(view, id).FontFamily.Source == Ui.IconFont.Source),
+            p + "both microphones use the Windows icon font");
         var voiceBar = Require<Border>(view, "voice-bar");
         check(!voiceBar.IsVisible, p + "the voice bar is hidden until a mic is used");
 
@@ -1069,7 +1079,9 @@ internal static class TaskWorkspaceSmoke
             if (left && bar != null)
             {
                 var title = Require<Button>(view, "edit-current-list-name");
-                check(title.IsHitTestVisible && SameRow<DockPanel>(title, Require<Button>(view, "current-list-share")), p + "the action icons sit beside the open list's name");
+                var heading = Require<Panel>(view, "current-list-heading");
+                check(title.IsHitTestVisible && Ancestors(title).Contains(heading)
+                    && Find<Button>(heading, "current-list-share") != null, p + "the open list has an editable title and its own actions");
                 Click(title);
                 await Idle();
                 check(Application.Current.Windows.OfType<TaskListEditor>().Count() == 1, p + "one click on the open list's name opens its editor");
@@ -1084,11 +1096,10 @@ internal static class TaskWorkspaceSmoke
                     p + "Add sits right after the quick-add box");
             }
 
-            // Task row: name opens the editor, row actions beside the name, UNDO on the ticked row.
+            // Classic keeps its inline actions. The other designs use the shared task deck.
             var taskName = Require<Button>(view, $"edit-task-{item.Id}");
-            var delete = Find<Button>(view, $"task-delete-{item.Id}");
-            check((delete != null) == left, p + (left ? "Delete sits on the task's row" : "task rows keep their layout"));
-            if (delete != null)
+            var delete = Require<Button>(view, $"task-delete-{item.Id}");
+            if (left)
             {
                 check(SameRow<WrapPanel>(taskName, delete) && SameRow<WrapPanel>(taskName, Require<Button>(view, $"task-done-{item.Id}"))
                     && Find<Button>(view, $"task-menu-{item.Id}") == null,
@@ -1106,14 +1117,26 @@ internal static class TaskWorkspaceSmoke
                 taskEditor.Close();
                 await Idle();
             }
-            var box = Require<CheckBox>(view, $"complete-task-{item.Id}");
-            box.IsChecked = true;
-            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (left)
+            {
+                var box = Require<CheckBox>(view, $"complete-task-{item.Id}");
+                box.IsChecked = true;
+                box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            else
+            {
+                var taskActions = Require<Panel>(view, $"task-row-actions-{item.Id}");
+                var done = Require<Button>(view, $"task-done-{item.Id}");
+                check(Ancestors(done).Contains(taskActions) && Ancestors(delete).Contains(taskActions) && Find<Button>(view, $"task-menu-{item.Id}") == null,
+                    p + "the task deck has Done and Delete together on its action row");
+                Click(done);
+            }
             await Idle();
             var undo = Require<Button>(view, $"done-undo-item-{item.Id}");
-            check(SameRow<WrapPanel>(Require<Button>(view, $"edit-task-{item.Id}"), undo) == left,
-                p + (left ? "UNDO sits on the ticked row, beside the name" : "the countdown strip keeps its place"));
-            if (left) check(Find<Button>(view, $"task-delete-{item.Id}") == null, p + "the row actions step aside while the countdown runs");
+            check(left ? SameRow<WrapPanel>(Require<Button>(view, $"edit-task-{item.Id}"), undo)
+                    : Ancestors(undo).Contains(Require<Border>(view, $"task-icon-line-{item.Id}")),
+                p + (left ? "UNDO sits on the ticked row, beside the name" : "UNDO appears in the action row"));
+            check(Find<Button>(view, $"task-delete-{item.Id}") == null, p + "the row actions step aside while the countdown runs");
             Click(undo);
             await Idle();
             check(!state.Item(item.Id)!.Done && !DoneFlow.IsBusy(DoneFlow.Key(item)), p + "UNDO on the row keeps the task Active");
@@ -1301,13 +1324,14 @@ internal static class TaskWorkspaceSmoke
         var state = AppState.Current;
         var oldPhone = state.Phone;
         string oldIcons = state.Settings.ActionIcons;
+        var oldActions = state.Settings.CardActions;
         long now = state.Now;
         var list = new TaskList { Id = Ids.Next(), Name = "R6 Icon actions", CreatedAt = now, UpdatedAt = now };
         var recurring = TaskListCycle.WithType(new TaskList { Id = Ids.Next(), Name = "R6 Daily icons", CreatedAt = now, UpdatedAt = now },
             true, "DAILY", null, 1, "D", 0, now);
         state.UpdateSettings(s => TaskLists.EnsurePending(TaskLists.Mirror(s with
         {
-            ActionIcons = ActionIconModes.Always,
+            ActionIcons = ActionIconModes.Always, CardActions = new(),
             TaskLists = s.TaskLists.Append(list).Append(recurring).ToList(),
             Phone = s.Phone with { TasksMoveDelaySec = 3, DeleteStyle = "UNDO", TabGestureOv = new() },
         }), now));
@@ -1380,8 +1404,9 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             await OpenSettingsTab(main, SettingsTabs.Appearance);
             Check(Require<RadioButton>(main, "settings-action-icons-always").IsChecked == true
-                && Require<RadioButton>(main, "settings-action-icons-on_hover").IsVisible,
-                "Appearance offers Always shown by default and When you point at a row");
+                && Require<RadioButton>(main, "settings-action-icons-on_hover").IsVisible
+                && !Require<ComboBox>(main, "settings-action-style").IsEnabled,
+                "Appearance keeps Always shown and disables hover settings while actions are always visible");
             main.Go(main.TasksTab);
             await Idle();
             var view = (ItemsView)main.Page.Content;
@@ -1753,6 +1778,36 @@ internal static class TaskWorkspaceSmoke
             await OpenSettingsTab(main, SettingsTabs.Appearance);
             Require<RadioButton>(main, "settings-action-icons-on_hover").IsChecked = true;
             Check(state.Settings.ActionIcons == ActionIconModes.OnHover, "the row-hover choice is saved from Appearance");
+            ComboBox ActionSetting(string key) => Require<ComboBox>(main, "settings-action-" + key);
+            void PickAction(string key, object value)
+            {
+                var box = ActionSetting(key);
+                box.SelectedItem = box.Items.OfType<ComboBoxItem>().Single(i => Equals(i.Tag, value));
+            }
+            Check(ActionSetting("style").IsEnabled && ActionSetting("placement").IsEnabled
+                && ActionSetting("animation").IsEnabled == SystemParameters.ClientAreaAnimation
+                && ActionSetting("fade-in").IsEnabled == SystemParameters.ClientAreaAnimation
+                && ActionSetting("fade-out").IsEnabled == SystemParameters.ClientAreaAnimation,
+                "the floating popup offers placement and respects Windows animation effects");
+            PickAction("placement", true);
+            PickAction("style", CardActionSettings.Expanding);
+            Check(!ActionSetting("placement").IsEnabled && state.Settings.CardActions is { Above: true, Style: CardActionSettings.Expanding },
+                "the expanding row disables placement but remembers the floating bar position");
+            PickAction("style", CardActionSettings.ReplaceLabels);
+            PickAction("show-delay", 0);
+            PickAction("hide-delay", 0);
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                PickAction("fade-in", 100);
+                PickAction("fade-out", 500);
+                PickAction("animation", false);
+                Check(state.Settings.CardActions is { Fade: false, FadeInMs: 100, FadeOutMs: 500 }
+                    && !ActionSetting("fade-in").IsEnabled && !ActionSetting("fade-out").IsEnabled,
+                    "None disables both fade controls while preserving independent fade times");
+            }
+            Check(state.Settings.CardActions is { Style: CardActionSettings.ReplaceLabels, ShowDelayMs: 0, HideDelayMs: 0 }
+                && !ActionSetting("placement").IsEnabled,
+                "icons in place of labels and both delays are saved from Appearance");
             main.Go(main.TasksTab);
             await Idle();
             view = (ItemsView)main.Page.Content;
@@ -1760,6 +1815,16 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             card = Require<Border>(view, $"task-card-{task.Id}");
             row = Require<StackPanel>(view, $"task-row-actions-{task.Id}");
+            Require<TextBox>(view, "workspace-search").Focus();
+            await Idle();
+            // Return to the existing Tasks page after changing Always shown to Replace labels.
+            // The heading must pick up both changes without reopening the app or switching themes.
+            var headingActions = Require<Border>(view, "current-list-icon-line");
+            var headingCounts = Require<TextBlock>(view, "current-list-count");
+            Require<Button>(view, "edit-current-list-name").Focus();
+            await Idle();
+            Check(headingActions is { Opacity: 1, IsHitTestVisible: true } && headingCounts.Opacity == 0,
+                "the open-list heading uses the new label replacement setting on returning from Appearance");
             Require<TextBox>(view, "workspace-search").Focus();
             await Idle();
             Check(row.Opacity == (card.IsMouseOver ? 1 : 0) && row.IsHitTestVisible == card.IsMouseOver,
@@ -1795,22 +1860,28 @@ internal static class TaskWorkspaceSmoke
                 view = (ItemsView)main.Page.Content;
                 view.OpenTaskList(list.Id);
                 await Idle();
-                more = Require<Button>(view, $"task-menu-{task.Id}");
-                Check(more.Opacity == 1 && Ancestors(Require<Button>(view, $"edit-task-{task.Id}")).OfType<FrameworkElement>().Any(e => e.ContextMenu != null),
-                    design + " keeps its visible actions and right-click task menu");
+                var line = Require<Border>(view, $"task-icon-line-{task.Id}");
+                Require<Button>(view, $"edit-task-{task.Id}").Focus();
+                await Idle();
+                Check(line.Opacity == 1 && line.IsHitTestVisible && Find<Button>(line, $"task-done-{task.Id}") != null
+                    && Ancestors(Require<Button>(view, $"edit-task-{task.Id}")).OfType<FrameworkElement>().Any(e => e.ContextMenu != null),
+                    design + " shows task actions on keyboard focus and keeps its right-click task menu");
                 Check(ItemsView.ItemMenu(task).Tag as string != "round6-icon-panel"
                     && ItemsView.ListMenu(list, list.Id).Tag as string != "round6-icon-panel",
                     design + " keeps its existing text menus");
                 main.Go(main.SettingsTab);
                 await Idle();
-                Check(Find<FrameworkElement>(main, "settings-action-icons") == null, design + " Appearance remains unchanged");
+                await OpenSettingsTab(main, SettingsTabs.Appearance);
+                Check(Require<RadioButton>(main, "settings-action-icons-on_hover").IsChecked == true
+                    && Require<ComboBox>(main, "settings-action-style").IsVisible,
+                    design + " Appearance also offers the task action settings");
             }
         }
         finally
         {
             if (WorkspaceUi.ActiveMenu is { } menu) menu.IsOpen = false;
             DoneFlow.CancelAll();
-            state.UpdateSettings(s => s with { ActionIcons = oldIcons, Phone = oldPhone });
+            state.UpdateSettings(s => s with { ActionIcons = oldIcons, CardActions = oldActions, Phone = oldPhone });
             ItemsView.ResetSortAndFilter();
             main.ChooseDesign(Designs.Fluent);
             main.Go(main.TasksTab);
@@ -1876,7 +1947,8 @@ internal static class TaskWorkspaceSmoke
                 check(Open(SettingsTabs.General) && Shown("settings-phone") && !Shown("settings-task-share") && !Shown("settings-popup-layout") && !Shown("settings-profiles"),
                     p + "General shows General and Follows your phone, and nothing of the other tabs");
                 await OpenSettingsTab(main, SettingsTabs.Appearance);
-                check(Open(SettingsTabs.Appearance) && Shown("settings-action-icons") == own && !Shown("settings-phone"), p + "Appearance shows the designs only");
+                check(Open(SettingsTabs.Appearance) && Shown("settings-action-icons") && Shown("settings-action-style")
+                    && !Shown("settings-phone"), p + "Appearance shows action icon settings in every design");
                 await OpenSettingsTab(main, SettingsTabs.Tasks);
                 check(Open(SettingsTabs.Tasks) && Shown("settings-task-share") && Shown("settings-task-share-status") && !Shown("settings-phone"),
                     p + "Tasks & lists shows Sharing a list");

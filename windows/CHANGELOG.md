@@ -4,6 +4,15 @@ Each `## X.Y.Z` section is built into the app (ⓘ Info → What's new) and beco
 feed for that version. Write the section for the version a PR releases (beta builds of it show the same
 section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes are on GitHub Releases.
 
+## 2.47.0 — Round checkboxes and task card actions (21-Dec-2026)
+
+- **Round checkboxes** show a tick when selected. **Select all** shows a dash for a partial selection.
+- **Task names** use up to two full lines, followed by dates and tags. Point at a name to read it in full.
+- Hover or press **Tab** to reveal actions on task cards and open Fluent list headings. Hidden icons leave no empty row.
+- **Settings → Appearance → Action icons** lets you float the icons, open a row, replace labels or keep actions visible.
+  Adjust the delays and fades. Turning off Windows animation effects skips the fade.
+- **Microphone icons** now appear beside Clear and Add task.
+
 ## 2.46.0 — Four layouts for list and task cards (20-Dec-2026)
 
 Round 9 (designs approved 20 December 2026, "implement everything with options in settings") and round 9c

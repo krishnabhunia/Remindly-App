@@ -298,3 +298,29 @@ Automation ids added: `task-list-card-{id}`, `task-list-active-{id}`, `task-list
 `deck-bulk-{done|active|today|topending|move|delete}`, `deck-bulk-undo`, `list-pane`, `panes-choose`, `panes-new-list`,
 `two-panes`, `board-deck`, `board-column-{id}`, `board-more-{id}`, `board-add-{id}`, `board-empty-{id}`,
 `settings-card-layout`, `settings-card-layout-{code}`, `settings-card-layout-about`.
+
+## Round checkboxes and task card actions (Windows 2.47.0)
+
+These changes apply to task cards in Fluent's four layouts, Day Board, Command Dark and Today Hub.
+Fluent Classic keeps its earlier layout and checkbox completion behaviour. List cards retain their columns.
+
+- Select a task with its round checkbox. Use **Done** to complete it. **Select all** shows a dash when
+  some tasks are selected and a tick when all are selected. Radio buttons still use a dot.
+- The name uses up to two lines across the card. Dates and tags follow the text wherever there is room
+  and can wrap to a new line. Point at a name to read it in full or click it to edit.
+- In **Settings → Appearance → Action icons**, choose **Popup on hover** (default) or **Always shown**.
+  The first reveals actions on hover or keyboard focus and leaves no space for a hidden row.
+  The second keeps the icons under the text. These preferences stay on this PC.
+- In Fluent, the open list heading follows the same action settings. The toolbar aligns with the
+  list name. In **Icons in place of the labels**, the actions temporarily replace the task counts.
+  The name and edit pencil stay visible. Search hides list actions.
+
+| Icon popup style | What happens when the actions appear |
+|---|---|
+| Floating bar (default) | A bar opens below or above the task text. Other cards stay in place. |
+| Row opens below the text | The card expands and moves the following cards down. |
+| Icons in place of the labels | Icons temporarily replace the dates and tags. Other cards stay in place. |
+
+By default the icons wait 150 ms before appearing and 300 ms before hiding. The fade lasts 150 ms
+on the way in and 200 ms on the way out. Each time is adjustable. Set **Animation** to **None** to skip
+the fade. Turning off Windows animation effects also disables fading.

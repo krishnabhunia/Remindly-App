@@ -12,10 +12,8 @@ namespace Remindly.App.Views;
 /// 2.46 (round 9, approved 20 Dec 2026): the list cards and task cards of the Tasks page in four layouts, chosen in
 /// Settings → Appearance → List and task cards (<see cref="CardLayouts"/>). A · Compact rows, B · Tiles,
 /// C · Two panes, D · Board; Classic is the card of 2.45 in <see cref="ListCard"/> and <see cref="ItemCard"/>.
-/// Round 9c (approved 20 Dec 2026), in every layout: a card has one line of facts, left aligned in columns that
-/// line up down the deck (<see cref="DeckAlign"/>), and its action icons on the line below. Done is one of those
-/// icons, so the box on a task card selects it; the line above the cards acts on every selected task
-/// (<see cref="CardSelection"/>).
+/// List cards line up down the deck (<see cref="DeckAlign"/>). On task cards the labels follow the two-line
+/// name (<see cref="TaskCardLayout"/>). The circle selects a card for bulk actions, and Done has its own icon.
 /// </summary>
 public sealed partial class ItemsView
 {
@@ -65,9 +63,6 @@ public sealed partial class ItemsView
     {
         "list-row" => (160, 320),
         "list-tile" => (120, 200),
-        "task-" + CardLayouts.Tiles => (140, 220),
-        "task-" + CardLayouts.Panes => (180, 320),
-        "task-mini" => (120, 190),
         _ when kind.StartsWith("board-head", StringComparison.Ordinal) => (80, 230),
         _ => (180, 360),
     };
@@ -532,10 +527,10 @@ public sealed partial class ItemsView
 
     // ───────────── Task cards ─────────────
 
-    /// <summary>A task as the chosen layout draws it. Learn items and the other designs keep the Classic card.</summary>
+    /// <summary>Learn items and the explicit Classic layout in Fluent keep their original cards.</summary>
     private Border TaskCardFor(Item item, long now, Button? taskBadge = null, bool asToday = false)
     {
-        string style = item.Tab == Tab.TASKS ? DeckTaskStyle : CardLayouts.Classic;
+        string style = item.Tab != Tab.TASKS ? CardLayouts.Classic : _design == Designs.Fluent ? DeckTaskStyle : CardLayouts.Rows;
         return style == CardLayouts.Classic ? ItemCard(item, now, taskBadge: taskBadge, asToday: asToday)
             : DeckTaskCard(style, item, now, taskBadge, asToday);
     }
@@ -574,15 +569,15 @@ public sealed partial class ItemsView
     }
 
     /// <summary>
-    /// A task in one of the new layouts (round 9c): the box that selects it, one line — name, due date, day added,
-    /// other tags — and the action icons on the line below. <paramref name="mini"/>: the card of a board column.
+    /// The task name has the whole width. Dates and tags follow its last line, wrapping independently.
+    /// <paramref name="mini"/>: the card of a board column.
     /// </summary>
     private Border DeckTaskCard(string style, Item item, long now, Button? taskBadge, bool asToday, bool mini = false)
     {
         string key = DoneFlow.Key(item);
         bool picked = _picked.Contains(item.Id);
         _deckTasks.Add(item);
-        var title = OneLine(TitleButton(item, mini ? 14 : 15), item.Title, pencil: !mini);
+        var title = TitleButton(item, mini ? 14 : 15, pencil: false);
 
         // "Added Tue, 08 Dec, 19:05" in green: the day the task was created, never the day it was edited.
         TextBlock? added = null;
@@ -599,13 +594,15 @@ public sealed partial class ItemsView
 
         // The tags of varying length come last: the list (where tasks of several lists are shown), then the rest.
         var tags = new List<UIElement>();
-        if (taskBadge != null && !mini) { taskBadge.Margin = new Thickness(0, 0, 8, 0); taskBadge.VerticalAlignment = VerticalAlignment.Center; tags.Add(taskBadge); }
+        if (DueChip(item, now, asToday) is { } due) tags.Add(due);
+        if (added != null) tags.Add(added);
+        if (taskBadge != null) { taskBadge.Margin = new Thickness(0, 0, 8, 0); taskBadge.VerticalAlignment = VerticalAlignment.Center; tags.Add(taskBadge); }
         foreach (var tag in TagList(item, now, asToday))
         {
             if (tag is FrameworkElement element) element.Margin = new Thickness(0, 2, 6, 2);
             tags.Add(tag);
         }
-        if (!mini && !string.IsNullOrWhiteSpace(item.Notes))
+        if ((!mini || _design == Designs.Board) && !string.IsNullOrWhiteSpace(item.Notes))
         {
             var note = Ui.Sub(item.Notes.Trim().Replace('\n', ' '));
             note.TextWrapping = TextWrapping.NoWrap;
@@ -616,20 +613,18 @@ public sealed partial class ItemsView
             TextLook.Apply(note, TextStyleRules.TaskMeta, 12.5, ListHex(item));
             tags.Add(WorkspaceUi.Identify(note, $"task-meta-{item.Id}", note.Text));
         }
-        var line = Line(mini ? "task-mini" : "task-" + style, title, new FrameworkElement?[] { DueChip(item, now, asToday), added }, null, tags, $"task-more-{item.Id}");
-        line.Slot.MinHeight = 26;
-
-        // The icons, on their own line under the facts. While Done counts down, Undo is there instead.
-        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
-        if (DoneFlow.Strip(key) is { } strip) actions.Children.Add(strip);
-        var rowActions = Wrapping(RowActions(item, asToday));
+        var rowActions = Wrapping(RowActions(item, asToday, deck: true));
         rowActions.Margin = new Thickness(0);
-        actions.Children.Add(rowActions);
-        actions.HorizontalAlignment = WorkspaceUi.Side;
-        actions.Margin = new Thickness(0, 3, 0, 0);
-        WorkspaceUi.Identify(actions, $"task-icon-line-{item.Id}", "Actions for " + item.Title);
-
-        var card = Ui.Card(Ui.Columns("Auto,*", PickBox(item, picked), Ui.Stack(line.Slot, actions)));
+        rowActions.HorizontalAlignment = HorizontalAlignment.Left;
+        // Undo must remain reachable throughout the countdown, even with the pointer elsewhere.
+        var strip = DoneFlow.Strip(key);
+        if (strip != null) rowActions.Children.Insert(0, strip);
+        var actions = WorkspaceUi.Identify(new Border { Child = rowActions }, $"task-icon-line-{item.Id}", "Actions for " + item.Title);
+        var facts = new TaskCardLayout(title, tags);
+        WorkspaceUi.Identify(facts, $"task-facts-{item.Id}", item.Title);
+        var body = new ActionRowLayout(facts, tags, () => facts.LabelOrigin, actions);
+        body.Configure(AppState.Current.Settings, rowActions.Children.Count > 0, forceVisible: strip != null);
+        var card = Ui.Card(Ui.Columns("Auto,*", PickBox(item, picked), body));
         card.Padding = mini ? new Thickness(10, 7, 8, 6) : style == CardLayouts.Rows ? new Thickness(12, 6, 12, 5) : new Thickness(12, 8, 12, 7);
         card.Margin = new Thickness(0, 0, 0, mini ? 6 : 4);
         if (!mini && style == CardLayouts.Tiles)
@@ -642,11 +637,11 @@ public sealed partial class ItemsView
         WorkspaceUi.Identify(card, $"task-card-{item.Id}", item.Title);
         if (picked)
         {
-            // A selected card is tinted, and its icons show even when icons are set to show on hover.
             card.Background = Ui.Res("AccentSoftBrush");
             AutomationProperties.SetItemStatus(card, "Selected");
         }
-        else WorkspaceUi.WatchActionVisibility(card, rowActions);
+        if (!WorkspaceUi.ButtonsLeft) card.ContextMenu = ItemMenu(item, asToday);
+        if (rowActions.Children.Count > 0) body.Watch(card);
         if (item.Personal) card.BorderBrush = Ui.Res("AccentSoftBrush");
         return DoneFlow.Track(card, key);
     }
@@ -698,7 +693,7 @@ public sealed partial class ItemsView
         WorkspaceUi.Identify(box, $"select-task-{item.Id}", (picked ? "Selected: " : "Select: ") + item.Title);
         box.Click += (_, e) => e.Handled = true;
         box.VerticalAlignment = VerticalAlignment.Top;
-        box.Margin = new Thickness(0, 3, 10, 0);
+        box.Margin = new Thickness(0, 0, 4, 0);
         // The page is redrawn after a tick; the keyboard stays on the box that was ticked.
         if (_pickFocus == item.Id)
             box.Loaded += (_, _) => { if (_pickFocus == item.Id) { _pickFocus = null; box.Focus(); } };
