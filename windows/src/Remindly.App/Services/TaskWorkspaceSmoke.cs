@@ -531,7 +531,7 @@ internal static class TaskWorkspaceSmoke
                     && Message().Contains("2 words corrected"),
                 p + "Correct and save saves the corrected task and closes the popup");
 
-            // A spoken task is corrected at once; the voice bar offers the words as heard.
+            // A spoken task (the Add task mic) is corrected at once; the voice bar offers the words as heard.
             main.Go(main.TasksTab);
             await Idle();
             view = (ItemsView)main.Page.Content;
@@ -539,7 +539,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             var voiceBar = Require<Border>(view, "voice-bar");
             bool BarSays(string words) => Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text.Contains(words));
-            view.VoiceHeardForTest("add call teh office", VoiceMode.Command);
+            view.VoiceHeardForTest("add call teh office", VoiceMode.Add);
             await Idle();
             check(BarSays("“Call the office”") && BarSays("1 word corrected") && Find<Button>(view, "voice-as-heard") is { IsVisible: true },
                 p + "a spoken task is corrected at once and the voice bar offers Use as heard");
