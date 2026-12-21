@@ -25,7 +25,14 @@ internal static class VoiceInput
     /// <summary>True while a listen is running; a second press stops it.</summary>
     public static bool Listening => _engine != null;
 
-    public static Task<VoiceHeard> ListenOnceAsync()
+    /// <summary>
+    /// One sentence. With <paramref name="commandWords"/> (design 12.3 A, the command palette) the recogniser listens
+    /// first for those words followed by one of <paramref name="names"/> — the user's own task and list names — and
+    /// falls back to free dictation, so "dun" is heard as Done and a list name is spelt as the list spells it.
+    /// With <paramref name="onlyWords"/> it hears nothing else (the palette's "one", "two", "three").
+    /// </summary>
+    public static Task<VoiceHeard> ListenOnceAsync(IReadOnlyList<string>? commandWords = null, IReadOnlyList<string>? names = null,
+        IReadOnlyList<string>? onlyWords = null)
     {
         var done = new TaskCompletionSource<VoiceHeard>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (_engine != null) { Stop(); done.SetResult(new VoiceHeard(null, null)); return done.Task; }
@@ -35,7 +42,12 @@ internal static class VoiceInput
             var info = Pick();
             if (info == null) { done.SetResult(new VoiceHeard(null, NoRecogniser)); return done.Task; }
             engine = new SpeechRecognitionEngine(info);
-            engine.LoadGrammar(new DictationGrammar());
+            if (onlyWords is { Count: > 0 }) engine.LoadGrammar(new Grammar(new GrammarBuilder(new Choices(onlyWords.ToArray()))) { Name = "choices" });
+            else
+            {
+                engine.LoadGrammar(new DictationGrammar { Weight = 0.5f });
+                if (commandWords is { Count: > 0 }) LoadCommands(engine, commandWords, names);
+            }
         }
         catch (Exception) { done.SetResult(new VoiceHeard(null, NoRecogniser)); return done.Task; }
         try { engine.SetInputToDefaultAudioDevice(); }
@@ -62,6 +74,21 @@ internal static class VoiceInput
             done.TrySetResult(new VoiceHeard(null, NoMicrophone));
         }
         return done.Task;
+    }
+
+    /// <summary>The palette's own phrases: a command word, then (optionally) a task or list name, heard before dictation.</summary>
+    private static void LoadCommands(SpeechRecognitionEngine engine, IReadOnlyList<string> commandWords, IReadOnlyList<string>? names)
+    {
+        try
+        {
+            var phrase = new GrammarBuilder(new Choices(commandWords.ToArray()));
+            // The recogniser's limit on one list of choices is large, but a very long list makes it slow to load.
+            var known = (names ?? Array.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= 120)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(400).ToArray();
+            if (known.Length > 0) phrase.Append(new Choices(known), 0, 1);
+            engine.LoadGrammar(new Grammar(phrase) { Name = "palette", Priority = 1, Weight = 1f });
+        }
+        catch (Exception) { /* Dictation alone still works. */ }
     }
 
     /// <summary>Stops a listen that is running (Cancel, or the mic pressed again); it ends with no words.</summary>

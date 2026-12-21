@@ -18,6 +18,10 @@ namespace Remindly.App.Services;
 /// </summary>
 internal static class CardDeckSmoke
 {
+    // Design 12.2 B: a name long enough to need more than two lines in any window, so the card shows two and "…".
+    private const string WeeklyName = "R9 Weekly — bills, renewals, repairs and every paper that has to be filed or paid before the end of "
+        + "the financial year, kept together in one place so that nothing is missed when the year closes and the returns are due";
+
     public static async Task Run(MainWindow main, Action<bool, string> check, Action<Window, string> capture)
     {
         var state = AppState.Current;
@@ -28,7 +32,7 @@ internal static class CardDeckSmoke
 
         var list = new TaskList { Id = Ids.Next(), Name = "R9 Cards", CreatedAt = now, UpdatedAt = now };
         var inner = new TaskList { Id = Ids.Next(), Name = "R9 Inside", CreatedAt = now, UpdatedAt = now, ParentId = list.Id };
-        var weekly = TaskListCycle.WithType(new TaskList { Id = Ids.Next(), Name = "R9 Weekly", CreatedAt = now, UpdatedAt = now },
+        var weekly = TaskListCycle.WithType(new TaskList { Id = Ids.Next(), Name = WeeklyName, CreatedAt = now, UpdatedAt = now },
             true, "DAILY", null, 1, "D", 0, now);
         state.UpdateSettings(s => TaskLists.EnsurePending(TaskLists.Mirror(s with
         {
@@ -97,6 +101,21 @@ internal static class CardDeckSmoke
             return others.Where(tag => tag.IsVisible).All(tag => Inside(tag, host))
                 && (hidden == 0 ? !more.IsVisible : more.IsVisible && count == "+" + hidden && Inside(more, host) && more.ToolTip is string { Length: > 0 });
         }
+        // Design 12.2 B: a list's name fills the card, up to two lines, and every label after it stays inside the card.
+        bool FlowFits(long id)
+        {
+            fitNote = "the card or its line was not found";
+            var host = Find<Border>(view, ListCardId(id));
+            var flow = Find<NameFlow>(view, $"task-list-line-{id}");
+            if (host == null || flow == null) return false;
+            var words = Descendants(flow).OfType<TextBlock>().FirstOrDefault(t => t.ToolTip is string);
+            var parts = flow.Children.OfType<FrameworkElement>().Where(Shown).ToList();
+            double End(FrameworkElement part) => Math.Round(part.TranslatePoint(new Point(part.ActualWidth, 0), host).X);
+            fitNote = $"card {Math.Round(host.ActualWidth)} wide; parts end at {string.Join(", ", parts.Select(End))}; "
+                + $"name {Math.Round(words?.ActualHeight ?? -1)} high, line {words?.LineHeight}";
+            return words != null && words.ActualHeight <= 2 * words.LineHeight + 0.5 && parts.All(part => Inside(part, host))
+                && Find<Border>(view, $"task-list-more-{id}") == null;
+        }
         bool Coloured(TextBlock? text, string brush) => text?.Foreground is SolidColorBrush ink && ink.Color == ((SolidColorBrush)Ui.Res(brush)).Color;
         string ListCardId(long id) => $"task-list-card-{id}";
 
@@ -148,11 +167,19 @@ internal static class CardDeckSmoke
                 p + "three active tasks and one done read 3 active, ✓ 1 done and 25%");
             check(Under(icons, listName) && Math.Abs(At(icons).X - At(listName).X) < 4,
                 p + "the action icons are on the line below, left aligned under the name");
-            var innerActive = Require<TextBlock>(view, $"task-list-active-{inner.Id}");
-            check(Math.Abs(At(activeTag).X - At(Require<TextBlock>(view, $"task-list-active-{pendingId}")).X) < 1.5
-                && Math.Abs(At(activeTag).X - At(innerActive).X) < 1.5
-                && Math.Abs(At(activeTag).X - At(Require<TextBlock>(view, $"task-list-empty-{weekly.Id}")).X) < 1.5,
-                p + "the counts of every list start in one column, also for a list inside a list");
+            // Design 12.2 B: no columns. The counts follow right after the name, after the pencil.
+            double NameEnd(FrameworkElement name) => At(name).X + name.ActualWidth;
+            var pencil = Require<TextBlock>(view, $"edit-task-list-pencil-{list.Id}");
+            check(SameLine(listName, pencil, activeTag) && At(pencil).X >= NameEnd(listName) && At(activeTag).X > At(pencil).X
+                && At(activeTag).X - NameEnd(listName) < 48,
+                p + "the counts follow right after the name and its pencil, not in a column");
+            var weeklyName = Require<Button>(view, $"edit-task-list-{weekly.Id}");
+            var weeklyWords = (TextBlock)weeklyName.Content;
+            var weeklyEmpty = Require<TextBlock>(view, $"task-list-empty-{weekly.Id}");
+            check(weeklyWords.ActualHeight > 1.5 * weeklyWords.LineHeight && weeklyWords.ActualHeight <= 2 * weeklyWords.LineHeight + 0.5
+                && weeklyWords.TextTrimming == TextTrimming.CharacterEllipsis && weeklyName.ActualWidth > Require<Border>(view, ListCardId(weekly.Id)).ActualWidth / 2
+                && (weeklyWords.ToolTip as string) == WeeklyName && At(weeklyEmpty).Y > At(weeklyName).Y + weeklyWords.LineHeight / 2,
+                p + "a long name fills the card's width on two lines, then …, with the full name when pointed at; its tags come after the last word");
             check(Find<TextBlock>(view, $"task-list-empty-{weekly.Id}")?.Text == "No tasks yet" && Find<TextBlock>(view, $"task-list-active-{weekly.Id}") == null
                 && Find<StackPanel>(view, $"task-list-progress-{weekly.Id}") == null && Find<TextBlock>(view, $"task-list-done-{inner.Id}") == null,
                 p + "a list without tasks reads No tasks yet with no bar, and 0 done is never shown");
@@ -161,8 +188,8 @@ internal static class CardDeckSmoke
                 && Find<TextBlock>(view, "task-list-default-tag") != null && Find<TextBlock>(view, "task-list-ungrouped-tag") != null
                 && Find<TextBlock>(view, "lists-standing-heading") != null,
                 p + "tags say what a list is: lists inside, Recursive, the default list with its alarm, Un-grouped under Always here");
-            check(new[] { pendingId, TaskLists.UngroupedId, list.Id, inner.Id, weekly.Id }.All(id => LineFits(ListCardId(id), $"task-list-more-{id}")),
-                p + "a line never wraps: the tags that do not fit fold into +n, and nothing runs past the card");
+            bool rowsFit = new[] { pendingId, TaskLists.UngroupedId, list.Id, inner.Id, weekly.Id }.All(FlowFits);
+            check(rowsFit, p + "a list's name takes at most two lines and its tags go on to the next line instead of folding into +n; nothing runs past the card" + Measured(rowsFit));
             check(Find<Border>(view, ListCardId(inner.Id)) != null && Find<Button>(view, $"task-list-toggle-{list.Id}") != null,
                 p + "an open arrow shows the list inside as a card of its own");
             Click(Require<Button>(view, $"task-list-toggle-{list.Id}"));
@@ -375,8 +402,8 @@ internal static class CardDeckSmoke
             check(Find<Border>(view, ListCardId(inner.Id)) != null && Find<TextBlock>(view, $"task-list-path-{inner.Id}")?.Text.Contains(list.Name) == true
                 && Find<Button>(view, $"task-list-toggle-{list.Id}") is { } toggle && Under(toggle, Require<Button>(view, $"edit-task-list-{list.Id}")),
                 p + "a list inside another list is a tile that says where it is, shown and hidden from its parent's icon line");
-            check(new[] { pendingId, TaskLists.UngroupedId, list.Id, inner.Id, weekly.Id }.All(id => LineFits(ListCardId(id), $"task-list-more-{id}")),
-                p + "a tile's line never wraps: tags that do not fit fold into +n");
+            bool tilesFit = new[] { pendingId, TaskLists.UngroupedId, list.Id, inner.Id, weekly.Id }.All(FlowFits);
+            check(tilesFit, p + "a tile's name takes at most two lines and its tags go on to the next line inside the tile" + Measured(tilesFit));
             // The smallest window: a list tile is as wide as the page and its icons and "lists inside" button stay in it.
             double listWindow = main.Width;
             main.Width = main.MinWidth;
@@ -387,7 +414,7 @@ internal static class CardDeckSmoke
             var slimParts = (Find<Panel>(view, $"task-list-icons-{list.Id}")?.Children.OfType<FrameworkElement>() ?? Enumerable.Empty<FrameworkElement>())
                 .Append(Find<Button>(view, $"task-list-toggle-{list.Id}")).ToList();
             bool slimFits = slimTile != null && slimRow != null && Inside(slimTile, slimRow) && slimParts.Count > 1
-                && slimParts.All(part => part is { IsVisible: true } && Inside(part, slimTile)) && LineFits(ListCardId(list.Id), $"task-list-more-{list.Id}");
+                && slimParts.All(part => part is { IsVisible: true } && Inside(part, slimTile)) && FlowFits(list.Id);
             check(slimFits, p + "in the smallest window a list tile is as wide as the page, with its icons and its lists-inside button in it" + (slimFits ? "" :
                 $" [row {Math.Round(slimRow?.ActualWidth ?? -1)}; tile {Math.Round(slimTile?.ActualWidth ?? -1)}; parts end at "
                 + string.Join(", ", slimParts.Select(part => part == null || slimTile == null ? "none" : Math.Round(part.TranslatePoint(new Point(part.ActualWidth, 0), slimTile).X).ToString()))
