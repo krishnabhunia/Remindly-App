@@ -448,6 +448,13 @@ internal static class CardDeckSmoke
                 var selected = Require<Border>(view, $"task-card-{id}");
                 selected.BringIntoView();
                 await Idle();
+                // BringIntoView only guarantees the card is visible. Give the requested popup side
+                // room as well, even on a small runner desktop. Test edge avoidance separately.
+                var scroll = Ancestors(selected).OfType<ScrollViewer>().First();
+                var viewport = Ancestors(selected).OfType<ScrollContentPresenter>().First();
+                double rowTop = scroll.VerticalOffset + selected.TranslatePoint(new Point(), viewport).Y;
+                scroll.ScrollToVerticalOffset(rowTop - (viewport.ActualHeight - height) / 2);
+                await Idle();
                 var line = Require<Border>(selected, $"task-icon-line-{id}");
                 var select = Require<CheckBox>(selected, $"select-task-{id}");
                 var label = Require<TextBlock>(selected, $"task-added-{id}");
@@ -488,6 +495,23 @@ internal static class CardDeckSmoke
                 search.Focus();
                 await Idle();
                 check(Resting(), mode + "moving focus away hides the actions");
+                if (option.Style == CardActionSettings.Floating && option.Above)
+                {
+                    // At the very top there is no room above. A hidden button outside the viewport
+                    // must never count as a successful popup.
+                    scroll.MaxHeight = 120;
+                    await Idle();
+                    scroll.ScrollToVerticalOffset(rowTop);
+                    await Idle();
+                    Pointer(selected, Mouse.MouseEnterEvent);
+                    await Idle();
+                    var barTop = line.TranslatePoint(new Point(), viewport).Y;
+                    check(Under(line, name) && barTop >= 0 && barTop + line.ActualHeight <= viewport.ActualHeight + 1,
+                        mode + $"the bar flips below at the top edge [top {barTop:0}, height {line.ActualHeight:0}, viewport {viewport.ActualHeight:0}]");
+                    Pointer(selected, Mouse.MouseLeaveEvent);
+                    scroll.ClearValue(FrameworkElement.MaxHeightProperty);
+                    await Idle();
+                }
                 if (option == instant)
                 {
                     select.Focus();
