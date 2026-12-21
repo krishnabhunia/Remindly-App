@@ -112,6 +112,13 @@ public class VoicePaletteTests
     }
 
     [Fact]
+    public void Words_that_name_nothing_offer_Add_first_and_Search_second()
+    {
+        var found = Say("zebra quokka");
+        Assert.Equal(new[] { PaletteKind.Add, PaletteKind.Search }, found.Select(c => c.Kind).ToArray());
+    }
+
+    [Fact]
     public void Add_takes_its_command_word_off_once()
     {
         var add = VoicePalette.Suggest("add Add salt", Lists, Tasks, max: 10).First(c => c.Kind == PaletteKind.Add);

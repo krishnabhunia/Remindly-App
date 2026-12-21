@@ -352,24 +352,30 @@ internal static class TaskWorkspaceSmoke
         Click(Require<Button>(view, "task-back"));
         await Idle();
 
-        // Enter on an option the keyboard moved to runs that option, not the first one.
+        // Enter on an option the keyboard moved to runs that option, not the first one. Words that name no task or
+        // list are offered as 1 Add and 2 Search; Enter on Search must search and add nothing.
         view.OpenPalette(listen: false);
         await Idle();
-        box.Text = "open " + name;
+        int tasksBefore = state.LiveItems(Tab.TASKS).Count();
+        box.Text = "zebra quokka";
         await Idle();
-        var searchOption = Descendants(palette).OfType<Button>()
-            .FirstOrDefault(b => AutomationProperties.GetName(b).Contains(": Search · ") && AutomationProperties.GetAutomationId(b) != "voice-palette-option-1");
-        bool searchShown = searchOption != null;
-        if (searchOption != null)
+        string Names() => string.Join(" / ", Descendants(palette).OfType<Button>()
+            .Select(b => AutomationProperties.GetName(b)).Where(n => n.Length > 1 && char.IsDigit(n[0])));
+        string offered = Names();
+        var secondOption = Find<Button>(view, "voice-palette-option-2");
+        bool secondIsSearch = secondOption != null && AutomationProperties.GetName(secondOption).Contains(": Search · ");
+        if (secondOption != null)
         {
-            searchOption.Focus();
-            searchOption.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(searchOption), 0, Key.Enter)
+            secondOption.Focus();
+            secondOption.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(secondOption), 0, Key.Enter)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             await Idle();
         }
         var searchBox = Require<TextBox>(view, "workspace-search");
-        check(searchShown && !palette.IsVisible && searchBox.Text == "open " + name && view.CurrentLocation.ListId != list.Id,
-            p + "Enter on an option the keyboard moved to runs that option, not the first" + $" [{searchBox.Text}]");
+        check(secondIsSearch && !palette.IsVisible && searchBox.Text == "zebra quokka" && state.LiveItems(Tab.TASKS).Count() == tasksBefore,
+            p + "Enter on an option the keyboard moved to runs that option, not the first" + $" (offered: {offered}; search: {searchBox.Text})");
+        if (state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "Zebra quokka") is { } wrongly) state.DeleteForever(wrongly);
+        if (palette.IsVisible) view.ClosePalette();
         searchBox.Text = "";
         await Idle();
 
