@@ -26,6 +26,15 @@ public static class Theme
 {
     private const string FontsBase = "pack://application:,,,/";
 
+    static Theme()
+    {
+        SystemParameters.StaticPropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(SystemParameters.HighContrast) && Application.Current is { } app)
+                app.Dispatcher.InvokeAsync(() => ApplyCheckBrushes(app.Resources));
+        };
+    }
+
     public static readonly IReadOnlyDictionary<string, Palette> Palettes = new Dictionary<string, Palette>
     {
         // A · Fluent — Windows 11: grey Mica-like ground, white layer, Segoe UI Variable, indigo / green.
@@ -119,12 +128,30 @@ public static class Theme
         B("InverseBrush", p.Inverse);
         B("InverseInkBrush", p.InverseInk);
         B("InverseSubBrush", p.InverseSub);
+        ApplyCheckBrushes(r);
         r["AppFont"] = FontOf(p.Font);
         r["MonoFont"] = FontOf(p.Mono);
         r["CardRadius"] = new CornerRadius(p.CardRadius);
         r["ControlRadius"] = new CornerRadius(p.ControlRadius);
         TextLook.ApplyResources(r);   // step 6: the font and colour chosen for "Everything"
         Changed?.Invoke();
+    }
+
+    // The selection colour stays indigo in Task and Shop. A lighter rim keeps it visible on dark cards.
+    private static void ApplyCheckBrushes(ResourceDictionary resources)
+    {
+        var p = P;
+        bool contrast = SystemParameters.HighContrast;
+        resources["CheckFillBrush"] = contrast ? SystemColors.WindowBrush : Brush(p.Input);
+        resources["CheckRimBrush"] = contrast ? SystemColors.WindowTextBrush : Brush(p.Dark ? p.InkSubtle : "#71717A");
+        resources["CheckHoverBrush"] = contrast ? SystemColors.ControlBrush : Brush(p.Dark ? p.Task.Soft : "#EEF2FF");
+        resources["CheckSelectedBrush"] = contrast ? SystemColors.HighlightBrush : Brush("#4338CA");
+        resources["CheckSelectedRimBrush"] = p.Dark && !contrast ? Brush(p.Task.Accent) : resources["CheckSelectedBrush"];
+        resources["CheckMarkBrush"] = contrast ? SystemColors.HighlightTextBrush : Brushes.White;
+        resources["CheckFocusBrush"] = contrast ? SystemColors.HighlightBrush : Brush(p.Dark ? p.Blue : "#1D4ED8");
+        resources["CheckDisabledFillBrush"] = contrast ? SystemColors.WindowBrush : Brush(p.Dark ? p.Border : "#F4F4F5");
+        resources["CheckDisabledRimBrush"] = contrast ? SystemColors.GrayTextBrush : Brush(p.Dark ? p.InkHint : "#D4D4D8");
+        resources["CheckDisabledInkBrush"] = contrast ? SystemColors.GrayTextBrush : resources["CheckRimBrush"];
     }
 
     public static SolidColorBrush Brush(string hex)

@@ -341,7 +341,7 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         }
         var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid };
         scroll.SizeChanged += (_, _) => grid.Width = Math.Max(4 * 250, scroll.ViewportWidth > 0 ? scroll.ViewportWidth : scroll.ActualWidth);
-        return scroll;
+        return WithSelectBar(scroll, "active");
     }
 
     private static long NextLocalHour(long now)
@@ -357,6 +357,8 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
 
     private Border BoardCard(Item item, long now)
     {
+        if (item.Tab == Tab.TASKS)
+            return DeckTaskCard(CardLayouts.Rows, item, now, TaskBadge(item, always: InPendingList), InPendingList, mini: true);
         var body = Ui.Stack(Ui.Columns("Auto,*", CompletionCheck(item), TitleButton(item, 14.5)));
         if (TaskBadge(item, always: InPendingList) is { } badge) body.Children.Add(badge);
         var chips = new WrapPanel { Margin = new Thickness(25, 6, 0, 0) };
@@ -395,21 +397,28 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     private UIElement TableBody(List<Item> shown, long now)
     {
         var rows = new StackPanel();
-        var head = Ui.Columns(TableCols, new Border(), Caption("Task"), Caption("Due"), Caption("Repeat"), Caption("Priority"), new Border { Width = 72 });
-        head.Margin = new Thickness(12, 0, 12, 0); head.Height = 34;
-        rows.Children.Add(new Border { BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Child = head });
+        bool tasks = _tab == Tab.TASKS;
+        if (!tasks)
+        {
+            var head = Ui.Columns(TableCols, new Border(), Caption("Task"), Caption("Due"), Caption("Repeat"), Caption("Priority"), new Border { Width = 72 });
+            head.Margin = new Thickness(12, 0, 12, 0); head.Height = 34;
+            rows.Children.Add(new Border { BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Child = head });
+        }
         foreach (var group in Groups(shown, now))
         {
             var label = Ui.Text($"{group.Label} · {group.Items.Count}", 12.5, FontWeights.SemiBold, group.Key == "overdue" ? Ui.Res("DangerBrush") : Ui.Res("InkSubtleBrush"));
             label.Margin = new Thickness(48, 12, 0, 6); rows.Children.Add(label);
-            foreach (var item in group.Items) rows.Children.Add(TableRow(item, now));
+            foreach (var item in group.Items)
+                rows.Children.Add(tasks ? TaskCardFor(item, now, TaskBadge(item, always: InPendingList), InPendingList) : TableRow(item, now));
         }
         var box = new Border
         {
             Background = Ui.Res("NavBrush"), BorderBrush = Ui.Res("BorderBrush"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(0, 0, 0, 6), Child = rows, VerticalAlignment = VerticalAlignment.Top, MinWidth = 760,
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(0, 0, 0, 6), Child = rows, VerticalAlignment = VerticalAlignment.Top, MinWidth = tasks ? 0 : 760,
         };
-        return new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 6, 0) };
+        var scroll = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = tasks ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 6, 0) };
+        return WithSelectBar(scroll, _doneView ? "done" : "active");
     }
     private static TextBlock Caption(string text) => Ui.Text(text.ToUpperInvariant(), 11.5, FontWeights.SemiBold, Ui.Res("InkHintBrush"), wrap: false);
 
@@ -455,10 +464,12 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         {
             var body = new StackPanel();
             body.Children.Add(Ui.Text(group.Label, 18, FontWeights.ExtraBold, group.Key == "overdue" ? Ui.Res("DangerBrush") : Ui.Res("InkBrush")));
-            foreach (var item in group.Items) body.Children.Add(TimelineRow(item, now, TaskFind.HeadingIsToday(group.Key)));
+            foreach (var item in group.Items)
+                body.Children.Add(_tab == Tab.TASKS ? TaskCardFor(item, now, TaskBadge(item, always: InPendingList), InPendingList)
+                    : TimelineRow(item, now, TaskFind.HeadingIsToday(group.Key)));
             var tile = Ui.Tile(body, padding: 20); tile.Margin = new Thickness(0, 0, 0, 14); stack.Children.Add(tile);
         }
-        return Ui.Scroll(stack);
+        return WithSelectBar(Ui.Scroll(stack), _doneView ? "done" : "active");
     }
 
     private UIElement TimelineRow(Item item, long now, bool headingIsToday = false)
@@ -499,10 +510,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         ItemEditor.Edit(current);
     }
     // Click the name to edit; design A (round 3) also shows the small pencil after it.
-    private static Button TitleButton(Item item, double size = 14)
+    private static Button TitleButton(Item item, double size = 14, bool pencil = true)
     {
         var button = WorkspaceUi.Link($"edit-task-{item.Id}", "Edit task " + item.Title, item.Title, () => EditLatest(item), size,
-            item.Done || DoneFlow.IsBusy(DoneFlow.Key(item)), pencil: WorkspaceUi.ButtonsLeft,
+            item.Done || DoneFlow.IsBusy(DoneFlow.Key(item)), pencil: pencil && WorkspaceUi.ButtonsLeft,
             part: item.Tab == Tab.TASKS ? TextStyleRules.TaskName : null, listHex: ListHex(item));
         if (WorkspaceUi.ButtonsLeft) button.ToolTip = "Click the name to edit";
         return button;
@@ -525,11 +536,11 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
     /// icon on the row — Done · Snooze · Move to today · Open link · Delete — with no ⋯ and no popup. Elsewhere:
     /// Snooze, Delete and ⋯ (round 3). None while the countdown runs — Undo is there instead.
     /// </summary>
-    private static StackPanel RowActions(Item item, bool asToday = false)
+    private static StackPanel RowActions(Item item, bool asToday = false, bool deck = false)
     {
-        if (item.Tab == Tab.TASKS && WorkspaceUi.ButtonsLeft)
+        if (item.Tab == Tab.TASKS && (deck || WorkspaceUi.ButtonsLeft))
         {
-            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday),
+            var icons = WorkspaceUi.InlineIcons($"task-row-actions-{item.Id}", "Task actions", ItemMenu(item, asToday, deck),
                 action => $"task-{action["task-action-".Length..]}-{item.Id}");
             icons.Margin = new Thickness(2, 0, 8, 0);
             return icons;
@@ -639,10 +650,10 @@ public sealed partial class ItemsView : DockPanel, IPage, IMessageHost, IKeepsPl
         return TaskLists.InPending(item, lists) ? "In " + TaskLists.PendingName : null;
     }
 
-    internal static ContextMenu ItemMenu(Item item, bool asToday = false)
+    internal static ContextMenu ItemMenu(Item item, bool asToday = false, bool deck = false)
     {
         var state = AppState.Current;
-        if (WorkspaceUi.ButtonsLeft && item.Tab == Tab.TASKS)
+        if ((deck || WorkspaceUi.ButtonsLeft) && item.Tab == Tab.TASKS)
         {
             var panel = WorkspaceUi.RoundMenu("task-action-panel");
             var current = state.Item(item.Id) ?? item;

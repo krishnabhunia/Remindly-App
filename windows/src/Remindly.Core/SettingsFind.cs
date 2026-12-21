@@ -38,7 +38,9 @@ public static class SettingsSearch
             "Where buttons, Undo and row actions line up: left or right",
             "align alignment left right mouse position button undo travel"),
         new("icons", SettingsTabs.Appearance, "Look", "Action icons",
-            "Always shown, or only when you point at a row", "hover icon icons row actions menu pointer"),
+            "Show actions on hover or always. Choose a popup style, animation and timing.",
+            "menu pointer point keyboard focus floating bar above below task text expanding row opens " +
+            "icons in place of the labels fade in fade out time delay wait before showing hiding reduced motion always shown"),
         new("cards", SettingsTabs.Appearance, "Look", "List and task cards",
             "A · Compact rows, B · Tiles, C · Two panes, D · Board, or Classic",
             "card cards deck layout view tile tiles grid gallery board column columns kanban pane panes split rows row compact classic list lists task tasks"),

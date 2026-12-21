@@ -7,9 +7,8 @@ public sealed record CardLayoutInfo(string Code, string Letter, string Name, str
 /// Round 9 (approved 20 Dec 2026, "implement everything with options in settings"): four layouts for the list
 /// cards and task cards of the Tasks page in design A, and the cards of 2.45 as "Classic". Pure rules; the Windows
 /// app draws them. The choice is this PC's own: never published to the phone and kept on import.
-/// Round 9c (approved 20 Dec 2026): in every layout a card has one line of facts, left aligned in columns that
-/// line up down the deck, and its action icons on the line below; <see cref="Fit"/> says what gives way when the
-/// line is short of room, so it never wraps.
+/// List cards keep their aligned columns. Task titles can wrap to a second line with labels following the text.
+/// <see cref="CardActionSettings"/> controls how the task actions appear.
 /// </summary>
 public static class CardLayouts
 {
@@ -27,7 +26,7 @@ public static class CardLayouts
 
     public static readonly IReadOnlyList<CardLayoutInfo> All = new[]
     {
-        new CardLayoutInfo(Rows, "A", "Compact rows", "One slim card per list and per task: the facts on one line, the icons under it."),
+        new CardLayoutInfo(Rows, "A", "Compact rows", "One slim card per list or task. Task names use up to two lines, followed by their labels."),
         new CardLayoutInfo(Tiles, "B", "Tiles", "A grid of tiles, side by side: every list with its progress ring."),
         new CardLayoutInfo(Panes, "C", "Two panes", "Your lists stay on the left; the open list shows on the right."),
         new CardLayoutInfo(Board, "D", "Board", "Every list is a column with its tasks as cards."),

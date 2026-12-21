@@ -42,6 +42,9 @@ public static class SmokeTest
         // 2.46 (round 9): a new profile starts on Compact rows. The checks written for the cards of 2.45 run on the
         // Classic choice, which stays in Settings; CardDeckSmoke checks the four new layouts after them.
         Check(state.Settings.CardLayout == CardLayouts.Rows && CardLayouts.Default == CardLayouts.Rows, "list and task cards: Compact rows is the default");
+        Check(state.Settings.ActionIcons == ActionIconModes.OnHover
+            && state.Settings.CardActions is { Style: CardActionSettings.Floating, Fade: true, Above: false },
+            "#100: a new profile starts with the floating bar below the task on hover");
         state.UpdateSettingsQuiet(s => s with { CardLayout = CardLayouts.Classic });
         main.Restyle(); await Idle();
         foreach (var design in Designs.All)

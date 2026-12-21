@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Remindly.App.Views;
@@ -13,8 +14,7 @@ namespace Remindly.App.Services;
 /// 2.46 (round 9, approved 20 Dec 2026): the four layouts for list cards and task cards, chosen in Settings →
 /// Appearance → List and task cards. Runs in the Windows smoke-test process after <see cref="TaskWorkspaceSmoke"/>,
 /// whose checks were written for the cards of 2.45 and run on the Classic choice.
-/// Round 9c (approved 20 Dec 2026): in every layout a card has one line of facts in left-aligned columns and its
-/// icons on the line below, and the box on a task card selects it for the actions on the line above the cards.
+/// Round 10: the round selection box, two-line task titles with trailing labels, and the action row on hover or focus.
 /// </summary>
 internal static class CardDeckSmoke
 {
@@ -98,6 +98,24 @@ internal static class CardDeckSmoke
                 && (hidden == 0 ? !more.IsVisible : more.IsVisible && count == "+" + hidden && Inside(more, host) && more.ToolTip is string { Length: > 0 });
         }
         bool Coloured(TextBlock? text, string brush) => text?.Foreground is SolidColorBrush ink && ink.Color == ((SolidColorBrush)Ui.Res(brush)).Color;
+        // Task labels flow after the title. In a narrow pane each label must still be visible and inside the card.
+        bool TaskFits(long id, Border? host = null)
+        {
+            host ??= Require<Border>(view, $"task-card-{id}");
+            var facts = Require<Panel>(host, $"task-facts-{id}");
+            var parts = new List<string> { "edit-task", "task-added" };
+            if (id == later.Id || id == overdue.Id) parts.Add("task-due");
+            if (id == later.Id) parts.Add("task-pending-tag");
+            if (id == overdue.Id) parts.Add("task-meta");
+            foreach (string part in parts)
+            {
+                var element = Find<FrameworkElement>(facts, $"{part}-{id}");
+                fitNote = $"{part} in a {host.ActualWidth:0} x {host.ActualHeight:0} card";
+                if (element == null || !Shown(element) || element.ActualHeight <= 0 || !Inside(element, host)
+                    || element.TranslatePoint(new Point(0, element.ActualHeight), host).Y > host.ActualHeight + 0.5) return false;
+            }
+            return true;
+        }
         string ListCardId(long id) => $"task-list-card-{id}";
 
         try
@@ -188,25 +206,33 @@ internal static class CardDeckSmoke
             var laterName = Require<Button>(view, $"edit-task-{later.Id}");
             var laterDue = Find<TextBlock>(view, $"task-due-{later.Id}");
             var laterAdded = Find<TextBlock>(view, $"task-added-{later.Id}");
+            double alwaysHeight = Require<Border>(view, $"task-card-{later.Id}").ActualHeight;
+            check(Require<Border>(view, $"task-icon-line-{later.Id}") is { Opacity: 1, IsHitTestVisible: true }
+                && Under(Require<Panel>(view, $"task-row-actions-{later.Id}"), laterName),
+                "#100: Always shown keeps the action row below the title without waiting for hover");
             check(plainAdded != null && SameLine(plainName, plainAdded) && Under(plainActions, plainName) && Math.Abs(At(plainActions).X - At(plainName).X) < 4,
                 p + "a task has one line with its name and the day added, and its action icons on the line below, left aligned");
             check(laterDue != null && laterAdded != null && SameLine(laterName, laterDue, laterAdded)
                 && At(laterDue!).X > At(laterName).X && At(laterAdded!).X > At(laterDue!).X,
                 p + "a dated task reads left to right: name, due date, day added");
-            check(plainAdded != null && laterAdded != null && Math.Abs(At(plainAdded!).X - At(laterAdded!).X) < 1.5
-                && Find<TextBlock>(view, $"task-due-{overdue.Id}") is { } overdueDue && Math.Abs(At(overdueDue).X - At(laterDue!).X) < 1.5
-                && Coloured(plainAdded, "SuccessBrush"),
-                p + "the due dates start in one column and the days added in another; the day added is green");
+            check(plainAdded != null && laterAdded != null && At(plainAdded).X < At(laterAdded).X
+                && At(plainAdded).X >= At(plainName).X + plainName.ActualWidth - 1 && Coloured(plainAdded, "SuccessBrush"),
+                p + "the green day added follows a short name without an empty due-date column");
             check(Coloured(Find<TextBlock>(view, $"task-due-{overdue.Id}"), "DangerBrush") && Coloured(laterDue, "BlueBrush")
                 && Find<TextBlock>(view, $"task-due-{plain.Id}") == null && laterDue != null && VisualTreeHelper.GetParent(laterDue) is Grid { Children.Count: 2 },
                 p + "the date is a tag with a small calendar: red when overdue, blue when later, none without a date");
             check(Find<TextBlock>(view, $"task-meta-{overdue.Id}")?.Text == "R9 note" && Find<Border>(view, $"task-pending-tag-{later.Id}") != null
-                && new[] { overdue.Id, later.Id, plain.Id }.All(id => LineFits($"task-card-{id}", $"task-more-{id}")),
-                p + "the note and In Today's Pending are tags at the end of the line; what does not fit folds into +n");
+                && new[] { overdue.Id, later.Id, plain.Id }.All(id => TaskFits(id)),
+                p + "the note and In Today's Pending are visible with the dates inside the card");
             check(Find<TextBlock>(view, "lists-inside-heading") != null && Find<Border>(view, ListCardId(inner.Id)) != null,
                 p + "the lists inside the open list are cards above its tasks");
 
             // The box selects; Done is an icon.
+            var quickPending = Require<CheckBox>(view, "quick-task-also-pending");
+            check(RoundBox(Require<CheckBox>(view, $"select-task-{plain.Id}"), false)
+                && RoundBox(Require<CheckBox>(view, "deck-select-all"), false)
+                && RoundBox(quickPending, quickPending.IsChecked),
+                "#99: empty selection circles and the labelled quick-add checkbox use the same round template");
             check(Find<CheckBox>(view, $"complete-task-{plain.Id}") == null && Find<CheckBox>(view, $"select-task-{plain.Id}") is { IsChecked: false }
                 && Find<Button>(view, $"task-done-{plain.Id}") != null && At(Require<Button>(view, $"task-done-{plain.Id}")).X <= At(plainActions).X + 8,
                 p + "the box on a task selects it; Done is the first icon on the line below");
@@ -219,6 +245,10 @@ internal static class CardDeckSmoke
             Tick(Require<CheckBox>(view, $"select-task-{plain.Id}"));
             await Idle();
             var picked = Require<Border>(view, $"task-card-{plain.Id}");
+            check(RoundBox(Require<CheckBox>(view, $"select-task-{plain.Id}"), true)
+                && RoundBox(Require<CheckBox>(view, "deck-select-all"), null)
+                && RoundBox(Require<CheckBox>(view, $"select-task-{later.Id}"), false),
+                "#99: selecting one task shows a tick, a mixed-state dash for Select all, and an empty circle on the next task");
             check(ItemsView.Picked.SequenceEqual(new[] { plain.Id }) && Find<CheckBox>(view, $"select-task-{plain.Id}") is { IsChecked: true }
                 && picked.Background is SolidColorBrush tint && tint.Color == ((SolidColorBrush)Ui.Res("AccentSoftBrush")).Color
                 && Find<TextBlock>(view, "deck-select-text")?.Text == "1 selected",
@@ -322,6 +352,53 @@ internal static class CardDeckSmoke
             Require<TextBox>(view, "workspace-search").Text = "";
             await Idle();
 
+            // Size the sample to the actual font and window so it spills a short way onto a second line.
+            var saved = state.Item(later.Id)!;
+            var titleText = (TextBlock)Require<Button>(view, $"edit-task-{later.Id}").Content;
+            var initialWidth = Require<Panel>(view, $"task-facts-{later.Id}").ActualWidth;
+            double singleLine = titleText.ActualHeight;
+            int repeats = (int)Math.Ceiling(initialWidth * 1.1 / Math.Max(1, titleText.ActualWidth));
+            string twoLines = string.Join(" ", Enumerable.Repeat(saved.Title, repeats));
+            state.Upsert(saved with { Title = twoLines });
+            await Idle();
+            laterName = Require<Button>(view, $"edit-task-{later.Id}");
+            titleText = (TextBlock)laterName.Content;
+            laterDue = Require<TextBlock>(view, $"task-due-{later.Id}");
+            check(titleText.ActualHeight > singleLine * 1.5 && laterName.ActualWidth > initialWidth * .9
+                && At(laterDue).X > At(laterName).X && Middle(laterDue) > Middle(laterName)
+                && Middle(laterDue) < At(laterName).Y + laterName.ActualHeight && TaskFits(later.Id),
+                "#100: the name uses the full first line and the date follows the final word on line two");
+            double twoLineHeight = titleText.ActualHeight;
+            string fullTitle = string.Join(" ", Enumerable.Repeat(twoLines, 4));
+            state.Upsert(saved with { Title = fullTitle });
+            await Idle();
+            double titleWindow = main.Width;
+            foreach (double width in new[] { titleWindow, main.MinWidth, titleWindow })
+            {
+                main.Width = width;
+                await Idle();
+                view = (ItemsView)main.Page.Content;
+                laterName = Require<Button>(view, $"edit-task-{later.Id}");
+                titleText = (TextBlock)laterName.Content;
+                var facts = Require<Panel>(view, $"task-facts-{later.Id}");
+                laterDue = Require<TextBlock>(view, $"task-due-{later.Id}");
+                check(Math.Abs(titleText.ActualHeight - twoLineHeight) < 1.5 && titleText.TextWrapping == TextWrapping.Wrap
+                    && titleText.TextTrimming != TextTrimming.None && laterName.ActualWidth > facts.ActualWidth * .9
+                    && (width == titleWindow ? Math.Abs(facts.ActualWidth - initialWidth) < 2 : facts.ActualWidth < initialWidth)
+                    && At(laterDue).Y >= At(laterName).Y + laterName.ActualHeight - 1 && TaskFits(later.Id)
+                    && (Equals(laterName.ToolTip, fullTitle) || Equals(titleText.ToolTip, fullTitle)),
+                    $"#100: at {width:0} px the two-line limit excludes all labels and keeps the full tooltip"
+                    + $" [title {titleText.ActualWidth:0} x {titleText.ActualHeight:0}, facts {facts.ActualWidth:0}, date {At(laterDue).Y:0}]");
+            }
+            capture(main, "task-two-line-title");
+            Click(laterName);
+            await Idle();
+            var fullEditor = Application.Current.Windows.OfType<ItemEditor>().Single();
+            check(Require<TextBox>(fullEditor, "task-editor-title").Text == fullTitle, "#100: clicking the trimmed title opens the complete text");
+            fullEditor.Close();
+            state.Upsert(saved);
+            await Idle();
+
             // Buttons side Right and icons on hover follow the same settings as before.
             state.UpdateSettingsQuiet(s => s with { ButtonsSide = ButtonSides.Right });
             await Use(CardLayouts.Rows);
@@ -330,7 +407,8 @@ internal static class CardDeckSmoke
             card = Require<Border>(view, ListCardId(list.Id));
             check(Under(icons, listName) && At(icons).X > At(listName).X + 80 && Inside(icons, card),
                 p + "Buttons side Right: the icon line goes to the right edge of the card; the facts stay on the left");
-            state.UpdateSettingsQuiet(s => s with { ButtonsSide = ButtonSides.Left, ActionIcons = ActionIconModes.OnHover });
+            var instant = new CardActionSettings { Fade = false, ShowDelayMs = 0, HideDelayMs = 0 };
+            state.UpdateSettingsQuiet(s => s with { ButtonsSide = ButtonSides.Left, ActionIcons = ActionIconModes.OnHover, CardActions = instant });
             await Use(CardLayouts.Rows);
             icons = Require<Panel>(view, $"task-list-icons-{list.Id}");
             card = Require<Border>(view, ListCardId(list.Id));
@@ -338,16 +416,114 @@ internal static class CardDeckSmoke
             await Idle();
             check(icons.Opacity == (card.IsMouseOver ? 1 : 0) && icons.ActualHeight > 20,
                 p + "Action icons › When you point at a row hides the icons of the other cards; their line keeps its place");
+
+            // Drive the real card's pointer handlers without moving the user's mouse. Use a card away from the cursor.
+            static void Pointer(Border target, RoutedEvent signal) =>
+                target.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = signal });
+            static bool Painted(FrameworkElement element) => element.IsVisible && element.Opacity == 1
+                && Ancestors(element).OfType<UIElement>().All(e => e.Opacity == 1);
+            foreach (var option in new[]
+            {
+                instant, instant with { Above = true }, instant with { Style = CardActionSettings.Expanding },
+                instant with { Style = CardActionSettings.ReplaceLabels },
+            })
+            {
+                state.UpdateSettingsQuiet(s => s with { CardActions = option });
+                await Use(CardLayouts.Rows);
+                Click(Require<Button>(view, $"open-task-list-{list.Id}"));
+                await Idle();
+                var search = Require<TextBox>(view, "workspace-search");
+                search.Focus();
+                await Idle();
+                long id = Require<Border>(view, $"task-card-{later.Id}").IsMouseOver ? overdue.Id : later.Id;
+                string mode = "#100 " + option.Style + (option.Above ? " above" : "") + ": ";
+                var idle = Require<Border>(view, $"task-card-{id}");
+                double height = idle.ActualHeight;
+                check(height < alwaysHeight - 15 && Require<Border>(idle, $"task-icon-line-{id}") is { Opacity: 0, IsHitTestVisible: false },
+                    mode + $"the idle card has no reserved space for actions [idle {height:0}, always {alwaysHeight:0}]");
+                Tick(Require<CheckBox>(idle, $"select-task-{id}"));
+                await Idle();
+                search.Focus();
+                await Idle();
+                var selected = Require<Border>(view, $"task-card-{id}");
+                selected.BringIntoView();
+                await Idle();
+                var line = Require<Border>(selected, $"task-icon-line-{id}");
+                var select = Require<CheckBox>(selected, $"select-task-{id}");
+                var label = Require<TextBlock>(selected, $"task-added-{id}");
+                var name = Require<Button>(selected, $"edit-task-{id}");
+                var action = Require<Button>(selected, $"task-done-{id}");
+                bool Resting() => line.Opacity == 0 && !line.IsHitTestVisible && Painted(label)
+                    && Math.Abs(selected.ActualHeight - height) < 1.5;
+                check(ItemsView.Picked.Contains(id) && Resting(), mode + "selection alone leaves the icons hidden");
+                Pointer(selected, Mouse.MouseEnterEvent);
+                await Idle();
+                bool expands = option.Style == CardActionSettings.Expanding;
+                bool replace = option.Style == CardActionSettings.ReplaceLabels;
+                check(Painted(action) && action.IsHitTestVisible && Painted(name) && Painted(label) != replace
+                    && (expands ? selected.ActualHeight > height + 15 : Math.Abs(selected.ActualHeight - height) < 1.5),
+                    mode + $"hover shows actions with the expected labels and card height [before {height:0}, after {selected.ActualHeight:0}]");
+                if (option.Style == CardActionSettings.Floating)
+                {
+                    check(option.Above ? Under(name, line) : Under(line, name), mode + "the floating bar follows the chosen placement");
+                    var centre = action.TranslatePoint(new Point(action.ActualWidth / 2, action.ActualHeight / 2), main);
+                    var relative = main.TranslatePoint(centre, selected);
+                    var hit = main.InputHitTest(centre);
+                    check((relative.Y < 0 || relative.Y > selected.ActualHeight)
+                        && (hit == action || hit is Visual visual && Ancestors(visual).Contains(action)),
+                        mode + "Done receives pointer input outside the card, over adjacent rows"
+                        + $" [centre {centre.X:0},{centre.Y:0}, relative Y {relative.Y:0}, hit {hit?.GetType().Name}]");
+                }
+                if (replace) check(SameLine(action, label), mode + "icons occupy the label row");
+                Pointer(selected, Mouse.MouseLeaveEvent);
+                await Idle();
+                check(Resting(), mode + "leaving the card restores the compact layout and labels");
+                name.Focus();
+                await Idle();
+                check(selected.IsKeyboardFocusWithin && Painted(action) && action.IsHitTestVisible && action.IsTabStop,
+                    mode + "keyboard focus shows the same actions and enables tab navigation");
+                action.Focus();
+                await Idle();
+                check(action.IsKeyboardFocused && Painted(action), mode + "moving focus to Done keeps the actions open");
+                search.Focus();
+                await Idle();
+                check(Resting(), mode + "moving focus away hides the actions");
+                if (option == instant)
+                {
+                    select.Focus();
+                    await Idle();
+                    check(select.IsKeyboardFocused && select.Template.FindName("FocusRing", select) is System.Windows.Shapes.Ellipse
+                            { Width: 30, Height: 30, IsVisible: true } && Painted(action),
+                        "#99: a round focus ring identifies the selected checkbox and its actions remain reachable");
+                }
+                ItemsView.ClearPicked();
+            }
+            // Exercise the delayed path as well as the instant mode above, including a cancelled hover.
+            state.UpdateSettingsQuiet(s => s with { CardActions = new() { FadeInMs = 100, FadeOutMs = 100 } });
+            await Use(CardLayouts.Rows);
             Click(Require<Button>(view, $"open-task-list-{list.Id}"));
             await Idle();
-            Tick(Require<CheckBox>(view, $"select-task-{later.Id}"));
+            Require<TextBox>(view, "workspace-search").Focus();
             await Idle();
-            var hovered = Require<Border>(view, $"task-card-{plain.Id}");
-            check(Require<Panel>(view, $"task-row-actions-{later.Id}").Opacity == 1
-                && Require<Panel>(view, $"task-row-actions-{plain.Id}").Opacity == (hovered.IsMouseOver || hovered.IsKeyboardFocusWithin ? 1 : 0),
-                p + "with icons on hover, a selected card still shows its icons");
-            ItemsView.ClearPicked();
-            state.UpdateSettingsQuiet(s => s with { ActionIcons = ActionIconModes.Always });
+            var delayed = new[] { later.Id, overdue.Id }.Select(id => Require<Border>(view, $"task-card-{id}")).First(card => !card.IsMouseOver);
+            var delayedBar = Descendants(delayed).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b).StartsWith("task-icon-line-"));
+            Pointer(delayed, Mouse.MouseEnterEvent);
+            Pointer(delayed, Mouse.MouseLeaveEvent);
+            await Task.Delay(350);
+            check(delayedBar is { Opacity: 0, IsHitTestVisible: false }, "#100: crossing a card briefly cancels its pending popup");
+            Pointer(delayed, Mouse.MouseEnterEvent);
+            check(delayedBar.Opacity == 0, "#100: pointer entry observes the configured wait");
+            await Task.Delay(450);
+            check(delayedBar is { Opacity: 1, IsHitTestVisible: true }, "#100: the popup opens after the delay and fade");
+            Pointer(delayed, Mouse.MouseLeaveEvent);
+            check(delayedBar.Opacity == 1, "#100: the popup stays visible during the hide delay");
+            Pointer(delayed, Mouse.MouseEnterEvent);
+            await Task.Delay(600);
+            check(delayedBar is { Opacity: 1, IsHitTestVisible: true }, "#100: re-entering during the hide delay cancels the pending dismissal");
+            Pointer(delayed, Mouse.MouseLeaveEvent);
+            await Task.Delay(600);
+            check(delayedBar is { Opacity: 0, IsHitTestVisible: false }, "#100: the popup fades out and stops intercepting clicks");
+            state.UpdateSettingsQuiet(s => s with { ActionIcons = ActionIconModes.Always, CardActions = new() });
 
             // ── B · Tiles ──
             p = "R9 B: ";
@@ -408,8 +584,8 @@ internal static class CardDeckSmoke
                 && Find<CheckBox>(view, $"select-task-{plain.Id}") != null,
                 p + "the task card has the box, one line with the name and the day added, and the icons on the line below");
             var busyTile = Require<Border>(view, $"task-card-{later.Id}");
-            check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), busyTile) && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}")
-                && LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}") && Find<Border>(view, "deck-select-bar") != null,
+            check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), busyTile) && TaskFits(later.Id)
+                && TaskFits(overdue.Id) && Find<Border>(view, "deck-select-bar") != null,
                 p + "a dated task's line and icons fit inside the card, under the select line");
             // The smallest window is narrower than a tile: the tile takes the width of the page instead of being cut off.
             double tileWindow = main.Width;
@@ -420,7 +596,7 @@ internal static class CardDeckSmoke
             var smallRow = smallTile == null ? null : VisualTreeHelper.GetParent(smallTile) as WrapPanel;
             bool tileFits = smallTile != null && smallRow != null && Inside(smallTile, smallRow)
                 && Find<Panel>(view, $"task-row-actions-{later.Id}") is { } smallIcons && Inside(smallIcons, smallTile)
-                && LineFits($"task-card-{later.Id}", $"task-more-{later.Id}");
+                && TaskFits(later.Id);
             check(tileFits, p + "in the smallest window a tile is as wide as the page, with its line and icons inside it" + (tileFits ? "" :
                 $" [window {Math.Round(main.ActualWidth)}; row {Math.Round(smallRow?.ActualWidth ?? -1)}; tile {Math.Round(smallTile?.ActualWidth ?? -1)}; {fitNote}]"));
             main.Width = tileWindow;
@@ -459,9 +635,9 @@ internal static class CardDeckSmoke
                 p + "the tasks are cards on the right: one line of facts, then the icons");
             var paneBusy = Require<Border>(view, $"task-card-{later.Id}");
             check(Inside(Require<Panel>(view, $"task-row-actions-{later.Id}"), paneBusy), p + "a dated task's icons stay inside its card beside the tree");
-            bool laterFits = LineFits($"task-card-{later.Id}", $"task-more-{later.Id}");
+            bool laterFits = TaskFits(later.Id);
             check(laterFits, p + "a dated task's line stays inside its card beside the tree" + Measured(laterFits));
-            bool overdueFits = LineFits($"task-card-{overdue.Id}", $"task-more-{overdue.Id}");
+            bool overdueFits = TaskFits(overdue.Id);
             check(overdueFits, p + "an overdue task with a note keeps its line inside its card beside the tree" + Measured(overdueFits));
             check(Find<TextBlock>(view, $"task-due-{later.Id}") is { } paneDue && Inside(paneDue, paneBusy)
                 && Find<TextBlock>(view, $"task-added-{later.Id}") is { } paneAdded && Shown(paneAdded) && Inside(paneAdded, paneBusy),
@@ -485,18 +661,15 @@ internal static class CardDeckSmoke
                 $" [window {Math.Round(main.ActualWidth)}; line {Math.Round(narrowBar?.ActualWidth ?? -1)}×{Math.Round(narrowBar?.ActualHeight ?? -1)}; ends "
                 + string.Join(", ", reach.Select(b => b == null || narrowBar == null ? "none" : Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).X) + "/"
                     + Math.Round(b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), narrowBar).Y))) + "]"));
-            // The same window: a card's icons go on to a second line, and its line of facts ends in "+n" inside the card.
+            // The same window: icons and labels can wrap to stay inside a narrow card.
             var narrowCard = Find<Border>(view, $"task-card-{later.Id}");
             var narrowIcons = Find<Panel>(view, $"task-row-actions-{later.Id}")?.Children.OfType<FrameworkElement>().ToList() ?? new();
-            var narrowMore = Find<Border>(view, $"task-more-{later.Id}");
-            var narrowName = Find<Button>(view, $"edit-task-{later.Id}");
             bool cardHolds = narrowCard != null && narrowIcons.Count > 0 && narrowIcons.All(icon => Inside(icon, narrowCard))
-                && narrowMore is { IsVisible: true } && Inside(narrowMore, narrowCard) && narrowName is { ActualWidth: > 0 } && Inside(narrowName, narrowCard);
-            check(cardHolds, p + "in the smallest window a task card keeps its icons, its name and its +n tag inside the card" + (cardHolds ? "" :
+                && TaskFits(later.Id, narrowCard);
+            check(cardHolds, p + "in the smallest window a task card keeps its icons, name and labels inside the card" + (cardHolds ? "" :
                 $" [card {Math.Round(narrowCard?.ActualWidth ?? -1)} wide; icons end at "
                 + string.Join(", ", narrowIcons.Select(icon => narrowCard == null ? "?" : Math.Round(icon.TranslatePoint(new Point(icon.ActualWidth, 0), narrowCard).X).ToString()))
-                + $"; +n {(narrowMore is { IsVisible: true } && narrowCard != null ? "ends at " + Math.Round(narrowMore.TranslatePoint(new Point(narrowMore.ActualWidth, 0), narrowCard).X) : "not shown")}"
-                + $"; name {Math.Round(narrowName?.ActualWidth ?? -1)} wide]"));
+                + $"; {fitNote}]"));
             main.Width = wide;
             ItemsView.ClearPicked();
             await Idle();
@@ -553,9 +726,10 @@ internal static class CardDeckSmoke
             var smallName = Within<Button>(smallCard, $"edit-task-{later.Id}");
             var smallActions = Within<Panel>(smallCard, $"task-row-actions-{later.Id}");
             var smallDue = Within<TextBlock>(smallCard, $"task-due-{later.Id}");
-            check(SameLine(smallName, smallDue) && At(smallDue).X > At(smallName).X && Under(smallActions, smallName) && Inside(smallActions, smallCard)
-                && Math.Abs(At(smallDue).X - At(Within<TextBlock>(column, $"task-due-{overdue.Id}")).X) < 1.5,
-                p + "a card in a column has one line — name, due date, day added — and its icons below, inside the card; the dates line up");
+            check((SameLine(smallName, smallDue) && At(smallDue).X > At(smallName).X || Under(smallDue, smallName))
+                && Under(smallActions, smallDue) && Inside(smallActions, smallCard) && TaskFits(later.Id, smallCard)
+                && Inside(Within<TextBlock>(column, $"task-due-{overdue.Id}"), column),
+                p + "in a board column the date follows the name, and the labels and icons fit inside the card");
             Tick(Within<CheckBox>(smallCard, $"select-task-{later.Id}"));
             await Idle();
             var boxes = Descendants(view).OfType<CheckBox>().Where(b => AutomationProperties.GetAutomationId(b) == $"select-task-{later.Id}").ToList();
@@ -620,6 +794,14 @@ internal static class CardDeckSmoke
     }
 
     private static string Text(DependencyObject root) => string.Concat(Descendants(root).OfType<TextBlock>().Select(t => t.Text));
+    private static bool RoundBox(CheckBox box, bool? value)
+    {
+        box.ApplyTemplate();
+        return box.IsChecked == value && box.ActualWidth >= 32 && box.ActualHeight >= 32
+            && box.Template.FindName("RoundBox", box) is System.Windows.Shapes.Ellipse { Width: 22, Height: 22, StrokeThickness: 2 }
+            && box.Template.FindName("Tick", box) is System.Windows.Shapes.Path tick && tick.IsVisible == (value == true)
+            && box.Template.FindName("Dash", box) is System.Windows.Shapes.Path dash && dash.IsVisible == (value == null);
+    }
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     /// <summary>A click on a box, as the mouse makes it: the box changes, then says so.</summary>
     private static void Tick(CheckBox box)

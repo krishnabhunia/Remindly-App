@@ -287,6 +287,8 @@ public static class DataStore
             PopupLayout = PopupLayouts.Normalize(s.PopupLayout),
             ButtonsSide = ButtonSides.Normalize(s.ButtonsSide),
             CardLayout = CardLayouts.Normalize(s.CardLayout),
+            ActionIcons = ActionIconModes.Normalize(s.ActionIcons),
+            CardActions = CardActionSettings.Normalize(s.CardActions),
             TextScale = TextStyleRules.NormalizeScale(s.TextScale),
             TextStyles = TextStyleRules.Normalize(s.TextStyles),
             DefaultListSort = TaskFind.StartListSort(s.DefaultListSort),

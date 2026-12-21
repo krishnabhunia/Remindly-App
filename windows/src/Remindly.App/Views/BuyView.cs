@@ -270,7 +270,6 @@ public sealed class BuyView : DockPanel, IPage, IKeepsPlace
             {
                 var item = i;
                 var check = ItemsView.DoneCheck(item, "Bought");
-                check.LayoutTransform = new System.Windows.Media.ScaleTransform(1.1, 1.1);
                 UIElement titleCell = Ui.Text(i.Title, 14, FontWeights.Medium, wrap: false);
                 if (DoneFlow.Strip(DoneFlow.Key(item)) is { } strip) titleCell = Ui.Stack(titleCell, strip);
                 var listName = ShopLists.ListIdOf(i, lists) is long lid ? state.List(lid)?.Name ?? "Unsorted" : "Unsorted";

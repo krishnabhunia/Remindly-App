@@ -134,8 +134,7 @@ public static class Ui
 
     public static CheckBox Check(bool isChecked, Action<bool> onChange, string? tip = null)
     {
-        var c = new CheckBox { IsChecked = isChecked, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        c.LayoutTransform = new ScaleTransform(1.25, 1.25);
+        var c = new CheckBox { IsChecked = isChecked, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         c.Click += (_, _) => onChange(c.IsChecked == true);
         return c;
     }
