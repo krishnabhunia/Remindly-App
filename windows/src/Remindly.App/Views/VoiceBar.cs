@@ -27,8 +27,9 @@ public sealed partial class ItemsView
     private void BuildVoiceControls()
     {
         if (!VoiceOffered) return;
-        _voiceButton = WorkspaceUi.Identify(Ui.Btn("Voice", () => Listen(VoiceMode.Command),
-            "Say a command: “Add …” or “Search …” (Ctrl+Space)"), "voice-command", "Voice command");
+        // Design 12.3 A: Voice opens the command palette and listens; the words can also be typed there.
+        _voiceButton = WorkspaceUi.Identify(Ui.Btn("Voice", () => OpenPalette(),
+            "Say or type a command: Done, Move to today, Open, Add, Search… (Ctrl+Space)"), "voice-command", "Voice command");
         _quickMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Add), "Say a task to add"),
             "voice-add", "Say a task to add");
         _searchMic = WorkspaceUi.Identify(Ui.IconBtn(Glyphs.Microphone, () => Listen(VoiceMode.Search), "Search by voice"),
@@ -54,6 +55,7 @@ public sealed partial class ItemsView
     {
         if (!VoiceOffered) return;
         if (VoiceInput.Listening) { VoiceInput.Stop(); return; }
+        if (PaletteOpen) ClosePalette();
         int round = ++_voiceRound;
         ShowVoice("", "Listening… " + (mode switch
         {
@@ -135,17 +137,32 @@ public sealed partial class ItemsView
 
     private Button CloseAction() => VoiceAction("Close", "voice-close", HideVoice);
 
-    /// <summary>For the UI smoke test, which has no microphone: act on words as if a listen had heard them.</summary>
-    internal void VoiceHeardForTest(string heard, VoiceMode mode) => Act(VoiceCommands.Parse(heard, mode, AppState.Current.Settings.TaskLists), mode);
+    /// <summary>
+    /// For the UI smoke test, which has no microphone: act on words as if a listen had heard them. A command goes to
+    /// the palette (design 12.3 A); the mics beside Add task and Search keep the voice bar.
+    /// </summary>
+    internal void VoiceHeardForTest(string heard, VoiceMode mode)
+    {
+        if (mode == VoiceMode.Command) { PaletteHeardForTest(heard); return; }
+        Act(VoiceCommands.Parse(heard, mode, AppState.Current.Settings.TaskLists), mode);
+    }
 
     private static Button VoiceAction(string label, string id, Action action, bool primary = false) =>
         WorkspaceUi.Identify(primary ? Ui.Primary(label, action) : Ui.Btn(label, action), id, label);
 
-    /// <summary>Ctrl+Space starts a voice command; Esc closes the voice bar while it is open.</summary>
+    /// <summary>
+    /// Ctrl+Space opens the command palette and listens (pressed again while it is open: listen again, or stop);
+    /// Esc closes the palette or the voice bar while one is open.
+    /// </summary>
     private bool HandleVoiceShortcut(Key key, ModifierKeys modifiers)
     {
         if (!VoiceOffered) return false;
-        if (modifiers == ModifierKeys.Control && key == Key.Space) { Listen(VoiceMode.Command); return true; }
+        if (modifiers == ModifierKeys.Control && key == Key.Space)
+        {
+            if (PaletteOpen) PaletteListen(); else OpenPalette();
+            return true;
+        }
+        if (modifiers == ModifierKeys.None && key == Key.Escape && PaletteOpen) { ClosePalette(); return true; }
         if (modifiers == ModifierKeys.None && key == Key.Escape && _voiceBar.Visibility == Visibility.Visible) { HideVoice(); return true; }
         return false;
     }

@@ -253,7 +253,8 @@ internal static class TaskWorkspaceSmoke
 
         const string title = "V1 voice task";
         var name = TaskLists.Live(state.Settings.TaskLists).First(l => l.Id == list.Id).Name;
-        view.VoiceHeardForTest("add v1 voice task to the " + name + " list", VoiceMode.Command);
+        // Design 12.3 C: the mic beside quick add still takes a task and shows the voice bar first.
+        view.VoiceHeardForTest("add v1 voice task to the " + name + " list", VoiceMode.Add);
         await Idle();
         check(voiceBar.IsVisible && Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201c{title}\u201d to {name}."),
             p + "the bar shows what was heard and what will be added");
@@ -263,7 +264,7 @@ internal static class TaskWorkspaceSmoke
         var added = state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == title);
         check(added?.ListId == list.Id && !voiceBar.IsVisible, p + "Add task adds it to the list that was named and closes the bar");
 
-        view.VoiceHeardForTest("add v1 spoken pending task", VoiceMode.Command);
+        view.VoiceHeardForTest("add v1 spoken pending task", VoiceMode.Add);
         await Idle();
         check(Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text == $"Will add \u201cV1 spoken pending task\u201d to {TaskLists.UngroupedName}."),
             p + "with no list named the task goes to Un-grouped");
@@ -274,7 +275,7 @@ internal static class TaskWorkspaceSmoke
         // The destination shown is the one used, even if another page is opened before Add task.
         view.OpenTaskList(list.Id);
         await Idle();
-        view.VoiceHeardForTest("add v1 open list task", VoiceMode.Command);
+        view.VoiceHeardForTest("add v1 open list task", VoiceMode.Add);
         await Idle();
         Click(Require<Button>(view, "task-back"));
         await Idle();
@@ -283,24 +284,139 @@ internal static class TaskWorkspaceSmoke
         check(state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "V1 open list task")?.ListId == list.Id,
             p + "a task heard inside a list goes to that list even after going back before Add task");
 
-        view.VoiceHeardForTest("search for v1 voice", VoiceMode.Command);
+        view.VoiceHeardForTest("search for v1 voice", VoiceMode.Search);
         await Idle();
         check(Require<TextBox>(view, "workspace-search").Text == "v1 voice" && voiceBar.IsVisible, p + "a spoken search fills the same search box");
         Click(Require<Button>(view, "voice-close"));
         Require<TextBox>(view, "workspace-search").Clear();
         await Idle();
 
-        view.VoiceHeardForTest("hello there", VoiceMode.Command);
+        view.VoiceHeardForTest("v1 nothing to do", VoiceMode.Add);
         await Idle();
-        check(voiceBar.IsVisible && Find<Button>(view, "voice-confirm-add") == null, p + "a sentence that isn't a command runs nothing");
-        check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<TextBox>(view, "workspace-search")) && !voiceBar.IsVisible,
+        check(voiceBar.IsVisible && view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, Require<TextBox>(view, "workspace-search")) && !voiceBar.IsVisible,
             p + "Esc closes the voice bar");
+
+        await CommandPalette(main, check, view, list, name, title);
 
         main.ChooseDesign(Designs.All.First(d => !Designs.ButtonsLeft(d.Code)).Code);
         main.Go(main.TasksTab);
         await Idle();
         check(Find<Button>(main, "voice-command") == null, p + "designs B, C and D have no voice controls yet");
         main.ChooseDesign(Designs.Fluent);
+        await Idle();
+    }
+
+    /// <summary>
+    /// Design 12.3 A and C (approved 21 Dec 2026): the Voice button and Ctrl+Space open the command palette, which
+    /// offers the three closest commands for what was said or typed and runs nothing until one is picked; every task
+    /// command also has a key, listed on the ? sheet. The build machine has no microphone: the words are handed over.
+    /// </summary>
+    private static async Task CommandPalette(MainWindow main, Action<bool, string> check, ItemsView view, TaskList list, string name, string title)
+    {
+        const string p = "V12 palette: ";
+        var state = AppState.Current;
+        var voiceBar = Require<Border>(view, "voice-bar");
+        Item? Task() => state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == title);
+        var target = Task();
+        check(target is { Done: false }, p + "the task added by voice is there to act on");
+        if (target == null) return;
+
+        view.VoiceHeardForTest("dun v1 voise task", VoiceMode.Command);
+        await Idle();
+        var palette = Require<Border>(view, "voice-palette");
+        var first = Find<Button>(view, "voice-palette-option-1");
+        // The option's name is what it says: "1: Done · Pay rent".
+        string FirstSays() => first == null ? "" : System.Windows.Automation.AutomationProperties.GetName(first).Replace("1: ", "");
+        check(palette.IsVisible && !voiceBar.IsVisible && Require<TextBox>(view, "voice-palette-box").Text == "dun v1 voise task"
+                && FirstSays() == "Done · " + title && Find<Button>(view, "voice-palette-option-4") == null,
+            p + "misheard words land in the box and the closest command comes first: Done on the task (at most three offered)" + $" [{FirstSays()}]");
+        check(state.Item(target.Id) is { Done: false }, p + "nothing runs on a guess: the task is still active");
+        Click(first!);
+        await Idle();
+        check(!palette.IsVisible && state.Item(target.Id) is { Done: true }, p + "picking the command runs it and closes the palette");
+        check(main.TryUndo() && state.Item(target.Id) is { Done: false }, p + "the message's Undo (Ctrl+Z) brings the task back");
+
+        // Typed, not spoken: the same palette. Open goes to the list.
+        view.OpenPalette(listen: false);
+        await Idle();
+        var box = Require<TextBox>(view, "voice-palette-box");
+        check(palette.IsVisible && box.IsFocused && Find<Button>(view, "voice-palette-option-1") == null,
+            p + "Ctrl+Space or Voice opens the palette with the typing box ready and nothing offered yet");
+        box.Text = "open " + name;
+        await Idle();
+        first = Require<Button>(view, "voice-palette-option-1");
+        check(FirstSays() == "Open list · " + name, p + "typing a command offers it the same way" + $" [{FirstSays()}]");
+        view.PaletteRun(0);
+        await Idle();
+        check(view.CurrentLocation.ListId == list.Id && !palette.IsVisible, p + "Enter (the first command) opens the list");
+        Click(Require<Button>(view, "task-back"));
+        await Idle();
+
+        // Enter on an option the keyboard moved to runs that option, not the first one. Words that name no task or
+        // list are offered as 1 Add and 2 Search; Enter on Search must search and add nothing.
+        view.OpenPalette(listen: false);
+        await Idle();
+        int tasksBefore = state.LiveItems(Tab.TASKS).Count();
+        box.Text = "zebra quokka";
+        await Idle();
+        string Names() => string.Join(" / ", Descendants(palette).OfType<Button>()
+            .Select(b => AutomationProperties.GetName(b)).Where(n => n.Length > 1 && char.IsDigit(n[0])));
+        string offered = Names();
+        var secondOption = Find<Button>(view, "voice-palette-option-2");
+        bool secondIsSearch = secondOption != null && AutomationProperties.GetName(secondOption).Contains(": Search · ");
+        if (secondOption != null)
+        {
+            secondOption.Focus();
+            secondOption.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(secondOption), 0, Key.Enter)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            await Idle();
+        }
+        var searchBox = Require<TextBox>(view, "workspace-search");
+        check(secondIsSearch && !palette.IsVisible && searchBox.Text == "zebra quokka" && state.LiveItems(Tab.TASKS).Count() == tasksBefore,
+            p + "Enter on an option the keyboard moved to runs that option, not the first" + $" (offered: {offered}; search: {searchBox.Text})");
+        if (state.LiveItems(Tab.TASKS).FirstOrDefault(i => i.Title == "Zebra quokka") is { } wrongly) state.DeleteForever(wrongly);
+        if (palette.IsVisible) view.ClosePalette();
+        searchBox.Text = "";
+        await Idle();
+
+        int before = state.LiveItems(Tab.TASKS).Count();
+        view.VoiceHeardForTest("hello there", VoiceMode.Command);
+        await Idle();
+        check(palette.IsVisible && state.LiveItems(Tab.TASKS).Count() == before, p + "a sentence that isn't a command runs nothing");
+        check(view.HandleWorkspaceShortcut(Key.Escape, ModifierKeys.None, box) && !palette.IsVisible, p + "Esc closes the palette");
+        check(view.HandleWorkspaceShortcut(Key.Space, ModifierKeys.Control) && palette.IsVisible, p + "Ctrl+Space opens the palette");
+        view.ClosePalette();
+        await Idle();
+
+        // ── Design 12.3 C: keys for the task commands ──
+        const string k = "V12 keys: ";
+        view.OpenTaskList(list.Id);
+        await Idle();
+        var titleButton = Require<Button>(view, $"edit-task-{target.Id}");
+        check(!view.HandleWorkspaceShortcut(Key.D, ModifierKeys.None, Require<TextBox>(view, "quick-task-title")) && state.Item(target.Id) is { Done: false },
+            k + "a letter typed in a box stays a letter");
+        check(view.HandleWorkspaceShortcut(Key.D, ModifierKeys.None, titleButton) && state.Item(target.Id) is { Done: true },
+            k + "D marks the task the keyboard is on as done");
+        check(view.HandleWorkspaceShortcut(Key.Z, ModifierKeys.Control, Require<Button>(view, "task-back")) && state.Item(target.Id) is { Done: false },
+            k + "Ctrl+Z undoes it");
+        await Idle();
+        titleButton = Require<Button>(view, $"edit-task-{target.Id}");
+        check(view.HandleWorkspaceShortcut(Key.T, ModifierKeys.None, titleButton) && state.Item(target.Id)?.DueAt != null,
+            k + "T moves the task to today");
+        main.TryUndo();
+        await Idle();
+        check(view.HandleWorkspaceShortcut(Key.N, ModifierKeys.None, Require<Button>(view, "task-back")) && Require<TextBox>(view, "quick-task-title").IsFocused,
+            k + "N goes to the Add a task box");
+        check(view.HandleWorkspaceShortcut(Key.OemQuestion, ModifierKeys.Shift, Require<Button>(view, "task-back")),
+            k + "? is taken on the Tasks page");
+        await Idle();
+        var sheet = Application.Current.Windows.OfType<ShortcutSheetWindow>().SingleOrDefault();
+        var keys = sheet == null ? new List<string>() : Descendants(sheet).OfType<Border>()
+            .Where(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b).StartsWith("shortcut-keys-", StringComparison.Ordinal))
+            .Select(b => System.Windows.Automation.AutomationProperties.GetName(b)).ToList();
+        check(sheet is { IsVisible: true } && keys.SequenceEqual(TaskShortcuts.Sheet.Select(s => s.Keys)), k + "? opens the shortcut sheet listing every key");
+        sheet?.Close();
+        Click(Require<Button>(view, "task-back"));
         await Idle();
     }
 
@@ -442,7 +558,7 @@ internal static class TaskWorkspaceSmoke
                     && Message().Contains("2 words corrected"),
                 p + "Correct and save saves the corrected task and closes the popup");
 
-            // A spoken task is corrected at once; the voice bar offers the words as heard.
+            // A spoken task (the Add task mic) is corrected at once; the voice bar offers the words as heard.
             main.Go(main.TasksTab);
             await Idle();
             view = (ItemsView)main.Page.Content;
@@ -450,7 +566,7 @@ internal static class TaskWorkspaceSmoke
             await Idle();
             var voiceBar = Require<Border>(view, "voice-bar");
             bool BarSays(string words) => Descendants(voiceBar).OfType<TextBlock>().Any(t => t.Text.Contains(words));
-            view.VoiceHeardForTest("add call teh office", VoiceMode.Command);
+            view.VoiceHeardForTest("add call teh office", VoiceMode.Add);
             await Idle();
             check(BarSays("“Call the office”") && BarSays("1 word corrected") && Find<Button>(view, "voice-as-heard") is { IsVisible: true },
                 p + "a spoken task is corrected at once and the voice bar offers Use as heard");

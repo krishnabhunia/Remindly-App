@@ -303,6 +303,7 @@ public sealed partial class ItemsView
         _alsoPending.Visibility = _tab == Tab.TASKS ? Visibility.Visible : Visibility.Collapsed;
 
         BuildVoiceControls();
+        BuildPalette();
         if (_left) LayoutLeft(clear); else LayoutClassic(clear);
     }
 
@@ -386,7 +387,7 @@ public sealed partial class ItemsView
         { if (child == null) continue; child.Margin = new Thickness(0, 0, 10, 6); bar.Children.Add(child); }
         Top(WorkspaceUi.Identify(bar, "workspace-actions", "Actions"));
         Top(_messageHost);
-        if (VoiceOffered) Top(_voiceBar);
+        if (VoiceOffered) { Top(_voiceBar); Top(_palette); }
 
         _quick.Width = 340;
         var add = new WrapPanel { HorizontalAlignment = side };
@@ -670,6 +671,7 @@ public sealed partial class ItemsView
         { TaskShareActions.QuickCopy(ShareSource, TaskShareScope.All); return true; }
         if (_tab != Tab.TASKS) return false;
         if (modifiers == ModifierKeys.Control && key == Key.N) { CreateInScope(); return true; }
+        if (HandleTaskKeys(key, modifiers, focused)) return true;
         if (modifiers == ModifierKeys.Alt && key == Key.Left && !CurrentLocation.IsOverview) { BackInTasks(); return true; }
         // Esc first clears the selected task cards (round 9c), so the selection is never lost to a step back.
         if (modifiers == ModifierKeys.None && key == Key.Escape && Picked.Count > 0 &&
@@ -680,6 +682,37 @@ public sealed partial class ItemsView
             focused is not (TextBoxBase or ComboBox or ComboBoxItem or PasswordBox))
         { BackInTasks(); return true; }
         return false;
+    }
+
+    /// <summary>
+    /// Design 12.3 C (approved 21 Dec 2026): D Done, T Move to today, M Move to another list, Del Delete — on the
+    /// selected task cards, else on the card the keyboard is on; N goes to the Add a task box; Ctrl+Z is Undo; ? opens
+    /// the shortcut sheet. Never while typing in a box or while the command palette is open.
+    /// </summary>
+    private bool HandleTaskKeys(Key key, ModifierKeys modifiers, IInputElement? focused)
+    {
+        if (!VoiceOffered || PaletteOpen || focused is TextBoxBase or ComboBox or ComboBoxItem or PasswordBox) return false;
+        if (modifiers == ModifierKeys.Control && key == Key.Z) return App.Current.Main.TryUndo();
+        if (key == Key.OemQuestion && modifiers is ModifierKeys.None or ModifierKeys.Shift) { ShortcutSheetWindow.Open(); return true; }
+        if (modifiers != ModifierKeys.None) return false;
+        if (key == Key.N && _composer.IsVisible) { _quick.Focus(); _quick.SelectAll(); return true; }
+        if (TaskShortcuts.ActionFor(key.ToString()) is not { } action) return false;
+        if (Picked.Count > 0) { Bulk(action); return true; }
+        if (FocusedTask(focused) is { } task) { Bulk(action, new[] { task }); return true; }
+        return false;
+    }
+
+    /// <summary>The task whose card holds the keyboard focus (its box, its name or one of its icons), if any.</summary>
+    private static Item? FocusedTask(IInputElement? focused)
+    {
+        for (var node = focused as DependencyObject; node != null;
+             node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+        {
+            if (node is FrameworkElement element && System.Windows.Automation.AutomationProperties.GetAutomationId(element) is { } id
+                && id.StartsWith("task-card-", StringComparison.Ordinal) && long.TryParse(id["task-card-".Length..], out long itemId))
+                return AppState.Current.Item(itemId) is { DeletedAt: null, Tab: Tab.TASKS } item ? item : null;
+        }
+        return null;
     }
 
     /// <summary>What Share ▾ works on: every task of the open page (both Active and Done), whatever the search box says.</summary>

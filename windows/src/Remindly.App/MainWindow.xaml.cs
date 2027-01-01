@@ -595,6 +595,14 @@ public partial class MainWindow : Window
         _snackMessage = null;
     }
 
+    /// <summary>Design 12.3 C: Ctrl+Z on the Tasks page is the Undo of the message on screen, when it has one.</summary>
+    internal bool TryUndo()
+    {
+        if (_undo == null) return false;
+        UndoSnack();
+        return true;
+    }
+
     private void UndoSnack()
     {
         var u = _undo;
