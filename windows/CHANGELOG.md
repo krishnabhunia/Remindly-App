@@ -7,7 +7,8 @@ section). Versions 2.12.0 to 2.17.0 shipped without a section here; their notes 
 ## 2.47.0 — List cards like task cards, the command palette and task keys (21-Dec-2026)
 
 Design 12 (approved 21 December 2026): board 12.2 **B** (list cards match the task cards) and board 12.3 **A and C**
-(the command palette, and a key for every task command). Windows, design A. Board 12.1 is PR #101, also 2.47.0: whichever merges second moves to 2.48.0.
+(the command palette, and a key for every task command). Windows, design A. Board 12.1 (round checkboxes and the task
+cards) is not in this version: its PR #101 was closed without being merged.
 
 ### Changed
 - **List cards read like the task cards.** In **A · Compact rows** and **B · Tiles** a list's name fills the card's
